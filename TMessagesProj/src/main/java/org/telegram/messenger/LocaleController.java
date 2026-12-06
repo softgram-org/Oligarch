@@ -1264,6 +1264,12 @@ public class LocaleController {
                     name = null;
                 }
                 if (name != null && name.equals("string") && value != null && attrName != null && value.length() != 0 && attrName.length() != 0) {
+                    if (!preserveEscapes && value.contains("Oligarch")) {
+                        value = value.replaceAll("(?<![@/.#=A-Za-z0-9])Telegram(?![A-Za-z0-9])", "Oligarch");
+                    }
+                    if (!preserveEscapes && value.contains("TELEGRAM")) {
+                        value = value.replaceAll("(?<![@/.#=A-Za-z0-9])TELEGRAM(?![A-Za-z0-9])", "OLIGARCH");
+                    }
                     if (!preserveEscapes && value.contains("Telegram")) {
                         value = value.replaceAll("(?<![@/.#=A-Za-z0-9])Telegram(?![A-Za-z0-9])", "Oligarch");
                     }

@@ -53,7 +53,7 @@ public class ChatActivityEnterViewAnimatedIconView extends RLottieImageView {
         }
         State fromState = currentState;
         currentState = state;
-        if (!animate || fromState == null || getState(fromState, currentState) == null) {
+        if (!animate || fromState == null || fromState == State.SMILE || currentState == State.SMILE || getState(fromState, currentState) == null) {
             RLottieDrawable drawable = stateMap.get(getAnyState(currentState));
             drawable.stop();
 
@@ -121,7 +121,11 @@ public class ChatActivityEnterViewAnimatedIconView extends RLottieImageView {
             }
             final float s = 0.4f + 0.6f * (1f - p);
             canvas.scale(s, s, cx, cy);
-            super.onDraw(canvas);
+            if (currentState == State.SMILE) {
+                drawOligarchMask(canvas);
+            } else {
+                super.onDraw(canvas);
+            }
             canvas.restore();
         }
         if (p > 0) {
@@ -138,6 +142,19 @@ public class ChatActivityEnterViewAnimatedIconView extends RLottieImageView {
             formatDrawable.draw(canvas);
             canvas.restore();
         }
+    }
+
+    private Drawable oligarchMask;
+
+    private void drawOligarchMask(Canvas canvas) {
+        if (oligarchMask == null) {
+            oligarchMask = getContext().getResources().getDrawable(R.drawable.oligarch_mask).mutate();
+        }
+        final int w = oligarchMask.getIntrinsicWidth(), h = oligarchMask.getIntrinsicHeight();
+        final float cx = getWidth() / 2f, cy = getHeight() / 2f;
+        oligarchMask.setBounds((int) (cx - w / 2f), (int) (cy - h / 2f), (int) (cx + w / 2f), (int) (cy + h / 2f));
+        oligarchMask.setAlpha(255);
+        oligarchMask.draw(canvas);
     }
 
     public State getCurrentState() {
