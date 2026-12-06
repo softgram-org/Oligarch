@@ -75,6 +75,12 @@ jobs:
           grep -n "abiFilters" TMessagesProj_App/build.gradle
           if grep -q '"x86"' TMessagesProj_App/build.gradle; then echo "ABI edit failed!"; exit 1; fi
 
+      - name: Make sure the package id is yours
+        run: |
+          set -e
+          sed -i 's/^APP_PACKAGE=.*/APP_PACKAGE=org.softgram.messenger/' gradle.properties
+          grep -n '^APP_PACKAGE=' gradle.properties
+
       - name: Put your secrets in place
         run: |
           set -e
