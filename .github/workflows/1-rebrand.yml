@@ -493,6 +493,13 @@ jobs:
           if st2 != st:
               write(STR, st2)
 
+          # ------------------------------------------------------------------ 1b. package id (must match your google-services.json)
+          GP = "gradle.properties"
+          gp = read(GP)
+          gp2 = re.sub(r"(?m)^APP_PACKAGE=.*$", "APP_PACKAGE=org.softgram.messenger", gp)
+          if gp2 != gp:
+              write(GP, gp2)
+
           # ------------------------------------------------------------------ 2. the brand name inside server-side translations
           LC = f"{JAVA}/messenger/LocaleController.java"
           old = "                    stringMap.put(attrName, value);\n"
