@@ -1,0 +1,682 @@
+name: 1 - Rebrand to Oligarch
+
+# Run this when you change the name/logo or want the latest UI changes
+# (Actions tab -> "1 - Rebrand to Oligarch" -> Run workflow).
+# Optional images in the repository root (each one is used once and then deleted automatically):
+#   logo.png       -> the Oligarch logo (name, app icon, in-app logos, "Oligarch Settings" row)
+#   send_logo.png  -> the Softgram plane (send buttons incl. their shadow + status-bar notification icons)
+#   mask_logo.png  -> the mask icon that replaces the smiley on the emoji button
+# It can be run again at any time: it replaces Telegram AND the previous name.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  rebrand:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install tools
+        run: pip install pillow numpy fonttools shapely
+
+      - name: Apply rebrand (name + logo)
+        if: ${{ hashFiles('logo.png') != '' }}
+        run: |
+          cat > /tmp/rebrand.py <<'PYEOF'
+          #!/usr/bin/env python3
+          """Rebrand script: renames the app (Telegram / previous name -> NAME), swaps the logo,
+          adds the "Oligarch Setting" row to Settings. Safe to run again with a new name/logo.
+          Run from the repository root. Needs ./logo.png (your original logo, untouched)."""
+          import glob, os, re, sys
+          import numpy as np
+          from PIL import Image, ImageDraw
+          from shapely.geometry import Point, box
+          from shapely.geometry.polygon import orient
+          from shapely import affinity
+          from shapely.ops import unary_union
+
+          NAME = "Oligarch"
+          OLD_NAMES = ["Telegram", "Softgram"]                  # names that get replaced
+          APP_PACKAGE = "org.softgram.messenger"                # must match your google-services.json
+          SETTINGS_TITLE = "Oligarch Settings"
+          SETTINGS_INFO = "Built for quality. Designed for you."
+          RES = "TMessagesProj/src/main/res"
+          JAVA = "TMessagesProj/src/main/java"
+
+          if not os.path.exists("logo.png"):
+              sys.exit("ERROR: logo.png not found in the repository root.")
+
+          # ---------------------------------------------------------------- logo analysis
+          src = Image.open("logo.png").convert("RGB")           # your original logo, untouched
+          W, H = src.size
+          sa = np.asarray(src).astype(np.float64)
+          border = np.concatenate([sa[0], sa[-1], sa[:, 0], sa[:, -1]])
+          bgc = np.median(border, axis=0)
+          plain_light = bool(bgc.min() > 235)                   # logo on a white page
+          plain_dark = bool(bgc.max() < 40)                     # logo on a black page
+          plain = plain_light or plain_dark
+
+          if plain:
+              v = sa.mean(axis=2)
+              bgv = float(bgc.mean())
+              ink = float(v.min()) if plain_light else float(v.max())     # the colour of the symbol itself
+              ys, xs = np.where(v < 128) if plain_light else np.where(v > 128)
+              bx0, bx1, by0, by1 = int(xs.min()), int(xs.max()) + 1, int(ys.min()), int(ys.max()) + 1
+              maxdim = max(bx1 - bx0, by1 - by0)
+              side = int(round(maxdim / 0.60))                  # the logo fills 60% of the square icon
+              cx, cy = (bx0 + bx1) // 2, (by0 + by1) // 2
+              x0, y0 = cx - side // 2, cy - side // 2
+              canvas = Image.new("RGB", (side, side), tuple(int(round(c)) for c in bgc))
+              canvas.paste(src.crop((x0, y0, x0 + side, y0 + side)), (0, 0))   # PIL pads outside areas with black -> fixed below
+              # (the crop stays inside the picture for normal logos; guard anyway)
+              if x0 < 0 or y0 < 0 or x0 + side > W or y0 + side > H:
+                  canvas = Image.new("RGB", (side, side), tuple(int(round(c)) for c in bgc))
+                  canvas.paste(src, (-x0, -y0))
+              logo = canvas
+              la = np.asarray(logo).astype(np.float64)
+              lv = la.mean(axis=2)
+              al = np.clip(np.abs(lv - bgv) / max(abs(bgv - ink), 1.0), 0, 1)
+              al[al < 0.06] = 0                                 # ignore the faint paper texture
+              shape_color = (int(round(ink)),) * 3
+          else:
+              # logo is a full-bleed coloured tile: use it as it is (square crop around the white symbol)
+              pm = sa[:, :, 0] > 128
+              pm[int(H * 0.93):, :] = False
+              ys, xs = np.where(pm)
+              bx0, bx1, by0, by1 = int(xs.min()), int(xs.max()) + 1, int(ys.min()), int(ys.max()) + 1
+              side = min(W, H)
+              top = max(0, min(H - side, (by0 + by1) // 2 - side // 2))
+              logo = src.crop((0, top, side, top + side))
+              la = np.asarray(logo).astype(np.float64)
+              al = np.clip(la[:, :, 0] / 255.0, 0, 1)
+              shape_color = (255, 255, 255)
+
+          bg_color = tuple(int(x) for x in np.concatenate([la[0], la[-1], la[:, 0], la[:, -1]]).mean(axis=0))
+          alpha_img = Image.fromarray((al * 255).round().astype(np.uint8), "L")
+          bb = alpha_img.point(lambda p: 255 if p > 128 else 0).getbbox()
+          plane_crop = alpha_img.crop(bb)
+          logo_ratio = max(bb[2] - bb[0], bb[3] - bb[1]) / float(logo.size[0])
+
+          def lz(img, size):
+              return img.resize(size, Image.LANCZOS)
+
+          def padded(img_rgb, canvas, inner):
+              """logo scaled to `inner` px, centred on a `canvas` px square; the background colour is continued outward."""
+              small = np.asarray(lz(img_rgb, (inner, inner)))
+              p = (canvas - inner) // 2
+              q = canvas - inner - p
+              return Image.fromarray(np.pad(small, ((p, q), (p, q), (0, 0)), mode="edge")).convert("RGBA")
+
+          def circle(img_rgb, s, inner_ratio=0.88):
+              im = padded(img_rgb, s, int(round(s * inner_ratio)))
+              big = Image.new("L", (s * 4, s * 4), 0)
+              ImageDraw.Draw(big).ellipse((0, 0, s * 4 - 1, s * 4 - 1), fill=255)
+              im.putalpha(big.resize((s, s), Image.LANCZOS))
+              return im
+
+          def shape_icon(w, h, ratio, color):
+              """the logo's own shape (alpha) fitted into w x h, `ratio` of the size, in a flat colour."""
+              pw, ph = plane_crop.size
+              k = min(w * ratio / pw, h * ratio / ph)
+              a = lz(plane_crop, (max(1, round(pw * k)), max(1, round(ph * k))))
+              out = Image.new("RGBA", (w, h), tuple(color) + (0,))
+              layer = Image.new("RGBA", a.size, tuple(color) + (255,))
+              layer.putalpha(a)
+              out.alpha_composite(layer, ((w - a.size[0]) // 2, (h - a.size[1]) // 2))
+              return out
+
+          def save(img, path):
+              ext = os.path.splitext(path)[1].lower()
+              if ext == ".webp":
+                  img.save(path, "WEBP", lossless=True, quality=100, method=6)
+              else:
+                  img.save(path, "PNG", optimize=True)
+
+          def read(p):
+              return open(p, encoding="utf-8", errors="surrogateescape").read()
+
+          def write(p, s):
+              open(p, "w", encoding="utf-8", errors="surrogateescape").write(s)
+
+          count = {"icons": 0, "strings": 0, "java": 0}
+
+          # ---------------------------------------------------------------- 1. launcher icons (legacy + adaptive)
+          for d in glob.glob(f"{RES}/mipmap-*dpi"):
+              for f in glob.glob(d + "/*.png"):
+                  n = os.path.basename(f)
+                  w, h = Image.open(f).size
+                  if re.fullmatch(r"(ic_launcher|icon_\d_launcher)\.png", n):
+                      save(lz(logo, (w, h)).convert("RGBA"), f); count["icons"] += 1
+                  elif re.fullmatch(r"(ic_launcher|icon_\d_launcher)_round\.png", n):
+                      save(circle(logo, w), f); count["icons"] += 1
+                  elif re.fullmatch(r"icon_(\d_)?foreground(_round|_sa)?\.png", n):
+                      # adaptive icon: the symbol itself stays inside the 66dp safe zone of the 108dp canvas
+                      inner_dp = min(108.0, 50.0 / logo_ratio)
+                      save(padded(logo, w, round(w * inner_dp / 108)), f); count["icons"] += 1
+
+          BG = ('<?xml version="1.0" encoding="utf-8"?>\n'
+                '<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">\n'
+                '    <solid android:color="#FF%02X%02X%02X" />\n</shape>\n') % bg_color
+          for f in glob.glob(f"{RES}/drawable/icon_*background*.xml"):
+              write(f, BG); count["icons"] += 1
+
+          # monochrome (themed icon) layer
+          os.makedirs(f"{RES}/drawable-nodpi", exist_ok=True)
+          save(shape_icon(432, 432, 0.50, (0, 0, 0)), f"{RES}/drawable-nodpi/icon_monochrome_logo.png")
+          write(f"{RES}/drawable/icon_plane.xml",
+                '<?xml version="1.0" encoding="utf-8"?>\n'
+                '<bitmap xmlns:android="http://schemas.android.com/apk/res/android" android:src="@drawable/icon_monochrome_logo" />\n')
+
+          # ---------------------------------------------------------------- 2. in-app logos
+          for f in glob.glob(f"{RES}/drawable-*/ic_launcher_dr.*"):
+              w, h = Image.open(f).size; save(circle(logo, w), f); count["icons"] += 1
+          for f in glob.glob(f"{RES}/drawable-*/logo_middle.*"):
+              w, h = Image.open(f).size; save(circle(logo, w), f); count["icons"] += 1
+          for f in glob.glob(f"{RES}/drawable-*/intro_tg_plane.*"):
+              w, h = Image.open(f).size; save(shape_icon(w, h, 1.0, shape_color), f); count["icons"] += 1
+          # (status-bar notification icons are handled by the send-button step, from the Softgram plane)
+
+          save(circle(logo, 640), f"{RES}/drawable-nodpi/splash_logo.png")       # Android 12 splash screen
+          write(f"{RES}/drawable/tg_splash_320.xml",
+                '<?xml version="1.0" encoding="utf-8"?>\n'
+                '<inset xmlns:android="http://schemas.android.com/apk/res/android"\n'
+                '    android:drawable="@drawable/splash_logo"\n'
+                '    android:insetLeft="20%" android:insetTop="20%" android:insetRight="20%" android:insetBottom="20%" />\n')
+
+          # ---------------------------------------------------------------- 3. package name (not secret)
+          gp = read("gradle.properties")
+          write("gradle.properties", re.sub(r"(?m)^APP_PACKAGE=.*$", "APP_PACKAGE=" + APP_PACKAGE, gp))
+
+          # ---------------------------------------------------------------- 4. text wordmark (vector, same font as the app's UI)
+          def find_font():
+              for p in [f"TMessagesProj/src/main/assets/fonts/rmedium.ttf",
+                        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+                        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"]:
+                  if os.path.exists(p):
+                      return p
+              return None
+
+          def wordmark(path, vh, dp_h, max_w=290.0):
+              from fontTools.ttLib import TTFont
+              from fontTools.pens.svgPathPen import SVGPathPen
+              from fontTools.pens.transformPen import TransformPen
+              font = find_font()
+              if not font:
+                  print("WARNING: no font found, wordmark skipped"); return
+              tt = TTFont(font); gs = tt.getGlyphSet(); cmap = tt.getBestCmap(); hmtx = tt["hmtx"]
+              cap = getattr(tt["OS/2"], "sCapHeight", 0) or tt["head"].unitsPerEm * 0.72
+              total = sum(hmtx[cmap[ord(c)]][0] for c in NAME)
+              s = min(33.0 / cap, max_w / total)
+              width = total * s
+              vw = int(round(width + 8))
+              base = (vh + cap * s) / 2
+              d = []; x = 4.0
+              for c in NAME:
+                  g = cmap[ord(c)]
+                  pen = SVGPathPen(gs, ntos=lambda t: ("%.2f" % t).rstrip("0").rstrip("."))
+                  gs[g].draw(TransformPen(pen, (s, 0, 0, -s, x, base)))
+                  d.append(pen.getCommands()); x += hmtx[g][0] * s
+              dp_w = round(vw * dp_h / vh, 2)
+              write(path,
+                    '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
+                    f'    android:width="{dp_w}dp" android:height="{dp_h}dp"\n'
+                    f'    android:viewportWidth="{vw}" android:viewportHeight="{vh}">\n'
+                    '    <path android:fillColor="#FFFFFFFF" android:fillType="nonZero"\n'
+                    f'        android:pathData="{"".join(d)}" />\n</vector>\n')
+              count["icons"] += 1
+
+          wordmark(f"{RES}/drawable/telegram_logo.xml", 57, 19)
+          wordmark(f"{RES}/drawable/telegram_logo_2.xml", 61, 20.41)
+
+          # ---------------------------------------------------------------- 5. app name in all translations
+          old_alt = "|".join(re.escape(n) for n in OLD_NAMES)
+          tok = re.compile(r"(<[^>]*>)|([^<]+)")
+          LB = r"(?:(?<![@/.#=A-Za-z0-9])|(?<=\\n))"                 # not part of an address/identifier (a literal \n before it is fine)
+          word = re.compile(LB + r"(?:%s)(?![A-Za-z0-9])" % old_alt)
+          word_up = re.compile(LB + r"(?:%s)(?![A-Za-z0-9])" % "|".join(re.escape(n.upper()) for n in OLD_NAMES))
+          def rename_text(m):
+              if m.group(1):
+                  return m.group(1)
+              return word_up.sub(NAME.upper(), word.sub(NAME, m.group(2)))
+          for f in glob.glob(f"{RES}/values*/strings*.xml"):
+              s = read(f)
+              n = tok.sub(rename_text, s)
+              if n != s:
+                  write(f, n); count["strings"] += 1
+
+          # ---------------------------------------------------------------- 6. display names / folder names in Java (a safe list only)
+          jpat = re.compile(r'"(?:%s)(?: (?:Images|Video|Audio|Documents|Files|Stories|Profile|Voice Call|Video Call|Beta Chat|Android|for Android))?"' % old_alt)
+          def jrepl(m):
+              t = m.group(0)
+              for o in OLD_NAMES:
+                  t = t.replace(o, NAME)
+              return t
+          for f in glob.glob(f"{JAVA}/**/*.java", recursive=True):
+              if f.endswith("MessagesController.java"):        # "Telegram" there is the official service account's name
+                  continue
+              s = read(f)
+              n = jpat.sub(jrepl, s)
+              if n != s:
+                  write(f, n); count["java"] += 1
+
+          # ---------------------------------------------------------------- 7. "Oligarch Setting" row above "Account"
+          def gear_path():
+              c = (36, 36)
+              body = Point(*c).buffer(19.6, 96)
+              teeth = []
+              for k in range(8):
+                  t = box(c[0] - 5.2, c[1] - 27.3, c[0] + 5.2, c[1] - 15)
+                  teeth.append(affinity.rotate(t, k * 45, origin=c))
+              g = unary_union([body] + teeth)
+              g = g.buffer(2.2, 32).buffer(-2.2, 32)      # soften the inner corners
+              g = g.buffer(-2.4, 32).buffer(2.4, 32)      # round the tooth tips
+              g = g.difference(Point(*c).buffer(9.6, 96))  # centre hole
+              g = orient(g.simplify(0.04), 1.0)
+              def ring(coords):
+                  pts = list(coords)[:-1]
+                  return "M" + " L".join("%.2f,%.2f" % p for p in pts) + " Z"
+              return " ".join([ring(g.exterior.coords)] + [ring(i.coords) for i in g.interiors])
+
+          write(f"{RES}/drawable/settings_oligarch.xml",
+                '<?xml version="1.0" encoding="utf-8"?>\n'
+                '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
+                '    android:width="24dp"\n    android:height="24dp"\n'
+                '    android:viewportWidth="72"\n    android:viewportHeight="72">\n'
+                '    <path\n        android:fillColor="#FFFFFF"\n        android:fillType="nonZero"\n'
+                f'        android:pathData="{gear_path()}" />\n</vector>\n')
+
+          STR = f"{RES}/values/strings.xml"
+          s = read(STR)
+          s = re.sub(r'\n[ \t]*<string name="SettingsOligarch(Info)?">[^<]*</string>', "", s)     # idempotent
+          s = s.replace("</resources>",
+                        f'    <string name="SettingsOligarch">{SETTINGS_TITLE}</string>\n'
+                        f'    <string name="SettingsOligarchInfo">{SETTINGS_INFO}</string>\n</resources>')
+          write(STR, s)
+
+          SET = f"{JAVA}/org/telegram/ui/SettingsActivity.java"
+          s = read(SET)
+          row = ('        items.add(SettingCell.Factory.of(100, IconBackgroundColors.PURPLE.top, IconBackgroundColors.PURPLE.bottom, '
+                 'R.drawable.settings_oligarch, getString(R.string.SettingsOligarch), getString(R.string.SettingsOligarchInfo)));\n')
+          anchor1 = '        items.add(SettingCell.Factory.of(1, IconBackgroundColors.BLUE.top, IconBackgroundColors.BLUE.bottom, R.drawable.settings_account,'
+          if "R.drawable.settings_oligarch" not in s:
+              if s.count(anchor1) != 1:
+                  sys.exit("ERROR: cannot find the Account row in SettingsActivity.java")
+              s = s.replace(anchor1, row + anchor1)
+          anchor2 = '        switch (item.id) {\n            case 1:\n                presentSettingFragment(new UserInfoActivity());'
+          case = ('        switch (item.id) {\n            case 100:\n'
+                  '                android.widget.Toast.makeText(getParentActivity(), getString(R.string.SettingsOligarch), android.widget.Toast.LENGTH_SHORT).show();\n'
+                  '                break;\n            case 1:\n                presentSettingFragment(new UserInfoActivity());')
+          if "case 100:" not in s:
+              if s.count(anchor2) != 1:
+                  sys.exit("ERROR: cannot find the click handler in SettingsActivity.java")
+              s = s.replace(anchor2, case)
+          write(SET, s)
+
+          os.remove("logo.png")
+          print("Done:", count)
+          PYEOF
+          python3 /tmp/rebrand.py
+
+      - name: Apply Softgram plane (send button + notifications)
+        if: ${{ hashFiles('send_logo.png') != '' }}
+        run: |
+          cat > /tmp/send.py <<'PYEOF'
+          #!/usr/bin/env python3
+          """Softgram plane for (1) every "send" button, including its soft shadow, and (2) the status-bar notification icons.
+          Run from the repository root. Needs ./send_logo.png (the Softgram logo, untouched)."""
+          import glob, os, sys
+          import numpy as np
+          from PIL import Image, ImageFilter
+
+          RES = "TMessagesProj/src/main/res"
+          JAVA_ENTER = "TMessagesProj/src/main/java/org/telegram/ui/Components/ChatActivityEnterView.java"
+          if not os.path.exists("send_logo.png"):
+              sys.exit("ERROR: send_logo.png not found in the repository root.")
+
+          src = Image.open("send_logo.png").convert("RGB")
+          a = np.asarray(src).astype(np.float64)
+          H, W = a.shape[:2]
+          valid = np.ones((H, W), bool)
+          valid[int(H * 0.93):, int(W * 0.9):] = False            # tiny mark in the bottom corner
+          plane = (a[:, :, 0] > 128) & valid
+          ys, xs = np.where(plane)
+          x0, x1, y0, y1 = int(xs.min()), int(xs.max()) + 1, int(ys.min()), int(ys.max()) + 1
+
+          # --- plane alpha: the plane is white, the blue background has ~0 red
+          pa = np.clip(a[:, :, 0] / 255.0, 0, 1)
+          pa[~valid] = 0
+
+          # --- background model (smooth blue gradient) fitted away from the plane and its shadow
+          near = Image.fromarray((plane * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(1)).resize((W // 4, H // 4))
+          for _ in range(7):
+              near = near.filter(ImageFilter.MaxFilter(9))        # grow the mask ~ 28 px at 1/4 size = ~110 px
+          far = np.asarray(near.resize((W, H))) < 10
+          far &= valid
+          yy, xx = np.mgrid[0:H, 0:W]
+          def design(x, y):
+              x = x / W; y = y / H
+              return np.stack([np.ones_like(x), x, y, x * x, x * y, y * y], axis=-1)
+          sel = far[::5, ::5]
+          Xs = design(xx[::5, ::5][sel].astype(float), yy[::5, ::5][sel].astype(float))
+          coef, *_ = np.linalg.lstsq(Xs, a[::5, ::5, 1][sel], rcond=None)
+          bgG = np.clip(design(xx.astype(float), yy.astype(float)) @ coef, 1, 255)
+
+          # --- shadow: how much darker than the background (black with alpha), unmixed from the plane
+          sh = 1.0 - (a[:, :, 1] - 255.0 * pa) / np.maximum((1.0 - pa) * bgG, 1e-3)
+          sh = np.clip(sh, 0, 1)
+          sh[pa > 0.97] = 0
+          sh[~valid] = 0
+          sh[sh < 0.015] = 0
+
+          # crop: plane box + margin so the shadow is kept
+          M = 70
+          cx0, cy0, cx1, cy1 = max(0, x0 - M), max(0, y0 - M), min(W, x1 + M), min(H, y1 + M)
+          pa_c, sh_c = pa[cy0:cy1, cx0:cx1], sh[cy0:cy1, cx0:cx1]
+          rgb_c = a[cy0:cy1, cx0:cx1, :]
+          a2 = np.clip(pa_c / 0.5, 0, 1)                           # plane + fold keep their real colours (opaque from half-white)
+          sh_c = sh_c * (1 - a2)                                   # shadow only outside the plane
+          al = a2 + sh_c * (1 - a2)
+          rgb_full = np.where(al[:, :, None] > 1e-6, rgb_c * a2[:, :, None] / np.maximum(al[:, :, None], 1e-6), 0)
+          full = np.dstack([rgb_full, al * 255]).round().clip(0, 255).astype(np.uint8)        # real plane colours + black soft shadow
+          flat = np.dstack([np.full_like(pa_c, 255), np.full_like(pa_c, 255), np.full_like(pa_c, 255), pa_c * 255]).round().astype(np.uint8)
+          full_img = Image.fromarray(full, "RGBA")
+          flat_img = Image.fromarray(flat, "RGBA")
+          pw, ph = x1 - x0, y1 - y0
+          ox, oy = x0 - cx0, y0 - cy0                              # plane position inside the crop
+
+          # where the old glyph sat inside its 72x72 canvas (units): x 5..61.4, y 14..60
+          BX0, BY0, BX1, BY1 = 5.0, 14.0, 61.4, 60.0
+          k = min((BX1 - BX0) / pw, (BY1 - BY0) / ph)              # units per source pixel
+          pcx, pcy = (BX0 + BX1) / 2, (BY0 + BY1) / 2
+
+          def render(img, canvas):
+              u = canvas / 72.0
+              cw, ch = img.size
+              w, h = max(1, round(cw * k * u)), max(1, round(ch * k * u))
+              # premultiplied resize so soft edges never get dark fringes
+              arr = np.asarray(img).astype(np.float64)
+              pm = arr.copy(); pm[:, :, :3] *= arr[:, :, 3:4] / 255.0
+              ch_imgs = [Image.fromarray(pm[:, :, i].astype(np.float32), "F").resize((w, h), Image.LANCZOS) for i in range(4)]
+              r = np.stack([np.asarray(c) for c in ch_imgs], -1)
+              al_ = np.clip(r[:, :, 3], 0, 255)
+              rgb = np.where(al_[:, :, None] > 0.5, r[:, :, :3] / np.maximum(al_[:, :, None], 1e-6) * 255.0, 0)
+              piece = Image.fromarray(np.dstack([np.clip(rgb, 0, 255), al_]).round().astype(np.uint8), "RGBA")
+              out = Image.new("RGBA", (canvas, canvas), (255, 255, 255, 0))
+              px = round(pcx * u - (ox + pw / 2) * k * u)
+              py = round(pcy * u - (oy + ph / 2) * k * u)
+              out.alpha_composite(piece, (px, py)) if (px >= 0 and py >= 0) else out.paste(piece, (px, py))
+              return out
+
+          for folder, canvas in (("mdpi", 24), ("hdpi", 36), ("xhdpi", 48), ("xxhdpi", 72), ("xxxhdpi", 96)):
+              d = f"{RES}/drawable-{folder}"
+              os.makedirs(d, exist_ok=True)
+              render(full_img, canvas).save(f"{d}/send_plane_softgram_full.png", optimize=True)
+              render(flat_img, canvas).save(f"{d}/send_plane_softgram.png", optimize=True)
+
+          BM = ('<?xml version="1.0" encoding="utf-8"?>\n'
+                '<bitmap xmlns:android="http://schemas.android.com/apk/res/android" android:src="@drawable/%s" />\n')
+          open(f"{RES}/drawable/send_plane_24.xml", "w").write(BM % "send_plane_softgram")      # tinted users: plain white plane
+
+          # --- the main send button keeps the real colours (white plane + its shadow); tinted states use the plain plane
+          s = open(JAVA_ENTER, encoding="utf-8", errors="surrogateescape").read()
+          if "send_plane_softgram_full" not in s:
+              A0 = '            drawable = context.getResources().getDrawable(resId).mutate();\n            inactiveDrawable = context.getResources().getDrawable(resId).mutate();'
+              B0 = '                drawable = getContext().getResources().getDrawable(resId).mutate();\n                inactiveDrawable = getContext().getResources().getDrawable(resId).mutate();'
+              C0 = '                drawable.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));\n                inactiveDrawable.setColorFilter('
+              for name, x in (("A", A0), ("B", B0), ("C", C0)):
+                  if s.count(x) != 1:
+                      sys.exit("ERROR: cannot patch SendButton (anchor %s not found exactly once)" % name)
+              s = s.replace(A0, A0.replace("getDrawable(resId)", "getDrawable(resId == R.drawable.send_plane_24 ? R.drawable.send_plane_softgram_full : resId)", 1))
+              s = s.replace(B0, B0.replace("getDrawable(resId)", "getDrawable(resId == R.drawable.send_plane_24 ? R.drawable.send_plane_softgram_full : resId)", 1))
+              s = s.replace(C0, C0.replace("                drawable.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));",
+                                           "                if (resId != R.drawable.send_plane_24) {\n                    drawable.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));\n                }", 1))
+              open(JAVA_ENTER, "w", encoding="utf-8", errors="surrogateescape").write(s)
+
+          # --- notification (status bar) icons: the system shows only the shape, so shadows cannot appear there
+          def fit_alpha(w, h, ratio):
+              sm = Image.fromarray((pa[y0:y1, x0:x1] * 255).round().astype(np.uint8), "L")
+              kk = min(w * ratio / pw, h * ratio / ph)
+              sm = sm.resize((max(1, round(pw * kk)), max(1, round(ph * kk))), Image.LANCZOS)
+              layer = Image.new("RGBA", sm.size, (255, 255, 255, 255)); layer.putalpha(sm)
+              out = Image.new("RGBA", (w, h), (255, 255, 255, 0))
+              out.alpha_composite(layer, ((w - sm.size[0]) // 2, (h - sm.size[1]) // 2))
+              return out
+          for f in glob.glob(f"{RES}/drawable-*/notification.*"):
+              w, h = Image.open(f).size
+              img = fit_alpha(w, h, 0.9)
+              if f.lower().endswith(".webp"):
+                  img.save(f, "WEBP", lossless=True, quality=100, method=6)
+              else:
+                  img.save(f, "PNG", optimize=True)
+
+          os.remove("send_logo.png")
+          print("Done: send button + notification icons")
+          PYEOF
+          python3 /tmp/send.py
+
+      - name: Apply Oligarch UI (title, translations, mask icon, switches)
+        run: |
+          cat > /tmp/ui.py <<'PYEOF'
+          #!/usr/bin/env python3
+          """Oligarch UI step: "Oligarch Settings" title, brand name inside server-side translations,
+          the mask icon on the emoji button (typing bar keeps the stock positions).
+          Idempotent: safe to run again. Run from the repository root (after the rebrand step)."""
+          import glob, math, os, re, sys
+          NAME = "Oligarch"
+          RES = "TMessagesProj/src/main/res"
+          JAVA = "TMessagesProj/src/main/java/org/telegram"
+
+          def read(p):
+              return open(p, encoding="utf-8", errors="surrogateescape").read()
+          def write(p, s):
+              open(p, "w", encoding="utf-8", errors="surrogateescape").write(s)
+          def patch(path, old, new, label):
+              s = read(path)
+              if new in s:
+                  return
+              if s.count(old) != 1:
+                  sys.exit("ERROR: cannot patch %s (anchor found %d times)" % (label, s.count(old)))
+              write(path, s.replace(old, new, 1))
+
+          # ------------------------------------------------------------------ 1. title of the Settings row
+          STR = f"{RES}/values/strings.xml"
+          st = read(STR)
+          st2 = re.sub(r'(<string name="SettingsOligarch">)[^<]*(</string>)', r"\g<1>Oligarch Settings\g<2>", st)
+          if st2 != st:
+              write(STR, st2)
+
+          # ------------------------------------------------------------------ 2. the brand name inside server-side translations
+          LC = f"{JAVA}/messenger/LocaleController.java"
+          old = "                    stringMap.put(attrName, value);\n"
+          new = ("                    if (!preserveEscapes && value.contains(\"Telegram\")) {\n"
+                 "                        value = value.replaceAll(\"(?<![@/.#=A-Za-z0-9])Telegram(?![A-Za-z0-9])\", \"%s\");\n"
+                 "                    }\n"
+                 "                    if (!preserveEscapes && value.contains(\"TELEGRAM\")) {\n"
+                 "                        value = value.replaceAll(\"(?<![@/.#=A-Za-z0-9])TELEGRAM(?![A-Za-z0-9])\", \"%s\");\n"
+                 "                    }\n" % (NAME, NAME.upper())) + old
+          patch(LC, old, new, "LocaleController (translations)")
+
+          # ------------------------------------------------------------------ 3. typing bar: stock positions (mask/emoji on the left, paper-clip on the right)
+          # an earlier experimental version swapped the two icons; if it is present, undo it exactly
+          CE = f"{JAVA}/ui/Components/ChatActivityEnterView.java"
+          ce = read(CE)
+          UNDO = [
+              ("messageEditTextContainer.addView(emojiButton, LayoutHelper.createFrame(DEFAULT_HEIGHT, DEFAULT_HEIGHT, Gravity.BOTTOM | Gravity.RIGHT, 0, 0, 2, 0));",
+               "messageEditTextContainer.addView(emojiButton, LayoutHelper.createFrame(DEFAULT_HEIGHT, DEFAULT_HEIGHT, Gravity.BOTTOM | Gravity.LEFT, 2, 0, 0, 0));"),
+              ("messageEditTextContainer.addView(attachButton, LayoutHelper.createFrame(DEFAULT_HEIGHT, DEFAULT_HEIGHT, Gravity.BOTTOM | Gravity.LEFT, 2, 0, 0, 0));",
+               "messageEditTextContainer.addView(attachButton, LayoutHelper.createFrame(DEFAULT_HEIGHT, DEFAULT_HEIGHT, Gravity.BOTTOM | Gravity.RIGHT));"),
+              ("        } else {\n            if (scheduledButton != null && scheduledButton.getTag() != null) {\n                layoutParams.rightMargin = dp(98);\n            } else {\n                layoutParams.rightMargin = dp(50);\n            }\n        }",
+               "        } else {\n            if (scheduledButton != null && scheduledButton.getTag() != null) {\n                layoutParams.rightMargin = dp(50);\n            } else {\n                layoutParams.rightMargin = dp(2);\n            }\n        }"),
+          ]
+          changed = False
+          for swapped, original in UNDO:
+              if swapped in ce:
+                  ce = ce.replace(swapped, original, 1); changed = True
+          ce2 = re.sub(r"\n[ \t]*if \(attachButton != null\) \{\n[ \t]*\(\(MarginLayoutParams\) attachButton\.getLayoutParams\(\)\)\.leftMargin = [^\n]*;\n[ \t]*\}", "", ce)
+          if ce2 != ce:
+              ce = ce2; changed = True
+          if changed:
+              write(CE, ce)
+
+          # ------------------------------------------------------------------ 4. mask icon instead of the smiley (needs mask_logo.png once)
+          if os.path.exists("mask_logo.png"):
+              import numpy as np
+              from PIL import Image
+              im = Image.open("mask_logo.png").convert("RGB")
+              a = np.asarray(im).astype(np.float64)
+              lum = a.mean(axis=2)
+              ys, xs = np.where(lum > 40)
+              x0, x1, y0, y1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
+              alpha = Image.fromarray(np.clip(lum[y0:y1, x0:x1], 0, 255).astype(np.uint8), "L")   # white mask, its grey shading kept as soft alpha
+              pw, ph = alpha.size
+              for folder, canvas in (("mdpi", 32), ("hdpi", 48), ("xhdpi", 64), ("xxhdpi", 96), ("xxxhdpi", 128)):
+                  k = canvas * 26.0 / 32.0 / ph                        # mask is 26dp tall inside the 32dp box
+                  w, h = max(1, round(pw * k)), max(1, round(ph * k))
+                  sm = alpha.resize((w, h), Image.LANCZOS)
+                  layer = Image.new("RGBA", (w, h), (255, 255, 255, 255)); layer.putalpha(sm)
+                  out = Image.new("RGBA", (canvas, canvas), (255, 255, 255, 0))
+                  out.alpha_composite(layer, ((canvas - w) // 2, (canvas - h) // 2))
+                  os.makedirs(f"{RES}/drawable-{folder}", exist_ok=True)
+                  out.save(f"{RES}/drawable-{folder}/oligarch_mask.png", optimize=True)
+              os.remove("mask_logo.png")
+
+          if os.path.exists(f"{RES}/drawable-xxhdpi/oligarch_mask.png"):
+              AI = f"{JAVA}/ui/Components/ChatActivityEnterViewAnimatedIconView.java"
+              patch(AI, "        if (!animate || fromState == null || getState(fromState, currentState) == null) {",
+                        "        if (!animate || fromState == null || fromState == State.SMILE || currentState == State.SMILE || getState(fromState, currentState) == null) {", "emoji icon state change")
+              patch(AI, "            canvas.scale(s, s, cx, cy);\n            super.onDraw(canvas);\n            canvas.restore();",
+                        "            canvas.scale(s, s, cx, cy);\n            if (currentState == State.SMILE) {\n                drawOligarchMask(canvas);\n            } else {\n                super.onDraw(canvas);\n            }\n            canvas.restore();", "emoji icon drawing")
+              patch(AI, "    public State getCurrentState() {",
+                        "    private Drawable oligarchMask;\n\n    private void drawOligarchMask(Canvas canvas) {\n"
+                        "        if (oligarchMask == null) {\n            oligarchMask = getContext().getResources().getDrawable(R.drawable.oligarch_mask).mutate();\n        }\n"
+                        "        final int w = oligarchMask.getIntrinsicWidth(), h = oligarchMask.getIntrinsicHeight();\n"
+                        "        final float cx = getWidth() / 2f, cy = getHeight() / 2f;\n"
+                        "        oligarchMask.setBounds((int) (cx - w / 2f), (int) (cy - h / 2f), (int) (cx + w / 2f), (int) (cy + h / 2f));\n"
+                        "        oligarchMask.setAlpha(255);\n        oligarchMask.draw(canvas);\n    }\n\n    public State getCurrentState() {", "emoji icon method")
+
+
+          # ------------------------------------------------------------------ 5. switches everywhere: light rim, blue/grey track, white knob with fine ridges
+          SW = f"{JAVA}/ui/Components/Switch.java"
+          # upgrade: an earlier version of this step used a wider switch (36dp); bring it to the standard 31dp footprint
+          _sw = read(SW)
+          _UP = [("        int width = AndroidUtilities.dp(36);\n", "        int width = AndroidUtilities.dp(31);\n"),
+                 ("AndroidUtilities.dpf2(11f) + AndroidUtilities.dpf2(14f) * progress", "AndroidUtilities.dpf2(10.65f) + AndroidUtilities.dpf2(9.7f) * progress"),
+                 ("final int w = AndroidUtilities.dp(18), h = AndroidUtilities.dp(17);", "final int w = Math.round(AndroidUtilities.dpf2(17.5f)), h = Math.round(AndroidUtilities.dpf2(16.5f));"),
+                 ("p.setColor(0xFFC8C8CE);", "p.setColor(0xFFD7D7DD);"),
+                 ("new int[]{0xFFFFFFFF, 0xFFF6F6F8, 0xFFE2E2E6}", "new int[]{0xFFFFFFFF, 0xFFFBFBFC, 0xFFEDEDF1}")]
+          for _o, _n in _UP:
+              if _o in _sw:
+                  _sw = _sw.replace(_o, _n)
+          write(SW, _sw)
+          if "drawOligarchKnob" not in read(SW):
+              patch(SW, "        int tx = x + AndroidUtilities.dp(7) + (int) (AndroidUtilities.dp(17) * progress);\n",
+                        "        int tx = x + (int) (AndroidUtilities.dpf2(10.65f) + AndroidUtilities.dpf2(9.7f) * progress);\n", "switch knob position")
+              patch(SW, "            rectF.set(x, y, x + width, y + AndroidUtilities.dpf2(14));\n            canvasToDraw.drawRoundRect(rectF, AndroidUtilities.dpf2(7), AndroidUtilities.dpf2(7), paint);\n            canvasToDraw.drawCircle(tx, ty, AndroidUtilities.dpf2(10), paint);\n",
+                        "            drawOligarchTrack(canvasToDraw, x, ty, width, colorProgress);\n", "switch track")
+              patch(SW, "            canvasToDraw.drawCircle(tx, ty, AndroidUtilities.dp(8), paint);\n",
+                        "            drawOligarchKnob(canvasToDraw, tx, ty);\n", "switch knob")
+              helpers = """    // ---- Oligarch switch style: light rim, blue / grey track, white knob with fine vertical ridges ----
+              private final Paint olPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+              private final RectF olRect = new RectF();
+              private android.graphics.RadialGradient olOnShader, olOffShader;
+              private float olShaderLeft = -1, olShaderW = -1;
+              private Bitmap olKnob;
+              private int olKnobW, olKnobH;
+
+              private void drawOligarchTrack(Canvas canvas, int x, int cy, int width, float progress) {
+                  final float h = AndroidUtilities.dpf2(20);
+                  final float left = x, right = x + width, top = cy - h / 2f, bottom = cy + h / 2f;
+                  final float rim = AndroidUtilities.dpf2(1.4f);
+                  olPaint.setShader(null);
+                  olPaint.setStyle(Paint.Style.FILL);
+                  olPaint.setColor(0xFFD2D2D7);
+                  olRect.set(left, top, right, bottom);
+                  canvas.drawRoundRect(olRect, h / 2f, h / 2f, olPaint);
+                  final float e = AndroidUtilities.dpf2(0.45f);
+                  olPaint.setColor(0xFFF2F2F4);
+                  olRect.set(left + e, top + e, right - e, bottom - e);
+                  canvas.drawRoundRect(olRect, (h - 2 * e) / 2f, (h - 2 * e) / 2f, olPaint);
+                  olRect.set(left + rim, top + rim, right - rim, bottom - rim);
+                  final float r = olRect.height() / 2f;
+                  if (olOnShader == null || olShaderLeft != left || olShaderW != width) {
+                      olShaderLeft = left;
+                      olShaderW = width;
+                      final float cxo = olRect.centerX(), cyo = olRect.centerY(), rad = olRect.width() * 0.62f;
+                      olOffShader = new android.graphics.RadialGradient(cxo, cyo, rad, new int[]{0xFF8A8A8A, 0xFF6E6E6E}, null, android.graphics.Shader.TileMode.CLAMP);
+                      olOnShader = new android.graphics.RadialGradient(left + olRect.width() * 0.4f, cyo, rad, new int[]{0xFF0A70FF, 0xFF0048CC}, null, android.graphics.Shader.TileMode.CLAMP);
+                  }
+                  olPaint.setShader(olOffShader);
+                  olPaint.setAlpha(255);
+                  canvas.drawRoundRect(olRect, r, r, olPaint);
+                  if (progress > 0f) {
+                      olPaint.setShader(olOnShader);
+                      olPaint.setAlpha((int) (255 * Math.min(1f, progress)));
+                      canvas.drawRoundRect(olRect, r, r, olPaint);
+                  }
+                  olPaint.setShader(null);
+                  olPaint.setAlpha(255);
+              }
+
+              private void ensureOligarchKnob() {
+                  final int w = Math.round(AndroidUtilities.dpf2(17.5f)), h = Math.round(AndroidUtilities.dpf2(16.5f));
+                  if (olKnob != null && olKnobW == w && olKnobH == h) {
+                      return;
+                  }
+                  olKnobW = w;
+                  olKnobH = h;
+                  olKnob = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                  final Canvas c = new Canvas(olKnob);
+                  final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+                  final RectF r = new RectF(0, 0, w, h);
+                  p.setColor(0xFFD7D7DD);
+                  c.drawOval(r, p);
+                  final float e = AndroidUtilities.dpf2(0.6f);
+                  final RectF b = new RectF(e, e, w - e, h - e);
+                  p.setShader(new android.graphics.RadialGradient(b.centerX(), b.centerY(), Math.max(b.width(), b.height()) / 2f, new int[]{0xFFFFFFFF, 0xFFFBFBFC, 0xFFEDEDF1}, new float[]{0f, 0.7f, 1f}, android.graphics.Shader.TileMode.CLAMP));
+                  c.drawOval(b, p);
+                  p.setShader(null);
+                  p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP));
+                  p.setStyle(Paint.Style.STROKE);
+                  p.setStrokeWidth(Math.max(1f, AndroidUtilities.dpf2(0.55f)));
+                  p.setColor(0x2E7E7E88);
+                  final float step = Math.max(2f, AndroidUtilities.dpf2(1.7f));
+                  for (float lx = b.left + step; lx < b.right - 1f; lx += step) {
+                      c.drawLine(lx, b.top, lx, b.bottom, p);
+                  }
+                  p.setXfermode(null);
+              }
+
+              private void drawOligarchKnob(Canvas canvas, int cx, int cy) {
+                  ensureOligarchKnob();
+                  final float l = cx - olKnobW / 2f, t = cy - olKnobH / 2f;
+                  olPaint.setShader(null);
+                  olPaint.setStyle(Paint.Style.FILL);
+                  olPaint.setColor(0x33000000);
+                  olRect.set(l, t + AndroidUtilities.dpf2(0.9f), l + olKnobW, t + olKnobH + AndroidUtilities.dpf2(0.9f));
+                  canvas.drawOval(olRect, olPaint);
+                  canvas.drawBitmap(olKnob, l, t, null);
+              }
+
+          """
+              patch(SW, "    @Override\n    protected void onDraw(Canvas canvas) {\n        if (getVisibility() != VISIBLE) {\n",
+                        helpers + "    @Override\n    protected void onDraw(Canvas canvas) {\n        if (getVisibility() != VISIBLE) {\n", "switch helpers")
+
+          print("Done: Oligarch UI step")
+          PYEOF
+          python3 /tmp/ui.py
+
+      - name: Commit changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Oligarch rebrand and UI changes" || echo "Nothing to commit"
+          git push
