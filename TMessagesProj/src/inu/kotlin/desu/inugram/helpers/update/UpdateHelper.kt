@@ -28,8 +28,8 @@ import kotlin.math.max
 import kotlin.math.min
 
 object UpdateHelper {
-    const val USERNAME = "entinyGramCI"
-    private const val CHANGELOG_URL = "https://raw.githubusercontent.com/entinyGram/android/main/changelogs/"
+    const val USERNAME = ""
+    private const val CHANGELOG_URL = ""
     private const val CHECK_INTERVAL_MS = 4L * 60 * 60 * 1000
     private const val INFLIGHT_TIMEOUT_MS = 60L * 1000
     private const val RESOLVE_BACKOFF_MS = 30L * 60 * 1000
@@ -127,6 +127,8 @@ object UpdateHelper {
     }
 
     fun checkForCustomUpdate(force: Boolean, whenDone: Runnable?) {
+        whenDone?.run()
+        return
         if (!InuConfig.UPDATES_ENABLED.value) { whenDone?.run(); return }
         if (!force && System.currentTimeMillis() - InuConfig.UPDATE_LAST_CHECK_MS.value < CHECK_INTERVAL_MS) {
             whenDone?.run(); return
@@ -155,6 +157,7 @@ object UpdateHelper {
     }
 
     fun startDownload(account: Int) {
+        return
         val update = SharedConfig.pendingAppUpdate ?: return
         val doc = update.document ?: return
 
@@ -282,6 +285,8 @@ object UpdateHelper {
     fun check(callback: ((CheckResult) -> Unit)?) = check(manual = false, callback = callback)
 
     fun check(manual: Boolean, callback: ((CheckResult) -> Unit)?) {
+        callback?.invoke(CheckResult.UpToDate)
+        return
         val account = UserConfig.selectedAccount
         if (!manual && !InuConfig.UPDATES_ENABLED.value) {
             callback?.invoke(CheckResult.Error("updates are disabled"))
@@ -321,6 +326,8 @@ object UpdateHelper {
     data class VariantApk(val message: TLRPC.Message, val document: TLRPC.Document)
 
     fun findOtherVariant(account: Int, callback: (VariantApk?) -> Unit) {
+        callback(null)
+        return
         if (BuildConfig.INU_BUILD_TYPE == "debug" || !UserConfig.getInstance(account).isClientActivated) {
             callback(null)
             return
@@ -501,6 +508,7 @@ object UpdateHelper {
 
     @JvmStatic
     fun onNewMessage(msg: TLRPC.Message) {
+        return
         if (!InuConfig.UPDATES_ENABLED.value) return
         if (BuildConfig.INU_BUILD_TYPE == "debug") return
         val channelId = resolvedChannelId

@@ -7,8 +7,8 @@ import org.telegram.messenger.LocaleController
 import org.telegram.messenger.Utilities
 
 object ReleaseNotes {
-    private const val LIST_URL = "https://api.github.com/repos/entinyGram/android/contents/changelogs"
-    private const val RAW_URL = "https://raw.githubusercontent.com/entinyGram/android/main/changelogs/"
+    private const val LIST_URL = ""
+    private const val RAW_URL = ""
     private const val LIMIT = 12
     private const val TIMEOUT_MS = 6000
     private const val TTL_MS = 10L * 60 * 1000
@@ -33,6 +33,8 @@ object ReleaseNotes {
 
     // callback runs on the ui thread; null means the list could not be loaded
     fun load(callback: (List<Release>?) -> Unit) {
+        callback(emptyList())
+        return
         val lang = currentLang()
         val cached = cache
         if (cached != null && cacheLang == lang && System.currentTimeMillis() - cacheAt < TTL_MS) {

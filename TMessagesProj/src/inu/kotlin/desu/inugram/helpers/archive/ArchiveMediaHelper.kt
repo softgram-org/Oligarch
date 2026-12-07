@@ -18,12 +18,12 @@ import org.telegram.tgnet.TLRPC
 
 object ArchiveMediaHelper {
     private const val TAG = "ArchiveMediaHelper"
-    private const val FOLDER = "entinyGram/Saved Attachments"
+    private const val FOLDER = "Oligarch/Saved Attachments"
 
     private val downloads: File
         get() = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
 
-    private fun privateRoot() = File(ApplicationLoader.applicationContext.filesDir, "entinyGram/media")
+    private fun privateRoot() = File(ApplicationLoader.applicationContext.filesDir, "Oligarch/media")
 
     internal fun archiveRoots(): List<File> = listOf(File(downloads, FOLDER), privateRoot())
 
@@ -81,15 +81,15 @@ object ArchiveMediaHelper {
     }
 
     private fun dropOldMirror() {
-        val index = File(ApplicationLoader.applicationContext.filesDir, "entinyGram/mirror_index.tsv")
+        val index = File(ApplicationLoader.applicationContext.filesDir, "Oligarch/mirror_index.tsv")
         if (!index.exists()) return
-        for (dir in setOf("entinyGram", InuConfig.DOWNLOAD_DIRECTORY.value)) File(downloads, "$dir/Ghosts").deleteRecursively()
+        for (dir in setOf("Oligarch", InuConfig.DOWNLOAD_DIRECTORY.value)) File(downloads, "$dir/Ghosts").deleteRecursively()
         index.delete()
     }
 
     private fun migrateSavedMedia(account: Int, paths: List<String>) {
         val storage = MessagesStorage.getInstance(account)
-        val legacy = (listOf(privateRoot()) + setOf("entinyGram", InuConfig.DOWNLOAD_DIRECTORY.value).map { File(downloads, "$it/media") })
+        val legacy = (listOf(privateRoot()) + setOf("Oligarch", InuConfig.DOWNLOAD_DIRECTORY.value).map { File(downloads, "$it/media") })
             .mapNotNull { runCatching { it.canonicalFile.path + File.separator }.getOrNull() }
         val targetRoot by lazy { getSavedMediaDir(account).canonicalFile }
         var moved = 0

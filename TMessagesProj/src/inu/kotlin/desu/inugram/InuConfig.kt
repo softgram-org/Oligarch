@@ -429,7 +429,7 @@ object InuConfig {
     val ATTACH_HIDDEN = StringSetItem("attach_hidden", emptySet())
 
     @JvmField
-    val DOWNLOAD_DIRECTORY = StringItem("download_directory", "entinyGram", allowed = setOf("entinyGram", "Telegram"))
+    val DOWNLOAD_DIRECTORY = StringItem("download_directory", "Oligarch", allowed = setOf("Oligarch", "Telegram"))
 
     @JvmField
     val SAVE_FILENAME_DATE = BoolItem("save_filename_date", false)

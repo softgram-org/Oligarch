@@ -55,45 +55,7 @@ class AdditionalSettingsActivity : SettingsPageActivity(), NotificationCenter.No
     override fun fillItems(items: ArrayList<UItem>, adapter: UniversalAdapter) {
         items.add(UItem.asCustomShadow(InuSettingsHeader(context)))
         items.add(UItem.asShadow(null))
-        items.add(
-            UItem.asButton(
-                BUTTON_CHANNEL_LINK,
-                R.drawable.entiny_telegram,
-                LocaleController.getString(R.string.InuAboutChannel),
-                "@entinyGram"
-            )
-        )
-        items.add(
-            UItem.asButton(
-                BUTTON_GITHUB,
-                R.drawable.entiny_github,
-                LocaleController.getString(R.string.InuAboutGitHub),
-                "entinyGram/android"
-            )
-        )
-        items.add(mkTwoLineEntry(BUTTON_DONATE, R.drawable.entiny_support, LocaleController.getString(R.string.InuDonateRow), LocaleController.getString(R.string.InuDonateRowInfo), chevron = true))
-        items.add(UItem.asShadow(null))
-        items.add(
-            mkTwoLineCheckItem(
-                TOGGLE_HIDE_DEV_BADGES,
-                R.string.InuHideDevBadges,
-                R.string.InuHideDevBadgesInfo,
-                InuConfig.HIDE_DEV_BADGES.value,
-            )
-        )
-        items.add(UItem.asShadow(null))
 
-        items.add(UItem.asHeader(LocaleController.getString(R.string.InuUpdates)))
-        items.add(UItem.asCheck(
-            TOGGLE_AUTO_UPDATE_CHECK, LocaleController.getString(R.string.InuAutoUpdateCheck),
-        ).setChecked(InuConfig.UPDATES_ENABLED.value))
-        if (InuConfig.UPDATES_ENABLED.value) {
-            items.add(UItem.asCheck(
-                TOGGLE_UPDATES_INCLUDE_BETA, LocaleController.getString(R.string.InuUpdatesIncludeBeta),
-            ).setChecked(InuConfig.UPDATES_INCLUDE_BETA.value))
-        }
-        items.add(UItem.asButton(BUTTON_CHECK_UPDATES, LocaleController.getString(R.string.InuUpdateCheckNow)))
-        items.add(UItem.asShadow(updateInfoLabel()))
 
         items.add(UItem.asHeader(LocaleController.getString(R.string.InuLogs)))
         items.add(
@@ -119,15 +81,6 @@ class AdditionalSettingsActivity : SettingsPageActivity(), NotificationCenter.No
         items.add(UItem.asButton(BUTTON_COPY_SYSINFO, R.drawable.entiny_about, LocaleController.getString(R.string.InuLogsCopySystemInfo)))
         items.add(UItem.asShadow(null))
 
-        items.add(
-            mkTwoLineCheckItem(
-                TOGGLE_SETTINGS_WEB_LINKS,
-                R.string.InuSettingsWebLinks,
-                R.string.InuSettingsWebLinksInfo,
-                InuConfig.SETTINGS_WEB_LINKS.value,
-            )
-        )
-        items.add(UItem.asShadow(null))
     }
 
     override fun createView(context: Context): View {
@@ -257,11 +210,8 @@ class AdditionalSettingsActivity : SettingsPageActivity(), NotificationCenter.No
             }
 
             BUTTON_CHECK_UPDATES -> checkUpdates()
-            BUTTON_DONATE -> presentFragment(DonateActivity())
 
-            BUTTON_CHANNEL_LINK -> Browser.openUrl(context ?: return, "https://t.me/entinyGram")
 
-            BUTTON_GITHUB -> Browser.openUrl(context ?: return, "https://github.com/entinyGram/android")
 
         }
     }
@@ -537,17 +487,8 @@ class AdditionalSettingsActivity : SettingsPageActivity(), NotificationCenter.No
             factory = ::AdditionalSettingsActivity,
             entries = listOf(
                 SearchRegistry.Entry("copy-system-info", R.string.InuLogsCopySystemInfo, BUTTON_COPY_SYSINFO),
-                SearchRegistry.Entry("channel", R.string.InuAboutChannel, BUTTON_CHANNEL_LINK),
-                SearchRegistry.Entry("github", R.string.InuAboutGitHub, BUTTON_GITHUB),
                 SearchRegistry.Entry("logs-enabled", R.string.InuLogsEnabled, TOGGLE_LOGS_ENABLED),
                 SearchRegistry.Entry("logs-redact", R.string.InuLogsRedact, TOGGLE_LOGS_REDACT),
-                SearchRegistry.Entry("additional-donate", R.string.InuDonateRow, BUTTON_DONATE),
-                SearchRegistry.Entry("hide-dev-badges", R.string.InuHideDevBadges, TOGGLE_HIDE_DEV_BADGES),
-                SearchRegistry.Entry("check-updates", R.string.InuUpdateCheckNow, BUTTON_CHECK_UPDATES),
-                SearchRegistry.Entry("auto-update-check", R.string.InuAutoUpdateCheck, TOGGLE_AUTO_UPDATE_CHECK),
-                SearchRegistry.Entry("updates-include-beta", R.string.InuUpdatesIncludeBeta, TOGGLE_UPDATES_INCLUDE_BETA,
-                    visible = { InuConfig.UPDATES_ENABLED.value }),
-                SearchRegistry.Entry("settings-web-links", R.string.InuSettingsWebLinks, TOGGLE_SETTINGS_WEB_LINKS),
             ),
         )
     }

@@ -36,7 +36,6 @@ public class LauncherIconController {
 
     public enum LauncherIcon {
         DEFAULT("DefaultIcon", R.drawable.icon_background_inu, R.drawable.icon_foreground_inu, R.string.AppIconDefault),
-        OLD("OldIcon", R.drawable.icon_background_old_inu, R.drawable.icon_foreground_old_inu, R.string.InuAppIconOldEntinygram),
         INU_TRIBUTE("InuTributeIcon", R.drawable.icon_bg_concept_inutribute, R.drawable.icon_foreground_blank, R.string.InuAppIconInuTribute, false, true),
         RADAR("RadarIcon", R.drawable.icon_bg_concept_radar, R.drawable.icon_foreground_blank, R.string.InuAppIconRadar, false, true),
         CONSTELLATION("ConstellationIcon", R.drawable.icon_bg_concept_constellation, R.drawable.icon_foreground_blank, R.string.InuAppIconConstellation, false, true),

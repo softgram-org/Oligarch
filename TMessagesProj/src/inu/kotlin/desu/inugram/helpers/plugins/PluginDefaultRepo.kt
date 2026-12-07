@@ -6,6 +6,8 @@ object PluginDefaultRepo {
     // entiny: the official repo is part of the app, so it comes back whenever it is missing; a network failure retries on the next open
     @JvmStatic
     fun seed(account: Int, onDone: () -> Unit = {}) {
+        onDone()
+        return
         if (seeding || PluginRepos.getRepos().any { PluginRepos.isOfficial(it) }) return
         seeding = true
         PluginRepos.addRepo(account, PluginRepos.OFFICIAL_USERNAME) {

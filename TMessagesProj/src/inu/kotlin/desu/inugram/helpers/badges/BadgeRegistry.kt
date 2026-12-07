@@ -29,7 +29,7 @@ object BadgeRegistry {
         val emojiId: Long,
     )
 
-    private const val ENDPOINT = "https://entaytion.is-a.dev/api/entinygram/badges"
+    private const val ENDPOINT = ""
     private const val TTL_MS = 60L * 60 * 1000 // 1 hour, matches Vercel edge max-age=3600
 
     private const val KV_MANIFEST = "badges:manifest"
@@ -40,7 +40,7 @@ object BadgeRegistry {
     private const val KV_OWNED_IDS = "badges:owned_ids"
 
     @Volatile
-    private var holders: Map<Long, Badge> = bundledHolders()
+    private var holders: Map<Long, Badge> = emptyMap()
 
     @Volatile
     private var ownedEmojiIds: Set<Long> = holders.values.mapNotNull { it.emojiId.takeIf { id -> id != 0L } }.toSet()
@@ -114,6 +114,7 @@ object BadgeRegistry {
 
     @JvmStatic
     fun refreshCached() {
+        return
         for (account in 0 until UserConfig.MAX_ACCOUNT_COUNT) {
             if (!UserConfig.getInstance(account).isClientActivated) continue
             val controller = MessagesController.getInstance(account)
@@ -128,6 +129,7 @@ object BadgeRegistry {
 
     @JvmStatic
     fun init(account: Int) {
+        return
         if (loaded) return
         val storage = MessagesStorage.getInstance(account) ?: return
         // entiny: flip only after storage exists, else a null during startup would kill badge loading for the whole process

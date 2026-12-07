@@ -248,7 +248,7 @@ object SettingsBackupHelper {
         }.show()
     }
 
-    const val FILENAME_SUFFIX = ".entiny-settings.json"
+    const val FILENAME_SUFFIX = ".oligarch-settings.json"
 
     fun startImportFromFile(fragment: BaseFragment, file: File) {
         Utilities.globalQueue.postRunnable {

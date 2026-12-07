@@ -40,7 +40,7 @@ import org.telegram.ui.ProfileActivity
 import java.lang.ref.WeakReference
 
 object SearchRegistry {
-    // entiny: aliases are retired slugs that still resolve to this target, so old tg://entinySettings links keep working
+    // entiny: aliases are retired slugs that still resolve to this target, so old tg://oligarchSettings links keep working
     data class Entry(
         val slug: String,
         val titleRes: Int = 0,
@@ -143,7 +143,7 @@ object SearchRegistry {
         (slugByItemId[itemId] ?: collectedItemIdToSlug[itemId])?.let { linkFor(it) }
 
     private fun linkFor(slug: String): String =
-        if (InuConfig.SETTINGS_WEB_LINKS.value) "https://t.me/entinySettings/$slug" else "tg://entinySettings/$slug"
+        "tg://oligarchSettings/$slug"
 
     private val builtResults = ArrayList<WeakReference<ProfileActivity.SearchAdapter.SearchResult>>()
 
@@ -151,7 +151,7 @@ object SearchRegistry {
     fun refreshLinks() {
         for (ref in builtResults) {
             val result = ref.get() ?: continue
-            result.link = linkFor(result.link.substringAfter("entinySettings/"))
+            result.link = linkFor(result.link.substringAfter("oligarchSettings/"))
         }
     }
 
@@ -233,15 +233,15 @@ object SearchRegistry {
             web -> {
                 if (uri.host != "t.me" && uri.host != "telegram.me") return false
                 val path = uri.pathSegments
-                if (!path.firstOrNull().equals("entinySettings", ignoreCase = true)) return false
-                // entiny: a bare number is a post of the @entinySettings channel, leave it to telegram
+                if (!path.firstOrNull().equals("oligarchSettings", ignoreCase = true)) return false
+                // entiny: a bare number is a post of the @oligarchSettings channel, leave it to telegram
                 path.drop(1).takeIf { it.lastOrNull()?.all(Char::isDigit) == false } ?: return false
             }
 
-            uri.host.equals("entinySettings", ignoreCase = true) || uri.host.equals("settings", ignoreCase = true) -> uri.pathSegments
+            uri.host.equals("oligarchSettings", ignoreCase = true) || uri.host.equals("settings", ignoreCase = true) -> uri.pathSegments
             uri.host == null -> uri.schemeSpecificPart?.removePrefix("//")?.let { ssp ->
                 when {
-                    ssp.startsWith("entinySettings/", ignoreCase = true) -> ssp.substring("entinySettings/".length).split('/')
+                    ssp.startsWith("oligarchSettings/", ignoreCase = true) -> ssp.substring("oligarchSettings/".length).split('/')
                     ssp.startsWith("settings/", ignoreCase = true) -> ssp.substring("settings/".length).split('/')
                     else -> null
                 }

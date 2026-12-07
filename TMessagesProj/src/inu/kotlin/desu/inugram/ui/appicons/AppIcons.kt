@@ -26,7 +26,6 @@ object AppIcons {
     private val accents = HashMap<LauncherIcon, Int>()
     private val descriptions = mapOf(
         LauncherIcon.DEFAULT to R.string.InuAppIconDescDefault,
-        LauncherIcon.OLD to R.string.InuAppIconDescOld,
         LauncherIcon.INU_TRIBUTE to R.string.InuAppIconDescInuTribute,
         LauncherIcon.RADAR to R.string.InuAppIconDescRadar,
         LauncherIcon.CONSTELLATION to R.string.InuAppIconDescConstellation,

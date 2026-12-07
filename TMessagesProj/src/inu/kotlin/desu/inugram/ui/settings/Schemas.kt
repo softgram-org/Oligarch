@@ -63,7 +63,7 @@ import org.telegram.ui.GroupCreateActivity
 import org.telegram.ui.ProxyListActivity
 
 object Schemas {
-    // entiny: pre-schema deeplink slugs (tg://entinySettings/<slug>) that must keep resolving
+    // entiny: pre-schema deeplink slugs (tg://oligarchSettings/<slug>) that must keep resolving
     val LEGACY_ENTRY_SLUGS: Map<String, List<String>> = mapOf(
         "always-show-downloads" to listOf("hide-downloads-button"),
         "allow-screenshots" to listOf("disable-flag-secure"),
@@ -121,7 +121,7 @@ object Schemas {
         "profile-accounts" to listOf("user-profile"),
     )
 
-    private val DOWNLOAD_DIRECTORIES = listOf("entinyGram", "Telegram")
+    private val DOWNLOAD_DIRECTORIES = listOf("Oligarch", "Telegram")
 
     val CHATS = schema("chats-messages", R.string.InuChatsAndMessages, R.drawable.entiny_message_menu) {
         section {
@@ -1307,11 +1307,10 @@ object Schemas {
             ) { IconPacksActivity() }
             choice(
                 InuConfig.NOTIFICATION_ICON, R.string.InuNotificationIcon,
-                listOf(R.string.InuNotificationIconTelegram, R.string.InuNotificationIconEntinygram, R.string.InuNotificationIconOldEntinygram),
+                listOf(R.string.InuNotificationIconTelegram, R.string.InuNotificationIconEntinygram),
                 values = intArrayOf(
                     InuConfig.NotificationIconItem.TELEGRAM,
                     InuConfig.NotificationIconItem.ENTINYGRAM,
-                    InuConfig.NotificationIconItem.OLD_ENTINYGRAM,
                 ),
                 onChange = { page -> page.showRestart() },
             )

@@ -1260,6 +1260,7 @@ public class LocaleController {
                                 value = value.replace("\\", "");
                                 String old = value;
                                 value = value.replace("&lt;", "<");
+                                value = OligarchBrand.rename(value);
                                 if (setReloadFlag && !reloadLastFile && !value.equals(old)) {
                                     reloadLastFile = true;
                                     FileLog.d("getLocaleFileStrings: value != old, reloadLastFile = true;");

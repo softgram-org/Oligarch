@@ -135,7 +135,7 @@ public final class WidgetStressRunner {
             JSONObject run = new JSONObject()
                     .put("kit", new JSONObject().put("version", manifest.optInt("version", 1)).put("commit", SANDBOX_COMMIT))
                     .put("platform", "android")
-                    .put("client", "Telegram for Android")
+                    .put("client", "Oligarch for Android")
                     .put("clientBuild", BuildVars.BUILD_VERSION_STRING)
                     .put("framework", SANDBOX_COMMIT)
                     .put("renderer", "twidget-core")

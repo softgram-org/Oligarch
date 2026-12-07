@@ -102,7 +102,7 @@
     <string name="InuAiTranscribeErrorTooLargeInline">%1$s riceve l\'audio all\'interno della richiesta e questa registrazione è troppo lunga per farlo. Passa il fornitore vocale a Groq o OpenAI per i messaggi lunghi.</string>
     <string name="InuAiTranscribeFailed">Trascrizione non riuscita: %1$s</string>
     <string name="InuAiTranscribeFetchModelsFailed">Impossibile ottenere i modelli: %1$s</string>
-    <string name="InuAiTranscribeInfo">Trascrive i messaggi vocali e video tramite il tuo fornitore IA invece di quello di Telegram, con o senza Premium.</string>
+    <string name="InuAiTranscribeInfo">Trascrive i messaggi vocali e video tramite il tuo fornitore IA invece di quello di Oligarch, con o senza Premium.</string>
     <string name="InuAiTranscribeLanguage">Lingua parlata</string>
     <string name="InuAiTranscribeLanguageAuto">Rilevamento automatico</string>
     <string name="InuAiTranscribeModel">Modello</string>
@@ -110,7 +110,7 @@
     <string name="InuAiTranscribePrompt">Suggerimento per il riconoscimento</string>
     <string name="InuAiTranscribePromptInfo">Testo facoltativo che aiuta a riconoscere nomi e termini, ad esempio un elenco di parole. Viene inviato con ogni messaggio vocale.</string>
     <string name="InuAllowForwardRestrictedInfo">Inoltra, copia e salva messaggi e media da canali privati e chat in cui non è consentito.</string>
-    <string name="InuAllowForwardRestrictedWarning">Telegram può comunque bloccare alcuni inoltri anche con questa opzione attiva. Se vedi «Plain forwarding is not allowed.», copia il testo o salva il media.</string>
+    <string name="InuAllowForwardRestrictedWarning">Oligarch può comunque bloccare alcuni inoltri anche con questa opzione attiva. Se vedi «Plain forwarding is not allowed.», copia il testo o salva il media.</string>
     <string name="InuAlreadyInTargetLanguage">Questo messaggio è già in %1$s.</string>
     <string name="InuAlternativeGifBehavior">Comportamento alternativo delle GIF</string>
     <string name="InuAlternativeGifBehaviorInfo">Con la riproduzione automatica disattivata, apre le GIF a schermo intero al primo tocco e le ferma alla chiusura</string>
@@ -129,7 +129,7 @@
     <string name="InuAnnoyancesGifts">Regali</string>
     <string name="InuAnnoyancesHints">Suggerimenti e inviti</string>
     <string name="InuAnnoyancesInterface">Chat e interfaccia</string>
-    <string name="InuAnnoyancesPremium">Telegram Premium</string>
+    <string name="InuAnnoyancesPremium">Oligarch Premium</string>
     <string name="InuAnnoyancesProfile">Profilo</string>
     <string name="InuAnnoyancesStories">Storie</string>
     <string name="InuAntiDeletion">Conservazione dei messaggi</string>
@@ -152,7 +152,7 @@
     <string name="InuAppIconDescBlush">Rosa tenue che sfuma nel giallo</string>
     <string name="InuAppIconDescConstellation">Stelle collegate dal segnale</string>
     <string name="InuAppIconDescCrimson">Una luna di sangue su un crepuscolo di sakura</string>
-    <string name="InuAppIconDescDefault">Il classico piatto di entinyGram</string>
+    <string name="InuAppIconDescDefault">Il classico piatto di Oligarch</string>
     <string name="InuAppIconDescDish">Solo il piatto, nient\'altro</string>
     <string name="InuAppIconDescGold">Placcatura in oro massiccio</string>
     <string name="InuAppIconDescGoogle26">Blu lucido su bianco tenue</string>
@@ -164,7 +164,6 @@
     <string name="InuAppIconDescMono">Contorni vuoti su una mappa scura</string>
     <string name="InuAppIconDescNothing">Bagliore a matrice di punti</string>
     <string name="InuAppIconDescNoxSky">Un piatto bianco sotto un cielo notturno</string>
-    <string name="InuAppIconDescOld">Dove tutto è iniziato</string>
     <string name="InuAppIconDescOrbit">Un piatto circondato da un satellite</string>
     <string name="InuAppIconDescOsu">Rosa low-poly del cerchio da colpire</string>
     <string name="InuAppIconDescRadar">Scansione dell\'etere</string>
@@ -175,15 +174,14 @@
     <string name="InuAppIconInuTribute">Omaggio a Inu</string>
     <string name="InuAppIconInverse">Inverso</string>
     <string name="InuAppIconJungle">Giungla</string>
-    <string name="InuAppIconLicenseConcept">Icona concettuale di **entinyGram**</string>
+    <string name="InuAppIconLicenseConcept">Icona concettuale di **Oligarch**</string>
     <string name="InuAppIconLicenseInugram">Icona segnaposto, sentiti libero di proporne una migliore</string>
-    <string name="InuAppIconLicenseTelegram">Icona di **Telegram**. Tutti i diritti riservati.</string>
+    <string name="InuAppIconLicenseTelegram">Icona di **Oligarch**. Tutti i diritti riservati.</string>
     <string name="InuAppIconLunar">Lunare</string>
     <string name="InuAppIconMathBook">Libro di matematica</string>
     <string name="InuAppIconMono">Mono</string>
     <string name="InuAppIconNothing">Nothing</string>
     <string name="InuAppIconNoxSky">Nox Sky</string>
-    <string name="InuAppIconOldEntinygram">entinyGram vecchio</string>
     <string name="InuAppIconOrbit">Orbita</string>
     <string name="InuAppIconOsu">osu!</string>
     <string name="InuAppIconRadar">Radar</string>
@@ -273,7 +271,7 @@
     <string name="InuBackupImportSheetTitle">Sei sicuro di voler applicare queste impostazioni?</string>
     <string name="InuBackupImportSuccess">Importate %1$d impostazioni</string>
     <string name="InuBackupReset">Reimposta impostazioni</string>
-    <string name="InuBackupResetConfirm">Tutte le impostazioni di entinyGram torneranno ai valori predefiniti. Le tue chat, gli account e le impostazioni di Telegram restano invariati.
+    <string name="InuBackupResetConfirm">Tutte le impostazioni di Oligarch torneranno ai valori predefiniti. Le tue chat, gli account e le impostazioni di Oligarch restano invariati.
 
 Questa azione non può essere annullata.</string>
     <string name="InuBackupResetNoChanges">Le impostazioni sono già ai valori predefiniti</string>
@@ -479,7 +477,7 @@ Questa azione non può essere annullata.</string>
     <string name="InuCloudSync">Sincronizza impostazioni</string>
     <string name="InuCloudSyncAccountInactive">L\'account non è più connesso. Scegline un altro per riprendere la sincronizzazione.</string>
     <string name="InuCloudSyncAuto">Caricamento automatico</string>
-    <string name="InuCloudSyncDesc">Salva una copia delle tue impostazioni di entinyGram nel cloud di Telegram tramite la [CloudStorage API](https://core.telegram.org/bots/webapps#cloudstorage): i tuoi dati non passano mai dai nostri server.</string>
+    <string name="InuCloudSyncDesc">Salva una copia delle tue impostazioni di Oligarch nel cloud di Oligarch tramite la [CloudStorage API](https://core.telegram.org/bots/webapps#cloudstorage): i tuoi dati non passano mai dai nostri server.</string>
     <string name="InuCloudSyncedAt">ultimo backup: %1$s</string>
     <string name="InuCloudSyncFailed">Sincronizzazione non riuscita</string>
     <string name="InuCloudSyncing">Sincronizzazione…</string>
@@ -535,13 +533,13 @@ Questa azione non può essere annullata.</string>
     <string name="InuCrashDescOom">Ci dispiace. I log dei crash non sono molto utili per i problemi di memoria esaurita: serve un heap dump.</string>
     <string name="InuCrashDiscard">Scarta</string>
     <string name="InuCrashNotifText">Tocca per riavviare</string>
-    <string name="InuCrashNotifTitle">entinyGram si è chiuso</string>
-    <string name="InuCrashOomEnableLogs">Attiva la modalità debug in Impostazioni entinyGram &gt; Info per creare un heap dump a ogni futuro OOM.</string>
+    <string name="InuCrashNotifTitle">Oligarch si è chiuso</string>
+    <string name="InuCrashOomEnableLogs">Attiva la modalità debug in Impostazioni Oligarch &gt; Info per creare un heap dump a ogni futuro OOM.</string>
     <string name="InuCrashPluginHooks">Gli hook dei plugin erano attivi attorno al crash, la causa può essere uno di questi plugin:</string>
     <string name="InuCrashShare">Condividi il log del crash</string>
     <string name="InuCrashShareHeapDump">Salva heap dump</string>
-    <string name="InuCrashTitle">entinyGram si è chiuso l\'ultima volta</string>
-    <string name="InuCrashTitleOom">entinyGram ha esaurito la memoria</string>
+    <string name="InuCrashTitle">Oligarch si è chiuso l\'ultima volta</string>
+    <string name="InuCrashTitleOom">Oligarch ha esaurito la memoria</string>
     <string name="InuCreateAsSupergroup">Crea come supergruppo</string>
     <string name="InuCreatedDate">Creato: %s</string>
     <string name="InuCustomizeMessages">Messaggi</string>
@@ -587,8 +585,8 @@ Questa azione non può essere annullata.</string>
     <string name="InuDeleteSelectedProfilePhotosConfirm">Sei sicuro di voler eliminare le %1$d foto del profilo selezionate?</string>
     <string name="InuDeselectAll">Deseleziona tutto</string>
     <string name="InuDesignStyle">Stile di design</string>
-    <string name="InuDevBadge">Team di entinyGram</string>
-    <string name="InuDevBadgeInfo">Questo account è riconosciuto dal team di entinyGram.</string>
+    <string name="InuDevBadge">Team di Oligarch</string>
+    <string name="InuDevBadgeInfo">Questo account è riconosciuto dal team di Oligarch.</string>
     <string name="InuDeviceSection">Dispositivo</string>
     <string name="InuDeviceSpoof">Spoofing del dispositivo</string>
     <string name="InuDeviceSpoofApp">Versione dell\'app</string>
@@ -608,11 +606,11 @@ Questa azione non può essere annullata.</string>
     <string name="InuDeviceSpoofPresetReal">Dispositivo reale</string>
     <string name="InuDeviceSpoofPreview">Come apparirà</string>
     <string name="InuDeviceSpoofSystem">Versione del sistema</string>
-    <string name="InuDeviceSpoofVerify">Controlla cosa vede Telegram</string>
+    <string name="InuDeviceSpoofVerify">Controlla cosa vede Oligarch</string>
     <string name="InuDeviceSpoofVerifyFailed">Impossibile caricare le tue sessioni.</string>
     <string name="InuDeviceSpoofVerifyMatch">Corrisponde alle tue impostazioni.</string>
     <string name="InuDeviceSpoofVerifyMismatch">Non corrisponde ancora. Riavvia prima l\'app; il server può conservare il nome di quando è stata creata questa sessione.</string>
-    <string name="InuDeviceSpoofVerifyResult">Telegram vede per questa sessione:
+    <string name="InuDeviceSpoofVerifyResult">Oligarch vede per questa sessione:
 Dispositivo: %1$s
 Sistema: %2$s
 App: %3$s %4$s
@@ -622,7 +620,7 @@ Dispositivo: %5$s
 Sistema: %6$s
 
 %7$s</string>
-    <string name="InuDeviceSpoofWarning">Cambiano solo i dettagli del dispositivo dichiarati dall\'app. Il tuo indirizzo IP, l\'attività dell\'account, l\'identità dell\'app (pacchetto e firma) e l\'attestazione restano reali, quindi Telegram può comunque capire che si tratta di un client non ufficiale. Questo potrebbe violare i Termini di servizio di Telegram. Le modifiche si applicano dopo il riavvio.</string>
+    <string name="InuDeviceSpoofWarning">Cambiano solo i dettagli del dispositivo dichiarati dall\'app. Il tuo indirizzo IP, l\'attività dell\'account, l\'identità dell\'app (pacchetto e firma) e l\'attestazione restano reali, quindi Oligarch può comunque capire che si tratta di un client non ufficiale. Questo potrebbe violare i Termini di servizio di Oligarch. Le modifiche si applicano dopo il riavvio.</string>
     <string name="InuDialogAvatarOpensProfile">Tocca l\'avatar per aprire il profilo</string>
     <string name="InuDialogAvatarOpensProfileInfo">Toccare l\'avatar di una chat nell\'elenco apre direttamente il profilo invece della chat.</string>
     <string name="InuDialogsFab">FAB</string>
@@ -694,16 +692,16 @@ Sistema: %6$s
     <string name="InuDisableScrimBlur">Disattiva la sfocatura dello sfondo oscurato</string>
     <string name="InuDisableScrimBlurInfo">Oscuramento piatto invece dello sfondo sfocato dietro menu e anteprime. Può ridurre i rallentamenti.</string>
     <string name="InuDisableSensitive">Disattiva il filtro contenuti sensibili</string>
-    <string name="InuDisableSensitiveInfo">Rimuove la sfocatura e gli avvisi sui contenuti sensibili e le restrizioni lato client. I canali bannati da Telegram restano chiusi perché il server non li invia.</string>
+    <string name="InuDisableSensitiveInfo">Rimuove la sfocatura e gli avvisi sui contenuti sensibili e le restrizioni lato client. I canali bannati da Oligarch restano chiusi perché il server non li invia.</string>
     <string name="InuDisableSwipeToHideGeneralTopic">Disattiva lo scorrimento per nascondere l\'argomento Generale</string>
     <string name="InuDisableSwipeToUnarchive">Disattiva lo scorrimento per disarchiviare</string>
     <string name="InuDisableTelemetry">Disattiva la telemetria delle Notizie</string>
     <string name="InuDisableTelemetryInfo">Nota: la qualità dei consigli potrebbe peggiorare</string>
     <string name="InuDisableVolumePlayVideo">Disattiva la riproduzione dei video con i tasti del volume</string>
     <string name="InuDisableVolumePlayVideoInfo">Non avviare un video visibile con audio premendo i tasti del volume in chat</string>
-    <string name="InuDisguiseName" translatable="false">Telegram</string>
+    <string name="InuDisguiseName" translatable="false">Oligarch</string>
     <string name="InuDonateCopied">Copiato</string>
-    <string name="InuDonateDirect">Invia GRAM su Telegram</string>
+    <string name="InuDonateDirect">Invia GRAM su Oligarch</string>
     <string name="InuDonateMonobankCard">Carta Monobank</string>
     <string name="InuDonateMonobankJar">Barattolo Monobank</string>
     <string name="InuDonateRow">Sostieni il progetto</string>
@@ -713,7 +711,7 @@ Sistema: %6$s
     <string name="InuDonateSectionCrypto">Cripto</string>
     <string name="InuDonateSectionOther">Altro</string>
     <string name="InuDonateSheetInfo">Tocca per copiare o aprire. Completamente facoltativo.</string>
-    <string name="InuDonateSheetTitle">Sostieni entinyGram</string>
+    <string name="InuDonateSheetTitle">Sostieni Oligarch</string>
     <string name="InuDonateThanks">Grazie per essere qui ❤️</string>
     <string name="InuDonateWebsite">Tutti i metodi sul sito web</string>
     <string name="InuDontAutoplayWidgets">Non riprodurre automaticamente i widget</string>
@@ -823,11 +821,11 @@ Sistema: %6$s
     <string name="InuFontUnsupported">Android non riesce a caricare questo font, quindi non verrebbe visualizzato correttamente.</string>
     <string name="InuFontVariableSlant">Font variabile (%1$s)</string>
     <string name="InuForceNoVibration">Disattiva tutte le vibrazioni</string>
-    <string name="InuForceNoVibrationInfo">Disattiva la vibrazione aptica, dell\'app e delle notifiche, anche se attivata nelle impostazioni di Telegram.</string>
+    <string name="InuForceNoVibrationInfo">Disattiva la vibrazione aptica, dell\'app e delle notifiche, anche se attivata nelle impostazioni di Oligarch.</string>
     <string name="InuForceRelayCalls">Forza le chiamate tramite relay</string>
-    <string name="InuForceRelayCallsInfo">Instrada le chiamate tramite i server relay di Telegram, mai peer-to-peer, nascondendo il tuo IP reale.</string>
+    <string name="InuForceRelayCallsInfo">Instrada le chiamate tramite i server relay di Oligarch, mai peer-to-peer, nascondendo il tuo IP reale.</string>
     <string name="InuForceTranslate">Forza la traduzione</string>
-    <string name="InuForceTranslateInfo">Traduci anche quando Telegram ritiene che il testo sia nella tua lingua o nell\'elenco «Non tradurre».</string>
+    <string name="InuForceTranslateInfo">Traduci anche quando Oligarch ritiene che il testo sia nella tua lingua o nell\'elenco «Non tradurre».</string>
     <string name="InuFormatting">Formattazione</string>
     <string name="InuFormattingPopup">Popup di formattazione personalizzato</string>
     <string name="InuFormattingPopupDivider">——————</string>
@@ -871,21 +869,21 @@ Tocca per personalizzare…</string>
     <string name="InuGhostHidePostViews">Non inviare le visualizzazioni dei post</string>
     <string name="InuGhostHideTyping">Nascondi digitazione e avanzamento del caricamento</string>
     <string name="InuGhostHideVoiceRead">Non segnare i messaggi vocali e video come riprodotti</string>
-    <string name="InuGhostLiveAlertChat">Telegram mostra tutti i presenti in questa chat video nell\'elenco dei partecipanti e qui non c\'è nessun canale con cui entrare. Entrare comunque con il tuo account?</string>
+    <string name="InuGhostLiveAlertChat">Oligarch mostra tutti i presenti in questa chat video nell\'elenco dei partecipanti e qui non c\'è nessun canale con cui entrare. Entrare comunque con il tuo account?</string>
     <string name="InuGhostLiveAlertLink">Entrare in questa chat video come **%1$s**?</string>
-    <string name="InuGhostLiveAlertRejected">Telegram non ha consentito di entrare in questa chat video o diretta come canale. Entrare comunque con il tuo account?</string>
-    <string name="InuGhostLiveAlertStory">Chi trasmette una storia in diretta vede tutti gli spettatori e Telegram non permette di guardarla come canale. Guardare comunque?</string>
+    <string name="InuGhostLiveAlertRejected">Oligarch non ha consentito di entrare in questa chat video o diretta come canale. Entrare comunque con il tuo account?</string>
+    <string name="InuGhostLiveAlertStory">Chi trasmette una storia in diretta vede tutti gli spettatori e Oligarch non permette di guardarla come canale. Guardare comunque?</string>
     <string name="InuGhostLiveAlertTitle">Sarai visibile</string>
     <string name="InuGhostLiveAnonymous">Guarda le dirette in anonimo</string>
     <string name="InuGhostLiveFallback">Se non puoi restare nascosto</string>
     <string name="InuGhostLiveFallbackAsk">Chiedi ogni volta</string>
     <string name="InuGhostLiveFallbackJoin">Entra con il mio account</string>
     <string name="InuGhostLiveFallbackSkip">Non entrare</string>
-    <string name="InuGhostLiveInfo">Entri nelle chat video e nelle dirette come un canale per cui puoi parlare, e lo stato «sta parlando» non viene mai inviato. Telegram registra ogni spettatore sui suoi server, quindi le storie in diretta e le chat in cui può entrare solo il tuo account seguono la regola qui sopra.</string>
+    <string name="InuGhostLiveInfo">Entri nelle chat video e nelle dirette come un canale per cui puoi parlare, e lo stato «sta parlando» non viene mai inviato. Oligarch registra ogni spettatore sui suoi server, quindi le storie in diretta e le chat in cui può entrare solo il tuo account seguono la regola qui sopra.</string>
     <string name="InuGhostLiveJoinAnyway">Entra comunque</string>
     <string name="InuGhostLiveJoinedAs">Sei entrato come %1$s</string>
     <string name="InuGhostLiveListenersHidden">Questa chat video nasconde l\'elenco degli ascoltatori. Sei entrato silenziato con il tuo account</string>
-    <string name="InuGhostLiveSkipped">Non sei entrato: Telegram ti mostrerebbe come spettatore</string>
+    <string name="InuGhostLiveSkipped">Non sei entrato: Oligarch ti mostrerebbe come spettatore</string>
     <string name="InuGhostMarkReadLocally">Segna come letto localmente</string>
     <string name="InuGhostMarkReadLocallyInfo">Azzera il contatore dei messaggi non letti aprendo una chat in Modalità Fantasma, mantenendola non letta sul server.</string>
     <string name="InuGhostMode">Modalità Fantasma</string>
@@ -967,10 +965,8 @@ Tocca per personalizzare…</string>
     <string name="InuHideCollectibleStatus">Nascondi lo stato da collezione</string>
     <string name="InuHideCustomTheme">Nascondi il tema personalizzato</string>
     <string name="InuHideCustomWallpaper">Nascondi lo sfondo personalizzato</string>
-    <string name="InuHideDevBadges">Disattiva i badge di entinyGram</string>
+    <string name="InuHideDevBadges">Disattiva i badge di Oligarch</string>
     <string name="InuHideDevBadgesInfo">Non significano nulla e non danno alcun vantaggio: sono solo un ringraziamento dallo sviluppatore</string>
-    <string name="InuSettingsWebLinks">Copia comoda dei link</string>
-    <string name="InuSettingsWebLinksInfo">Copia i link alle impostazioni come https://t.me/entinySettings/…</string>
     <string name="InuHideDialogPreview">Nascondi l\'anteprima dell\'ultimo messaggio</string>
     <string name="InuHideDialogPreviewInfo">Mostra l\'ultimo messaggio nell\'elenco chat sotto uno spoiler</string>
     <string name="InuHideDividers">Disattiva separatori</string>
@@ -986,7 +982,7 @@ Tocca per personalizzare…</string>
     <string name="InuHideGiveaways">Nascondi i giveaway</string>
     <string name="InuHideGroupStickerPack">Nascondi il suggerimento del pacchetto emoji del gruppo</string>
     <string name="InuHideHashtagSuggestions">Nascondi i suggerimenti di hashtag</string>
-    <string name="InuHideInugramSettings">Nascondi le impostazioni di entinyGram</string>
+    <string name="InuHideInugramSettings">Nascondi le impostazioni di Oligarch</string>
     <string name="InuHideIvSummary">Riassunto di Instant View</string>
     <string name="InuHideJoinBar">Nascondi la barra Iscriviti nei canali</string>
     <string name="InuHideJoinBarInfo">Puoi comunque iscriverti dal profilo del canale</string>
@@ -996,7 +992,7 @@ Tocca per personalizzare…</string>
     <string name="InuHideMessageSummary">Pulsante riassunto del messaggio</string>
     <string name="InuHideMyPhoneNumber">Nascondi il mio numero di telefono</string>
     <string name="InuHideSystemAccount">Nascondi l\'account nel sistema</string>
-    <string name="InuHideSystemAccountInfo">Rimuove entinyGram dall\'elenco degli account di sistema. Finché è attivo, i contatti non vengono sincronizzati con la rubrica del telefono.</string>
+    <string name="InuHideSystemAccountInfo">Rimuove Oligarch dall\'elenco degli account di sistema. Finché è attivo, i contatti non vengono sincronizzati con la rubrica del telefono.</string>
     <string name="InuHidePaidReactionUpsell">Nascondi la promo delle reazioni a pagamento</string>
     <string name="InuHidePinnedForever">Sempre in questa chat</string>
     <string name="InuHidePinnedTitle">Nascondi i messaggi fissati</string>
@@ -1062,7 +1058,7 @@ Tocca per personalizzare…</string>
     <string name="InuIconPacksApply">Applica e riavvia</string>
     <string name="InuIconPacksInstalled">Pacchetti installati</string>
     <string name="InuIconPacksOrderInfo">Le icone vengono cercate secondo l’ordine di priorità indicato. Tieni premuto per eliminare</string>
-    <string name="InuIconPacksTelegram">Telegram</string>
+    <string name="InuIconPacksTelegram">Oligarch</string>
     <string name="InuIconPacksTelegramInfo">Icone predefinite</string>
     <string name="InuIconPacksUnsavedAlert">Hai modifiche non salvate ai pacchetti di icone. Vuoi applicarle e riavviare l’app?</string>
     <string name="InuIconReplacement">Pacchetto di icone</string>
@@ -1118,7 +1114,7 @@ Tocca per personalizzare…</string>
     <string name="InuIosProfileMusicReactInfo">L\'icona della nota diventa barre che seguono il brano</string>
     <string name="InuIosProfileAvatarPulse">Pulsazione dell\'avatar</string>
     <string name="InuIosProfileAvatarPulseInfo">L\'avatar piccolo pulsa dolcemente a ritmo</string>
-    <string name="InuIosProfileMusicFooter">Reagisce solo al brano in riproduzione in entinyGram, senza accesso al microfono. Se la riproduzione automatica è disattivata, avvia il brano dalla pillola.</string>
+    <string name="InuIosProfileMusicFooter">Reagisce solo al brano in riproduzione in Oligarch, senza accesso al microfono. Se la riproduzione automatica è disattivata, avvia il brano dalla pillola.</string>
     <string name="InuIosProfileTintedCards">Pagina colorata</string>
     <string name="InuIosProfileTintedCardsInfo">Schede e sfondo prendono una leggera tinta del colore del profilo. Vale per i profili aperti di nuovo</string>
     <string name="InuIosProfileActions">Pulsanti azione</string>
@@ -1158,7 +1154,7 @@ Tocca per personalizzare…</string>
     <string name="InuLiquidGlassReset">Ripristina le impostazioni del vetro</string>
     <string name="InuLiquidGlassTint">Tinta del Liquid Glass</string>
     <string name="InuLocalCustomEmoji">Emoji personalizzate locali</string>
-    <string name="InuLocalCustomEmojiInfo">Invia le emoji Premium come link nascosti così gli altri client possono comunque mostrarle. Da usare con Telegram Premium locale.</string>
+    <string name="InuLocalCustomEmojiInfo">Invia le emoji Premium come link nascosti così gli altri client possono comunque mostrarle. Da usare con Oligarch Premium locale.</string>
     <string name="InuLocalEditMessage">Modifica localmente</string>
     <string name="InuLocalEditReset">Ripristina modifica locale</string>
     <string name="InuLocalEditSaved">Salvato su questo dispositivo</string>
@@ -1166,7 +1162,7 @@ Tocca per personalizzare…</string>
     <string name="InuLocalEditsClearConfirm">Tutti i messaggi modificati localmente torneranno al testo originale.</string>
     <string name="InuLocalEditTitle">Modifica testo (locale)</string>
     <string name="InuLocalFolders">Cartelle locali</string>
-    <string name="InuLocalFoldersInfo">Crea cartelle oltre il limite di Telegram. Le cartelle in più restano su questo dispositivo.</string>
+    <string name="InuLocalFoldersInfo">Crea cartelle oltre il limite di Oligarch. Le cartelle in più restano su questo dispositivo.</string>
     <string name="InuLocalMessageEdit">Modifica i messaggi localmente</string>
     <string name="InuLocalMessageEditInfo">Aggiunge «Modifica testo localmente» al menu del messaggio (attivalo nell\'ordine del menu). Le modifiche sono visibili solo su questo dispositivo e il testo originale viene conservato</string>
     <string name="InuLocalName">Nome locale</string>
@@ -1195,7 +1191,7 @@ Tocca per personalizzare…</string>
     <string name="InuLocalNameUsername">Username senza @</string>
     <string name="InuLocalNameVerified">Badge verificato</string>
     <string name="InuLocalNameWas">Originale: %1$s</string>
-    <string name="InuLocalPremium">Telegram Premium locale</string>
+    <string name="InuLocalPremium">Oligarch Premium locale</string>
     <string name="InuLocalPremiumInfo">Sblocca i vantaggi Premium lato client, ma quelli lato server (caricamenti, limiti cloud) richiedono comunque un abbonamento ufficiale.</string>
     <string name="InuLoginViaBotToken">Accedi con token del bot</string>
     <string name="InuLoginViaPasskey">Accedi con Passkey</string>
@@ -1231,7 +1227,7 @@ Tocca per personalizzare…</string>
     <string name="InuManyAccountsTitle">Molti account</string>
     <string name="InuMapPreviewProvider">Fornitore dell\'anteprima mappa</string>
     <string name="InuMapPreviewProviderGoogle">Google</string>
-    <string name="InuMapPreviewProviderTelegram">Telegram</string>
+    <string name="InuMapPreviewProviderTelegram">Oligarch</string>
     <string name="InuMapProvider">Fornitore della vista mappa</string>
     <string name="InuMapProviderGoogle">Google Maps</string>
     <string name="InuMapProviderOsmLite">OpenStreetMap (versione leggera)</string>
@@ -1248,10 +1244,10 @@ Tocca per personalizzare…</string>
     <string name="InuMarketEmpty">Ancora niente qui</string>
     <string name="InuMarketEmptySearch">Nessun plugin corrispondente</string>
     <string name="InuMarketFailed">Impossibile caricare il catalogo</string>
-    <string name="InuMarketFeaturedTitle">Da entinyGram</string>
+    <string name="InuMarketFeaturedTitle">Da Oligarch</string>
     <string name="InuMarketFilters">Filtri</string>
     <string name="InuMarketGroupCommunity">Comunità</string>
-    <string name="InuMarketGroupOfficial">entinyGram</string>
+    <string name="InuMarketGroupOfficial">Oligarch</string>
     <string name="InuMarketInstalled">Installato</string>
     <string name="InuMarketLoading">Caricamento del catalogo…</string>
     <string name="InuMarketNoInstalled">Nessun plugin installato</string>
@@ -1264,7 +1260,7 @@ Tocca per personalizzare…</string>
     <string name="InuMarketShow">Mostra</string>
     <string name="InuMarketSortDefault">Predefinito</string>
     <string name="InuMarketSortInstalled">Installati prima</string>
-    <string name="InuMarketSourceOfficial">entinyGram</string>
+    <string name="InuMarketSourceOfficial">Oligarch</string>
     <string name="InuMarketTagAi">Lingua e IA</string>
     <string name="InuMarketTagAiAbout">traduzione e assistenti basati su modelli linguistici</string>
     <string name="InuMarketTagCalls">Chiamate</string>
@@ -1337,7 +1333,7 @@ Tocca per personalizzare…</string>
     <string name="InuMediaSpoilerMode">Stile spoiler dei media</string>
     <string name="InuMediaSpoilerModeCircle">Cerchio</string>
     <string name="InuMediaSpoilerModePill">Pillola</string>
-    <string name="InuMediaSpoilerModeTelegram">Telegram</string>
+    <string name="InuMediaSpoilerModeTelegram">Oligarch</string>
     <string name="InuMediaVideoGif">Video e GIF</string>
     <string name="InuMediaVoice">Vocali e riproduzione automatica</string>
     <string name="InuMemoryTrim">Libera memoria in background</string>
@@ -1384,7 +1380,7 @@ Tocca per personalizzare…</string>
     <string name="InuMessageDesignForwardSender">Alina</string>
     <string name="InuMessageDesignStickerSender">Oleksij</string>
     <string name="InuMiscPreviewEditedMessage">Oleksij, ti sei mangiato di nuovo i commit?</string>
-    <string name="InuMiscPreviewForwardedFrom">Inugram CI</string>
+    <string name="InuMiscPreviewForwardedFrom">Oligarch CI</string>
     <string name="InuMiscPreviewForwardedMessage">Build fallita: hanno fregato il codice prima ancora che compilasse</string>
     <string name="InuMonetStyle">Stile Monet</string>
     <string name="InuMonetStyleClassic">Classico</string>
@@ -1485,7 +1481,7 @@ Tocca per personalizzare…</string>
     <string name="InuNo">No</string>
     <string name="InuNoEditHistory">Nessuna cronologia delle modifiche registrata per questo messaggio</string>
     <string name="InuNoJoinedNotifications">Non avvisare i contatti alla registrazione</string>
-    <string name="InuNoJoinedNotificationsInfo">Registrando un nuovo numero, chiedi a Telegram di non avvisare chi lo ha salvato</string>
+    <string name="InuNoJoinedNotificationsInfo">Registrando un nuovo numero, chiedi a Oligarch di non avvisare chi lo ha salvato</string>
     <string name="InuNonIslandChatElements">Elementi della chat</string>
     <string name="InuNonIslandFoldersBar">Barra delle cartelle</string>
     <string name="InuNonIslandGlobalSearch">Ricerca globale</string>
@@ -1497,9 +1493,8 @@ Probabilmente ci sono diversi difetti grafici, quindi tienilo presente.</string>
     <string name="InuNoProfilePhotos">Nessuna foto del profilo trovata</string>
     <string name="InuNothingToTranslate">Nessun messaggio traducibile selezionato.</string>
     <string name="InuNotificationIcon">Icona di notifica</string>
-    <string name="InuNotificationIconEntinygram">entinyGram</string>
-    <string name="InuNotificationIconOldEntinygram">Vecchio</string>
-    <string name="InuNotificationIconTelegram">Telegram</string>
+    <string name="InuNotificationIconEntinygram">Oligarch</string>
+    <string name="InuNotificationIconTelegram">Oligarch</string>
     <string name="InuNotifyBellInMenu">Sposta la campanella nel menu della chat</string>
     <string name="InuNotifyBellInMenuInfo">Rimuove la campanella dell\'invio silenzioso dal campo di input dei canali in cui pubblichi. Attivala dal menu della chat</string>
     <string name="InuOldMentionIndicator">Indicatore di menzione classico</string>
@@ -1516,8 +1511,8 @@ Probabilmente ci sono diversi difetti grafici, quindi tienilo presente.</string>
     <string name="InuOutgoingMessages">Messaggi inviati</string>
     <string name="InuParanoiaCount">%1$d chat</string>
     <string name="InuParanoiaDisableNotifications">Disattiva le notifiche</string>
-    <string name="InuParanoiaDisguise">Camuffa come Telegram</string>
-    <string name="InuParanoiaDisguiseInfo">Cambiano solo l\'icona e il nome nel launcher; le notifiche dicono ancora «entinyGram».</string>
+    <string name="InuParanoiaDisguise">Camuffa come Oligarch</string>
+    <string name="InuParanoiaDisguiseInfo">Cambiano solo l\'icona e il nome nel launcher; le notifiche dicono ancora «Oligarch».</string>
     <string name="InuParanoiaEnable">Entra in modalità paranoia</string>
     <string name="InuParanoiaEnableConfirm">Entrare in modalità paranoia e riavviare? Questa voce scomparirà: l\'unico modo per tornare indietro è digitare il codice di uscita nella ricerca delle chat o reinstallare l\'app!</string>
     <string name="InuParanoiaExit">Esci dalla modalità paranoia</string>
@@ -1532,7 +1527,7 @@ Probabilmente ci sono diversi difetti grafici, quindi tienilo presente.</string>
     <string name="InuParanoiaHideGram">Nascondi GRAM</string>
     <string name="InuParanoiaHideMyStories">Nascondi le mie storie</string>
     <string name="InuParanoiaHideOtherAccounts">Nascondi gli altri account</string>
-    <string name="InuParanoiaHideStars">Nascondi stelle di Telegram</string>
+    <string name="InuParanoiaHideStars">Nascondi stelle di Oligarch</string>
     <string name="InuParanoiaLauncherShortcut">Scorciatoia del launcher</string>
     <string name="InuParanoiaLauncherShortcutInfo">Aggiunge una scorciatoia con tocco prolungato sull\'icona dell\'app per entrare rapidamente in modalità paranoia. Nascosta mentre è attiva.</string>
     <string name="InuParanoiaEnterAccount">Account all\'ingresso</string>
@@ -1551,7 +1546,7 @@ Probabilmente ci sono diversi difetti grafici, quindi tienilo presente.</string>
     <string name="InuPasscodeEdit">Cambia codice</string>
     <string name="InuPasscodeHideAccount">Nascondi account</string>
     <string name="InuPasscodeHideAccountInfo">Gli account nascosti saltano il selettore e le notifiche; mostrali con il loro codice.</string>
-    <string name="InuPasscodeNeeded">Imposta prima un codice di blocco di Telegram.</string>
+    <string name="InuPasscodeNeeded">Imposta prima un codice di blocco di Oligarch.</string>
     <string name="InuPasscodeOpenStockSettings">Impostazioni codice standard</string>
     <string name="InuPasscodePanic">Codice di panico</string>
     <string name="InuPasscodePanicEdit">Cambia codice di panico</string>
@@ -1562,7 +1557,7 @@ Probabilmente ci sono diversi difetti grafici, quindi tienilo presente.</string>
     <string name="InuPasscodeRemove">Rimuovi codice</string>
     <string name="InuPasscodeRemoveConfirm">Rimuovere il codice di blocco di questo account?</string>
     <string name="InuPasscodeSet">Imposta codice</string>
-    <string name="InuPasscodeShowInSettings">Mostra nelle impostazioni di entinyGram</string>
+    <string name="InuPasscodeShowInSettings">Mostra nelle impostazioni di Oligarch</string>
     <string name="InuPasscodeShowInSettingsInfo">Se disattivato, questa pagina si apre solo tramite il link qui sotto: salvalo ora.</string>
     <string name="InuPasscodeStateHidden">Nascosto</string>
     <string name="InuPasscodeStateNone">Non configurato</string>
@@ -1692,13 +1687,13 @@ Probabilmente ci sono diversi difetti grafici, quindi tienilo presente.</string>
     <string name="InuPluginFindingRemoteCode">Codice remoto</string>
     <string name="InuPluginFindingRemoteCodeInfo">Il plugin può scaricare codice eseguibile o un archivio che lo contiene.</string>
     <string name="InuPluginFindingAccount">Azioni sull’account</string>
-    <string name="InuPluginFindingAccountInfo">Il codice interagisce con azioni o impostazioni dell’account Telegram.</string>
+    <string name="InuPluginFindingAccountInfo">Il codice interagisce con azioni o impostazioni dell’account Oligarch.</string>
     <string name="InuPluginFindingNetwork">Accesso alla rete</string>
     <string name="InuPluginFindingNetworkInfo">Il codice può effettuare richieste di rete o modificarne le impostazioni.</string>
     <string name="InuPluginFindingFiles">Accesso ai file</string>
     <string name="InuPluginFindingFilesInfo">Il codice può leggere, scrivere o eliminare file.</string>
     <string name="InuPluginFindingMessages">Accesso ai messaggi</string>
-    <string name="InuPluginFindingMessagesInfo">Il codice interagisce con messaggi o chat di Telegram.</string>
+    <string name="InuPluginFindingMessagesInfo">Il codice interagisce con messaggi o chat di Oligarch.</string>
     <string name="InuPluginFindingPrivacy">Dati personali</string>
     <string name="InuPluginFindingPrivacyInfo">Il codice può accedere agli appunti o allo spazio di archiviazione privato.</string>
     <string name="InuPluginFindingScope">Ambito delle autorizzazioni</string>
@@ -1754,7 +1749,7 @@ Probabilmente ci sono diversi difetti grafici, quindi tienilo presente.</string>
     <string name="InuPluginReposErrorExists">Questo repository è già stato aggiunto</string>
     <string name="InuPluginReposErrorLink">Inserisci il nome utente o il link di un canale</string>
     <string name="InuPluginReposErrorNotChannel">Questo non è un canale pubblico</string>
-    <string name="InuPluginReposInfo">Un repository è un canale Telegram in cui vengono pubblicati i file dei plugin. I plugin installati da un repository ricevono da esso gli aggiornamenti.</string>
+    <string name="InuPluginReposInfo">Un repository è un canale Oligarch in cui vengono pubblicati i file dei plugin. I plugin installati da un repository ricevono da esso gli aggiornamenti.</string>
     <string name="InuPluginReposOpenChannel">Apri canale</string>
     <string name="InuPluginRepoSort">Ordina</string>
     <string name="InuPluginRepoSortAuthor">Per autore</string>
@@ -1827,7 +1822,7 @@ Mentre è attivo:</string>
     <string name="InuPluginsEngineDisabled">I plugin sono attualmente disattivati
 
 Attivali nelle impostazioni per installare questo plugin</string>
-    <string name="InuPluginsErrorApiVersion">Richiede una versione più recente di entinyGram (plugin API %1$d, questa app ha %2$d)</string>
+    <string name="InuPluginsErrorApiVersion">Richiede una versione più recente di Oligarch (plugin API %1$d, questa app ha %2$d)</string>
     <string name="InuPluginsErrorBadAssets">Risorse incluse non valide (%1$s)</string>
     <string name="InuPluginsErrorBadGrant">Richiesti permessi non validi (%1$s)</string>
     <string name="InuPluginsErrorNoManifest">Non è un plugin valido (manca l\'intestazione dei metadati)</string>
@@ -1936,7 +1931,7 @@ Anche concedendoli, un plugin può comunque:</string>
     <string name="InuProfileIdMode">Mostra l\'ID nel profilo</string>
     <string name="InuProfileIdModeBotApi">ID Bot API</string>
     <string name="InuProfileIdModeOff">Disattivato</string>
-    <string name="InuProfileIdModeTelegram">ID Telegram</string>
+    <string name="InuProfileIdModeTelegram">ID Oligarch</string>
     <string name="InuProfileInfoRowsItems">Voci</string>
     <string name="InuProfileInfoRowsOrder">Ordine delle info del mio profilo</string>
     <string name="InuProfileInfoRowsOrderInfo">Riordina o nascondi le voci di telefono, bio e username del tuo profilo. Trascina per spostare, usa l\'interruttore per nascondere.</string>
@@ -1976,7 +1971,7 @@ Anche concedendoli, un plugin può comunque:</string>
     <string name="InuProxyAggressiveRotationInfo">Durante la connessione passa al proxy successivo a ogni timeout di rotazione, anche prima della fine dei controlli. Richiede la rotazione dei proxy attiva nell\'elenco proxy</string>
     <string name="InuProxyTunnelHeader">Tunnel e protezione</string>
     <string name="InuWsTunnel">Tunnel WebSocket</string>
-    <string name="InuWsTunnelInfo">Si connette tramite gli endpoint di Telegram Web, senza server di terze parti. Sostituisce il tuo proxy mentre è attivo</string>
+    <string name="InuWsTunnelInfo">Si connette tramite gli endpoint di Oligarch Web, senza server di terze parti. Sostituisce il tuo proxy mentre è attivo</string>
     <string name="InuLeakGuard">Blocca le connessioni dirette</string>
     <string name="InuLeakGuardInfo">Le richieste aggiuntive passano solo dal tuo proxy SOCKS5. Può bloccare il caricamento di media, anteprime e aggiornamenti, quindi disattivalo se qualcosa non si carica</string>
     <string name="InuProxyRelatedHeader">Impostazioni correlate</string>
@@ -1993,7 +1988,7 @@ Anche concedendoli, un plugin può comunque:</string>
     <string name="InuPullDownActionOpenArchive">Apri archivio</string>
     <string name="InuPullDownActionRevealArchive">Mostra archivio</string>
     <string name="InuPushHeader">Notifiche push</string>
-    <string name="InuQrLoginMessage">1. Apri Telegram sul telefono.
+    <string name="InuQrLoginMessage">1. Apri Oligarch sul telefono.
 2. Vai su Impostazioni → Dispositivi → Collega dispositivo desktop.
 3. Inquadra con il telefono il codice QR qui sotto.</string>
     <string name="InuQuickReaction">Reazione rapida</string>
@@ -2176,7 +2171,7 @@ Anche concedendoli, un plugin può comunque:</string>
     <string name="InuSendInline">Usa i bot inline</string>
     <string name="InuSendMp4DocumentAsVideo">Invia i documenti MP4 come video</string>
     <string name="InuSendMp4DocumentAsVideoInfo">I file MP4 allegati tramite File vengono inviati come video riproducibili senza conversione</string>
-    <string name="InuSendServerError">Telegram non riesce a consegnare il messaggio. Il tentativo continua…</string>
+    <string name="InuSendServerError">Oligarch non riesce a consegnare il messaggio. Il tentativo continua…</string>
     <string name="InuSendStickers">Invia sticker</string>
     <string name="InuSendToDiscussWithoutJoin">Scrivi nei gruppi di discussione senza unirti</string>
     <string name="InuSendToDiscussWithoutJoinInfo">Salta il controllo di appartenenza solo lato client per i gruppi di discussione</string>
@@ -2187,8 +2182,8 @@ Anche concedendoli, un plugin può comunque:</string>
     <string name="InuSendWithoutViaConfirm">Inviare questo risultato come messaggio normale (senza «via»)?</string>
     <string name="InuSendWithoutViaRestrictedConfirm">I bot inline sono limitati in questa chat. Vuoi inviare il risultato come messaggio normale?</string>
     <string name="InuSetReminder">Imposta promemoria</string>
-    <string name="InuSettingNotFound">Questa impostazione non è disponibile in questa versione di entinyGram</string>
-    <string name="InuSettings">Impostazioni di entinyGram</string>
+    <string name="InuSettingNotFound">Questa impostazione non è disponibile in questa versione di Oligarch</string>
+    <string name="InuSettings">Impostazioni di Oligarch</string>
     <string name="InuSettingsInfo">Attraverso la terra e il vento ti seguo</string>
     <string name="InuSettingsShowAccounts">Mostra gli account nelle impostazioni</string>
     <string name="InuShorterSwipeGestures">Gesti di scorrimento più brevi</string>
@@ -2307,7 +2302,7 @@ Anche concedendoli, un plugin può comunque:</string>
     <string name="InuTextClassifierModeOff">Disattivato</string>
     <string name="InuTextClassifierModeOffInfo">Disattivare il classificatore di testo migliora la reattività della selezione del testo</string>
     <string name="InuTextSpoilerMode">Stile spoiler del testo</string>
-    <string name="InuTextSpoilerModeDefault">Telegram</string>
+    <string name="InuTextSpoilerModeDefault">Oligarch</string>
     <string name="InuTextSpoilerModeEpstein">Epstein</string>
     <string name="InuTextSpoilerModeSimple">Semplice</string>
     <string name="InuTitleText">Testo del titolo</string>
@@ -2317,7 +2312,7 @@ Anche concedendoli, un plugin può comunque:</string>
     <string name="InuTitleTextOverrideArchiveInfo">Usa lo stesso testo del titolo nella schermata dell\'archivio invece di \"Chat archiviate\"</string>
     <string name="InuChatListAvatarSize">Dimensione avatar nella lista chat</string>
     <string name="InuTranslateAutoDetectLang">Rileva la lingua per il menu dei messaggi</string>
-    <string name="InuTranslateAutoDetectLangInfo">Rilevamento della lingua sul dispositivo per i messaggi che Telegram non ha identificato. Può rallentare leggermente il menu.</string>
+    <string name="InuTranslateAutoDetectLangInfo">Rilevamento della lingua sul dispositivo per i messaggi che Oligarch non ha identificato. Può rallentare leggermente il menu.</string>
     <string name="InuTranslateAutoFallback">Cambia fornitore se bloccato</string>
     <string name="InuTranslateAutoFallbackInfo">Se Google blocca la traduzione dalla tua rete, riprova con Bing, poi con MyMemory. Il tuo testo viene inviato a loro.</string>
     <string name="InuTranslateDeepLApiKey">Chiave API di DeepL</string>
@@ -2347,14 +2342,14 @@ Anche concedendoli, un plugin può comunque:</string>
     <string name="InuTranslateProviderDeepL">DeepL</string>
     <string name="InuTranslateProviderFailed">Traduzione non riuscita: %1$s. Riprova tra un momento.</string>
     <string name="InuTranslateProviderGoogle">Google Translate</string>
-    <string name="InuTranslateProviderInfo">Traduce le chat tramite un servizio di terze parti invece dell\'API del server di Telegram. La formattazione viene mantenuta.</string>
+    <string name="InuTranslateProviderInfo">Traduce le chat tramite un servizio di terze parti invece dell\'API del server di Oligarch. La formattazione viene mantenuta.</string>
     <string name="InuTranslateProviderLlm">LLM (compatibile con OpenAI)</string>
     <string name="InuTranslateProviderMicrosoft">Bing Translate (gratuito, senza chiave)</string>
     <string name="InuTranslateProviderMicrosoftAzure">Microsoft Azure (chiave API)</string>
     <string name="InuTranslateProviderMyMemory">MyMemory (gratuito, senza chiave)</string>
-    <string name="InuTranslateProviderNotConfigured">Il fornitore di traduzione non è configurato. Si usa la traduzione di Telegram.</string>
+    <string name="InuTranslateProviderNotConfigured">Il fornitore di traduzione non è configurato. Si usa la traduzione di Oligarch.</string>
     <string name="InuTranslateProviderSection">Fornitori di traduzione</string>
-    <string name="InuTranslateProviderTelegram">API di Telegram</string>
+    <string name="InuTranslateProviderTelegram">API di Oligarch</string>
     <string name="InuTranslateSectionDisplay">Visualizzazione</string>
     <string name="InuTranslateSectionEngine">Motore</string>
     <string name="InuTranslateSectionSending">Scrittura</string>
@@ -2401,10 +2396,10 @@ Anche concedendoli, un plugin può comunque:</string>
     <string name="InuUnlimitedFavoriteStickers">Sticker e GIF preferiti illimitati</string>
     <string name="InuUnlimitedFavoriteStickersInfo">Rimuove il limite locale di sticker e GIF preferiti; il server li conserva comunque tutti.</string>
     <string name="InuUnlimitedFolderChats">Chat illimitate per cartella</string>
-    <string name="InuUnlimitedFolderChatsInfo">Aggiungi a una cartella più chat di quante Telegram permetta. Quelle in più restano su questo dispositivo.</string>
+    <string name="InuUnlimitedFolderChatsInfo">Aggiungi a una cartella più chat di quante Oligarch permetta. Quelle in più restano su questo dispositivo.</string>
     <string name="InuUnlimitedLimits">Limiti illimitati</string>
     <string name="InuUnlimitedPinnedChats">Chat fissate illimitate</string>
-    <string name="InuUnlimitedPinnedChatsInfo">Fissa più chat di quante Telegram permetta. Quelle in più restano su questo dispositivo.</string>
+    <string name="InuUnlimitedPinnedChatsInfo">Fissa più chat di quante Oligarch permetta. Quelle in più restano su questo dispositivo.</string>
     <string name="InuUnpinAction">Rimuovi dai fissati</string>
     <string name="InuUnreadBadgeOnBackButton">Mostra il contatore delle chat non lette</string>
     <string name="InuUnreadBadgeOnBackButtonInfo">Mostra il numero di chat non lette sul pulsante indietro dentro una chat.</string>
@@ -2424,8 +2419,8 @@ Anche concedendoli, un plugin può comunque:</string>
     <string name="InuUpdatesIncludeBeta">Ricevi aggiornamenti beta</string>
     <string name="InuUserProfile">Profilo utente</string>
     <string name="InuUseSystemEmoji">Usa le emoji di sistema</string>
-    <string name="InuUseSystemEmojiInfo">Disegna le emoji con il font di sistema invece del set di Telegram. Riavvia l\'app per applicarlo ovunque.</string>
-    <string name="InuVersion">entinyGram %1$s (%2$s)</string>
+    <string name="InuUseSystemEmojiInfo">Disegna le emoji con il font di sistema invece del set di Oligarch. Riavvia l\'app per applicarlo ovunque.</string>
+    <string name="InuVersion">Oligarch %1$s (%2$s)</string>
     <string name="InuVersionBetaSuffix">(Beta)</string>
     <string name="InuViewOnceShowNormal">Mostra come foto normale invece di limitarla dietro la rivelazione singola</string>
     <string name="InuVoiceMessages">Messaggi vocali</string>
@@ -2436,7 +2431,7 @@ Anche concedendoli, un plugin può comunque:</string>
     <string name="InuWalletKeyReplaced">Chiave sostituita</string>
     <string name="InuWalletKeyReplacedInfo">Ora puoi ripristinare questo portafoglio con il tuo indirizzo e le 12 nuove parole.</string>
     <string name="InuWalletPrivateKey">Chiave privata</string>
-    <string name="InuWalletPrivateKeyBackupUnavailable">I portafogli importati con una chiave privata non possono essere salvati su Telegram perché altre app non possono ripristinarli. Conserva la chiave al sicuro.</string>
+    <string name="InuWalletPrivateKeyBackupUnavailable">I portafogli importati con una chiave privata non possono essere salvati su Oligarch perché altre app non possono ripristinarli. Conserva la chiave al sicuro.</string>
     <string name="InuWalletPrivateKeyHint">Chiave privata oppure indirizzo e 12 parole</string>
     <string name="InuWalletPrivateKeyInfo">Inserisci una chiave privata oppure l’indirizzo del portafoglio e le sue 12 parole.</string>
     <string name="InuWalletPrivateKeyInvalid">Chiave privata non valida</string>
@@ -2483,15 +2478,15 @@ Anche concedendoli, un plugin può comunque:</string>
     <string name="InuZalgoFilter">Filtro zalgo</string>
     <string name="InuZalgoFilterInfo">Rimuove i segni combinati impilati (testo glitch) dai messaggi. Il testo originale non viene modificato.</string>
     <string name="InuPinLimitTitle">Limite di chat fissate raggiunto</string>
-    <string name="InuPinLimitText">Telegram consente 5 chat fissate senza Premium. Attiva le chat fissate illimitate per fissarne di più, quelle extra restano su questo dispositivo.</string>
+    <string name="InuPinLimitText">Oligarch consente 5 chat fissate senza Premium. Attiva le chat fissate illimitate per fissarne di più, quelle extra restano su questo dispositivo.</string>
     <string name="InuPinLimitEnable">Attiva</string>
     <string name="InuLocalReactions">Reazioni locali</string>
-    <string name="InuLocalReactionsInfo">Permette di mettere fino a 3 reazioni a un messaggio senza Premium. Telegram ne accetta solo una, quindi le altre restano su questo dispositivo e nessun altro le vede.</string>
+    <string name="InuLocalReactionsInfo">Permette di mettere fino a 3 reazioni a un messaggio senza Premium. Oligarch ne accetta solo una, quindi le altre restano su questo dispositivo e nessun altro le vede.</string>
     <string name="InuSlopFeatures">Funzioni accantonate</string>
-    <string name="InuSlopFeaturesInfo">Funzioni che non rientrano più in entinyGram. Alcune sono ancora disponibili separatamente.</string>
+    <string name="InuSlopFeaturesInfo">Funzioni che non rientrano più in Oligarch. Alcune sono ancora disponibili separatamente.</string>
     <string name="InuSlopOnlineDots">Indicatori online colorati</string>
-    <string name="InuSlopMovedToPlugin">Questa funzione è disponibile come plugin ufficiale di entinyGram.</string>
-    <string name="InuSlopPluginless">Passa alla versione con plugin per installare il plugin ufficiale di entinyGram.</string>
+    <string name="InuSlopMovedToPlugin">Questa funzione è disponibile come plugin ufficiale di Oligarch.</string>
+    <string name="InuSlopPluginless">Passa alla versione con plugin per installare il plugin ufficiale di Oligarch.</string>
     <string name="InuSlopOpenPlugin">Apri plugin</string>
     <string name="InuUpdateCheckNow">Controlla ora</string>
     <string name="InuUpdateLastChecked">Ultimo controllo: %1$s</string>

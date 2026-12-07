@@ -14,8 +14,8 @@ object SplashThemeHelper {
         val mode = MonetHelper.getThemeMode()
         val icon = AppIcons.current()
         // entiny: monet recolors only our own dish icons; every other launcher icon keeps its own splash
-        val theme = if (mode != MonetHelper.ThemeMode.DISABLED && (icon == LauncherIcon.DEFAULT || icon == LauncherIcon.OLD)) {
-            monetTheme(mode, icon == LauncherIcon.OLD)
+        val theme = if (mode != MonetHelper.ThemeMode.DISABLED && (icon == LauncherIcon.DEFAULT)) {
+            monetTheme(mode, false)
         } else {
             iconTheme(icon)
         }
@@ -27,7 +27,6 @@ object SplashThemeHelper {
 
     private fun iconTheme(icon: LauncherIcon): Int = when (icon) {
         LauncherIcon.DEFAULT -> R.style.Theme_TMessages_Start
-        LauncherIcon.OLD -> R.style.Theme_TMessages_Start_Old
         LauncherIcon.INU_TRIBUTE -> R.style.Theme_TMessages_Start_Tribute
         LauncherIcon.STOCK, LauncherIcon.DISGUISE -> R.style.InuSplashStock
         LauncherIcon.VINTAGE -> R.style.InuSplashVintage
