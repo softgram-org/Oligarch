@@ -503,6 +503,8 @@ jobs:
               for p in paths:
                   if not re.search(r"\.(kt|java|xml|gradle|properties|json|txt|md|yaml|yml|toml)$", p):
                       continue
+                  if "/src/main/assets/" in p.replace(os.sep, "/"):
+                      continue  # third-party filter lists live here (they name many sites that are not entinyGram)
                   try:
                       s = read(p)
                   except Exception:
