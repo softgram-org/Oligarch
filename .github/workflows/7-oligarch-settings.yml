@@ -1,0 +1,325 @@
+name: 7 - Add entinyGram Settings to Oligarch
+
+# Puts the complete entinyGram Settings (all screens and every option's behaviour) INTO this repository,
+# so the code lives in your Oligarch fork. Then it builds the signed APK from the repository itself.
+#
+# How it works (entinyGram does not edit Telegram files by hand; it keeps a tested stack of patches):
+#   1) takes official Telegram + entinyGram's patch stack, assembled by entinyGram's own tool,
+#   2) replaces the code in this repository with that result (keeps .github and your secrets),
+#   3) sets YOUR package id (org.softgram.messenger) in the code,
+#   4) builds and signs the APK with YOUR keys.
+#
+# Run: Actions tab -> "7 - Add entinyGram Settings to Oligarch" -> Run workflow.
+# Secrets needed (same as before): API_ID, API_HASH, KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_PASSWORD, GOOGLE_SERVICES_JSON
+# Later builds without redoing step 1-3: run it again with "Add the settings to the code" turned OFF.
+
+on:
+  workflow_dispatch:
+    inputs:
+      port:
+        description: "Add the settings to the code (turn off to only rebuild)"
+        type: boolean
+        default: true
+      build:
+        description: "Build the APK (turn off to only add the settings to the code)"
+        type: boolean
+        default: true
+      source_ref:
+        description: "entinyGram version to take the settings from (branch, tag or commit)"
+        type: string
+        default: "e9f0691ad33263e0416caa08448576842649f323"
+      abi:
+        description: "CPU architectures to build"
+        type: choice
+        default: "arm64-v8a"
+        options:
+          - "arm64-v8a"
+          - "armeabi-v7a,arm64-v8a"
+
+permissions:
+  contents: write
+
+jobs:
+  port:
+    name: Add the settings to the code
+    if: ${{ inputs.port }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Free disk space
+        uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be # main
+        with:
+          tool-cache: false
+          android: false
+          dotnet: true
+          haskell: true
+          large-packages: false
+          swap-storage: true
+
+      - name: Get your Oligarch repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          path: oligarch
+
+      - name: Get entinyGram
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: entinyGram/android
+          ref: ${{ inputs.source_ref }}
+          fetch-depth: 0
+          path: entiny
+
+      - name: Configure git identity
+        run: |
+          git config --global user.email ci@oligarch
+          git config --global user.name 'oligarch ci'
+
+      - name: Cache project tools
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.cargo/registry
+            entiny/tools/entiny/target
+          key: ${{ runner.os }}-entiny-${{ hashFiles('entiny/tools/entiny/Cargo.lock') }}-${{ hashFiles('entiny/tools/entiny/src/**') }}
+          restore-keys: |
+            ${{ runner.os }}-entiny-${{ hashFiles('entiny/tools/entiny/Cargo.lock') }}-
+            ${{ runner.os }}-entiny-
+
+      - name: Assemble official Telegram + entinyGram settings
+        working-directory: entiny
+        run: cargo entiny setup --ci --pluginless
+
+      - name: Replace the code in your repository
+        run: |
+          set -e
+          SRC="$GITHUB_WORKSPACE/entiny/worktree-pluginless"
+          test -f "$SRC/TMessagesProj/build.gradle" || { echo "Assembled source not found"; exit 1; }
+          cd oligarch
+          # forget everything git tracked before (this also drops the old submodule links,
+          # so the libraries below are saved as normal files inside your repository)
+          git rm -r -q --cached .
+          # remove the old code, keep git data, workflows and the branding pictures
+          find . -mindepth 1 -maxdepth 1 ! -name .git ! -name .github ! -name branding -exec rm -rf {} +
+          # copy the assembled code (real files, no links, no nested git data)
+          rc=0
+          # (only build OUTPUT folders at the top are skipped: libraries have their own "build" folders with real source)
+          rsync -a --copy-links \
+            --exclude='.git' --exclude='.gradle' --exclude='.kotlin' --exclude='.cxx' --exclude='.idea' \
+            --exclude='/build/' --exclude='/TMessagesProj/build/' --exclude='/TMessagesProj_App/build/' \
+            --exclude='local.properties' --exclude='.DS_Store' \
+            "$SRC"/ ./ || rc=$?
+          if [ "$rc" != 0 ] && [ "$rc" != 23 ]; then echo "rsync failed ($rc)"; exit 1; fi
+          rm -f .gitmodules
+          # upstream's ignore list hides every folder called "build" or "obj", also inside the libraries;
+          # in this repository the libraries are normal folders, so those lines must go
+          sed -i '/^build\/$/d;/^obj\/$/d' .gitignore
+          # entinyGram keeps one project folder next to the code; bring it inside the repository
+          mkdir -p src
+          cp -r "$GITHUB_WORKSPACE/entiny/src/plugin-guard" src/plugin-guard
+          sed -i "s#file('../src/plugin-guard')#file('src/plugin-guard')#" settings.gradle
+          grep -q "file('src/plugin-guard')" settings.gradle || { echo "settings.gradle was not fixed"; exit 1; }
+          test -f src/plugin-guard/build.gradle || { echo "plugin-guard is missing"; exit 1; }
+          # any other project folder outside the repository would break the build: stop here if there is one
+          if grep -n "projectDir = file('\.\./" settings.gradle; then echo "Another folder outside the repository is used"; exit 1; fi
+          # GitHub refuses files bigger than 100 MB: stop early with a clear message
+          big=$(find . -path ./.git -prune -o -type f -size +95M -print)
+          if [ -n "$big" ]; then echo "These files are too big for GitHub:"; echo "$big"; exit 1; fi
+          # the fork's own Kotlin/resource sources must be present as real files
+          test -d TMessagesProj/src/main || { echo "copy failed"; exit 1; }
+
+      - name: Put your package id in the code
+        working-directory: oligarch
+        run: |
+          set -e
+          OLD='ua.entaytion.entinygram'
+          NEW='org.softgram.messenger'
+          files=$(grep -rIlF --exclude-dir=.git --exclude-dir=.github --exclude-dir=.gradle "$OLD" . || true)
+          echo "Files carrying the old package id:"; echo "$files"
+          if [ -n "$files" ]; then echo "$files" | xargs sed -i "s/ua\.entaytion\.entinygram/${NEW}/g"; fi
+          if grep -rIlF --exclude-dir=.git --exclude-dir=.github --exclude-dir=.gradle "$OLD" . ; then
+            echo "Old package id is still present!"; exit 1
+          fi
+          grep -n "applicationId" TMessagesProj_App/build.gradle | head -3
+
+      - name: Save to your repository
+        working-directory: oligarch
+        run: |
+          set -e
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config http.postBuffer 524288000
+          # Some libraries mark a few files as "Git LFS" files. A GitHub fork cannot upload LFS files,
+          # so save them as normal files instead.
+          find . -name .gitattributes -not -path './.git/*' -print0 | xargs -0 -r sed -i '/filter=lfs/d'
+          git lfs uninstall --local >/dev/null 2>&1 || true
+          git add -A -f
+          if git ls-files -s | grep -q "version https://git-lfs"; then echo "LFS pointer files found"; fi
+          test -f TMessagesProj/jni/third_party/ffmpeg/configure || echo "warning: ffmpeg sources not found"
+          test -d TMessagesProj_Modules/media/build-logic-settings || { echo "media module is missing"; exit 1; }
+          git commit -m "Add entinyGram Settings (from ${{ inputs.source_ref }})" || { echo "Nothing to commit"; exit 0; }
+          git push
+
+  build:
+    name: Build Oligarch
+    needs: [port]
+    # run after the port step, or alone when the port step was switched off
+    if: ${{ always() && inputs.build && (needs.port.result == 'success' || needs.port.result == 'skipped') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      API_ID: ${{ secrets.API_ID }}
+      API_HASH: ${{ secrets.API_HASH }}
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+      KEY_ALIAS: mrtv
+
+    steps:
+      - name: Check secrets
+        run: |
+          for v in API_ID API_HASH KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_PASSWORD GOOGLE_SERVICES_JSON; do
+            if [ -z "${!v}" ]; then echo "Secret $v is missing or empty!"; exit 1; fi
+          done
+
+      - name: Free disk space
+        uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be # main
+        with:
+          tool-cache: false
+          android: false
+          dotnet: true
+          haskell: true
+          large-packages: false
+          swap-storage: true
+
+      - name: Add swap
+        run: |
+          sudo fallocate -l 10G /build-swapfile
+          sudo chmod 600 /build-swapfile
+          sudo mkswap /build-swapfile
+          sudo swapon /build-swapfile
+          free -h
+
+      - name: Get your Oligarch repository (latest, including the settings just added)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.ref }}
+
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up ccache
+        uses: hendrikmuhs/ccache-action@f09c25b45002a07be2955cbe52e8cee55643f89d # v1.2
+        with:
+          append-timestamp: true
+          key: ${{ runner.os }}-ndk-27.2-oligarch-release
+          restore-keys: |
+            ${{ runner.os }}-ndk-27.2-oligarch-release
+            ${{ runner.os }}-ndk-27.2-
+            ${{ runner.os }}-
+          max-size: 5G
+          verbose: 2
+          save: true
+
+      - name: Put your keys in (API keys, keystore, google-services)
+        run: |
+          set -e
+          NEW='org.softgram.messenger'
+          BV="TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java"
+          sed -i "s|public static int APP_ID = .*|public static int APP_ID = ${API_ID};|" "$BV"
+          sed -i "s|public static String APP_HASH = .*|public static String APP_HASH = \"${API_HASH}\";|" "$BV"
+          grep -c "APP_ID = ${API_ID};" "$BV" | grep -qx 1 || { echo "API_ID was not applied"; exit 1; }
+          grep -c "APP_HASH = \"${API_HASH}\";" "$BV" | grep -qx 1 || { echo "API_HASH was not applied"; exit 1; }
+          mkdir -p TMessagesProj/config
+          echo "$KEYSTORE_BASE64" | base64 -d > TMessagesProj/config/release.keystore
+          printf '%s' "$GOOGLE_SERVICES_JSON" > TMessagesProj/google-services.json
+          printf '%s' "$GOOGLE_SERVICES_JSON" > TMessagesProj_App/google-services.json
+          keytool -list -keystore TMessagesProj/config/release.keystore -storepass "$KEYSTORE_PASSWORD" | grep -i "$KEY_ALIAS"
+          grep -q "$NEW" TMessagesProj_App/google-services.json || { echo "google-services.json does not contain $NEW"; exit 1; }
+          grep -q "$NEW" TMessagesProj_App/build.gradle || { echo "The code does not use $NEW yet - run this workflow with 'Add the settings to the code' turned ON first"; exit 1; }
+
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
+        with:
+          cache-cleanup: always
+
+      - name: Cache Android NDK & CMake
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
+            ${{ env.ANDROID_HOME }}/cmake/3.31.6
+          key: android-ndk-cmake-27.2.12479018-3.31.6
+
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: >-
+            platforms;android-35
+            build-tools;35.0.0
+            cmake;3.31.6
+            ndk;27.2.12479018
+
+      - name: Tune Gradle
+        run: |
+          mkdir -p ~/.gradle
+          echo 'org.gradle.caching=true'                                              >> ~/.gradle/gradle.properties
+          echo 'org.gradle.parallel=true'                                             >> ~/.gradle/gradle.properties
+          echo 'org.gradle.jvmargs=-Xmx8192m -Dfile.encoding=UTF-8 -XX:+UseParallelGC' >> ~/.gradle/gradle.properties
+          echo 'android.native.buildOutput=verbose'                                   >> ~/.gradle/gradle.properties
+
+      - name: Install wallet engine Rust targets
+        working-directory: TMessagesProj/jni/gram-wallet
+        run: rustup target add aarch64-linux-android armv7-linux-androideabi
+
+      - name: Build
+        env:
+          COMMIT_ID: ${{ github.sha }}
+          INU_BUILD_TYPE: release
+          ABI_FILTERS: ${{ inputs.abi }}
+          CCACHE_COMPILERCHECK: content
+          CCACHE_SLOPPINESS: time_macros,file_macro,include_file_mtime,include_file_ctime,locale,system_headers
+          CCACHE_BASEDIR: ${{ github.workspace }}
+        run: |
+          set -e
+          export INU_BUILD="$(date -u +%Y%m%d)00"
+          chmod +x gradlew
+          ./gradlew --no-daemon :TMessagesProj_App:assembleRelease --stacktrace \
+            -PRELEASE_STORE_PASSWORD="$KEYSTORE_PASSWORD" \
+            -PRELEASE_KEY_PASSWORD="$KEY_PASSWORD" \
+            -PRELEASE_KEY_ALIAS="$KEY_ALIAS"
+          mkdir -p out
+          cp TMessagesProj_App/build/outputs/apk/release/app.apk out/Oligarch.apk
+
+      - name: Sign the APK with your key
+        run: |
+          set -e
+          umask 077
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          apksigner="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$apksigner" sign \
+            --ks "$RUNNER_TEMP/release.keystore" \
+            --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass "pass:$KEYSTORE_PASSWORD" \
+            --key-pass "pass:$KEY_PASSWORD" \
+            --v1-signing-enabled false \
+            --in  out/Oligarch.apk \
+            --out out/Oligarch-signed.apk
+          "$apksigner" verify --print-certs out/Oligarch-signed.apk
+          mv out/Oligarch-signed.apk out/Oligarch.apk
+          rm -f "$RUNNER_TEMP/release.keystore"
+
+      - name: Show ccache stats
+        if: always()
+        run: ccache -s -v
+
+      - name: Wipe secrets
+        if: always()
+        run: |
+          rm -f TMessagesProj/config/release.keystore TMessagesProj/google-services.json TMessagesProj_App/google-services.json
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: Oligarch-apk
+          path: out/Oligarch.apk
+          if-no-files-found: error

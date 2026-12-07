@@ -1,0 +1,540 @@
+name: 8 - Brand Oligarch
+
+# Run once, AFTER "7 - Add entinyGram Settings to Oligarch" (with its first option ON) has finished.
+# 1) cuts every connection to entinyGram (updates, news, badges, channels, github, donations, plugin channel)
+# 2) removes the old entinyGram icon and its name
+# 3) app name everywhere = Oligarch (Persian: اولیگارش), also in downloaded translations
+# 4) logo, send button plane and notification icon from branding/logo.png and branding/send_logo.png
+# 5) stops with an error if anything that could reach entinyGram is still in the code
+# Before running: upload the two pictures into a folder called "branding" in your repository.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  brand:
+    name: Brand Oligarch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.ref }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install picture tools
+        run: pip install pillow numpy fonttools
+
+      - name: Brand
+        run: |
+          cat > /tmp/brand.py <<'PYEOF'
+          #!/usr/bin/env python3
+          """Oligarch branding + disconnect step. Run from the repository root, after the entinyGram settings are in the code.
+           1. cuts every connection to entinyGram (updates, news, badges, channel/github/donate links, settings web links)
+           2. removes the old entinyGram icon and its name
+           3. names: app name everywhere = Oligarch (Persian: اولیگارش), also for downloaded translations
+           4. logo, send button plane and notification icon from branding/logo.png and branding/send_logo.png
+           5. checks that nothing of entinyGram is left that could reach it. Stops with an error otherwise. Safe to run again."""
+          import glob, os, re, sys
+
+          KT = "TMessagesProj/src/inu/kotlin/desu/inugram"
+          JAVA = "TMessagesProj/src/main/java"
+          RES = "TMessagesProj/src/main/res"
+          MARKER = ".oligarch-brand-applied"
+          NAME, NAME_FA = "Oligarch", "اولیگارش"
+          OLD_NAMES = ["Telegram", "entinyGram", "EntinyGram", "Entinygram", "entinygram", "ENTINYGRAM", "Entiny", "entiny",
+                       "Inugram", "inugram", "InuGram"]
+
+
+          def die(msg):
+              sys.exit("ERROR: " + msg)
+
+
+          def read(p):
+              return open(p, encoding="utf-8", errors="surrogateescape").read()
+
+
+          def write(p, s):
+              open(p, "w", encoding="utf-8", errors="surrogateescape").write(s)
+
+
+          if os.path.exists(MARKER):
+              print("Branding already applied - nothing to do.")
+              sys.exit(0)
+          for need in ("branding/logo.png", "branding/send_logo.png", KT, RES):
+              if not os.path.exists(need):
+                  die("missing " + need)
+
+          texts = {}
+
+
+          def T(path):
+              if path not in texts:
+                  if not os.path.exists(path):
+                      die("missing file " + path)
+                  texts[path] = read(path)
+              return texts[path]
+
+
+          def edit(path, old, new, count=1):
+              s = T(path)
+              n = s.count(old)
+              if n != count:
+                  die("expected %d place(s) but found %d in %s for: %s" % (count, n, path, old[:90].replace("\n", "\\n")))
+              texts[path] = s.replace(old, new)
+
+
+          def edit_re(path, pattern, repl, count=1, flags=re.S):
+              s = T(path)
+              found = re.findall(pattern, s, flags)
+              if len(found) != count:
+                  die("expected %d match(es) but found %d in %s for: %s" % (count, len(found), path, pattern[:90]))
+              texts[path] = re.sub(pattern, repl, s, flags=flags)
+
+
+          # ======================================================================= 1. disconnect
+          UH = KT + "/helpers/update/UpdateHelper.kt"
+          edit(UH, '    const val USERNAME = "entinyGramCI"\n', '    const val USERNAME = ""\n')
+          edit(UH, '    private const val CHANGELOG_URL = "https://raw.githubusercontent.com/entinyGram/android/main/changelogs/"\n',
+               '    private const val CHANGELOG_URL = ""\n')
+          edit(UH, "    fun checkForCustomUpdate(force: Boolean, whenDone: Runnable?) {\n",
+               "    fun checkForCustomUpdate(force: Boolean, whenDone: Runnable?) {\n        whenDone?.run()\n        return\n")
+          edit(UH, "    fun check(manual: Boolean, callback: ((CheckResult) -> Unit)?) {\n",
+               "    fun check(manual: Boolean, callback: ((CheckResult) -> Unit)?) {\n        callback?.invoke(CheckResult.UpToDate)\n        return\n")
+          edit(UH, "    fun findOtherVariant(account: Int, callback: (VariantApk?) -> Unit) {\n",
+               "    fun findOtherVariant(account: Int, callback: (VariantApk?) -> Unit) {\n        callback(null)\n        return\n")
+          edit(UH, "    fun onNewMessage(msg: TLRPC.Message) {\n", "    fun onNewMessage(msg: TLRPC.Message) {\n        return\n")
+          edit(UH, "    fun startDownload(account: Int) {\n", "    fun startDownload(account: Int) {\n        return\n")
+
+          RN = KT + "/helpers/update/ReleaseNotes.kt"
+          edit(RN, '    private const val LIST_URL = "https://api.github.com/repos/entinyGram/android/contents/changelogs"\n',
+               '    private const val LIST_URL = ""\n')
+          edit(RN, '    private const val RAW_URL = "https://raw.githubusercontent.com/entinyGram/android/main/changelogs/"\n',
+               '    private const val RAW_URL = ""\n')
+          edit(RN, "    fun load(callback: (List<Release>?) -> Unit) {\n",
+               "    fun load(callback: (List<Release>?) -> Unit) {\n        callback(emptyList())\n        return\n")
+
+          BR = KT + "/helpers/badges/BadgeRegistry.kt"
+          edit(BR, '    private const val ENDPOINT = "https://entaytion.is-a.dev/api/entinygram/badges"\n', '    private const val ENDPOINT = ""\n')
+          edit(BR, "    private var holders: Map<Long, Badge> = bundledHolders()\n", "    private var holders: Map<Long, Badge> = emptyMap()\n")
+          edit(BR, "    fun refreshCached() {\n", "    fun refreshCached() {\n        return\n")
+          edit(BR, "    fun init(account: Int) {\n", "    fun init(account: Int) {\n        return\n")
+
+          edit(KT + "/helpers/plugins/market/MarketCatalog.kt",
+               'const val CATALOG_URL = "https://github.com/entinyGram/plugins/releases/download/plugins/catalog.json"', 'const val CATALOG_URL = ""')
+
+          LY = KT + "/helpers/player/Md3PlayerLyrics.kt"
+          edit(LY, '"entinyGram/" + BuildVars.BUILD_VERSION_STRING + " (https://github.com/entinyGram/android)"',
+               '"Oligarch/" + BuildVars.BUILD_VERSION_STRING')
+
+          AS = KT + "/ui/settings/AdditionalSettingsActivity.kt"
+          edit_re(AS, r"        items\.add\(\n            UItem\.asButton\(\n                BUTTON_CHANNEL_LINK,.*?\n            \)\n        \)\n", "")
+          edit_re(AS, r"        items\.add\(\n            UItem\.asButton\(\n                BUTTON_GITHUB,.*?\n            \)\n        \)\n", "")
+          edit_re(AS, r"        items\.add\(mkTwoLineEntry\(BUTTON_DONATE,[^\n]*\n", "")
+          edit_re(AS, r"        items\.add\(\n            mkTwoLineCheckItem\(\n                TOGGLE_HIDE_DEV_BADGES,.*?\n            \)\n        \)\n", "")
+          edit_re(AS, r"        items\.add\(UItem\.asHeader\(LocaleController\.getString\(R\.string\.InuUpdates\)\)\)\n.*?        items\.add\(UItem\.asShadow\(updateInfoLabel\(\)\)\)\n", "")
+          edit_re(AS, r"        items\.add\(\n            mkTwoLineCheckItem\(\n                TOGGLE_SETTINGS_WEB_LINKS,.*?\n            \)\n        \)\n        items\.add\(UItem\.asShadow\(null\)\)\n", "")
+          edit(AS, "            BUTTON_DONATE -> presentFragment(DonateActivity())\n", "")
+          edit(AS, '            BUTTON_CHANNEL_LINK -> Browser.openUrl(context ?: return, "https://t.me/entinyGram")\n', "")
+          edit(AS, '            BUTTON_GITHUB -> Browser.openUrl(context ?: return, "https://github.com/entinyGram/android")\n', "")
+          for key in ("channel", "github", "additional-donate", "hide-dev-badges", "check-updates", "auto-update-check", "settings-web-links"):
+              edit_re(AS, r'                SearchRegistry\.Entry\("%s",[^\n]*\n' % re.escape(key), "")
+          edit_re(AS, r'                SearchRegistry\.Entry\("updates-include-beta",[^\n]*\n[^\n]*visible[^\n]*\n', "")
+          # two shadows in a row look like a double gap: keep one
+          texts[AS] = re.sub(r"(        items\.add\(UItem\.asShadow\(null\)\)\n)(?:\s*\n)?(?:        items\.add\(UItem\.asShadow\(null\)\)\n)+", r"\1", texts[AS])
+          DON = KT + "/ui/settings/DonateActivity.kt"
+
+          # settings links: use the app's own link scheme, no web page owned by someone else
+          SR = KT + "/SearchRegistry.kt"
+          edit(SR, 'if (InuConfig.SETTINGS_WEB_LINKS.value) "https://t.me/entinySettings/$slug" else "tg://entinySettings/$slug"',
+               '"tg://oligarchSettings/$slug"')
+          edit(KT + "/ui/settings/PasscodeSettingsActivity.kt", '"https://t.me/entinySettings/${PasscodeHelper.getSettingsKey()}"',
+               '"tg://oligarchSettings/${PasscodeHelper.getSettingsKey()}"')
+          for p in (SR, KT + "/helpers/security/PasscodeHelper.kt", KT + "/ui/settings/PasscodeSettingsActivity.kt", KT + "/ui/settings/Schemas.kt"):
+              texts[p] = T(p).replace("entinySettings", "oligarchSettings")
+
+          # ======================================================================= 2. old icon
+          edit_re(JAVA + "/org/telegram/ui/LauncherIconController.java", r'        OLD\("OldIcon"[^\n]*\n', "")
+          SPL = KT + "/helpers/SplashThemeHelper.kt"
+          edit(SPL, " || icon == LauncherIcon.OLD)) {", ")) {")
+          edit(SPL, "monetTheme(mode, icon == LauncherIcon.OLD)", "monetTheme(mode, false)")
+          edit(SPL, "        LauncherIcon.OLD -> R.style.Theme_TMessages_Start_Old\n", "")
+          edit(KT + "/ui/appicons/AppIcons.kt", "        LauncherIcon.OLD to R.string.InuAppIconDescOld,\n", "")
+          edit(KT + "/ui/appicons/AppIconsActivity.kt", "setOf(LauncherIcon.DEFAULT, LauncherIcon.OLD)", "setOf(LauncherIcon.DEFAULT)")
+          edit(KT + "/InuHooks.kt",
+               "            LauncherIconController.LauncherIcon.DEFAULT,\n            LauncherIconController.LauncherIcon.OLD -> R.string.InuAppIconLicenseInugram\n",
+               "            LauncherIconController.LauncherIcon.DEFAULT -> R.string.InuAppIconLicenseInugram\n")
+          edit(KT + "/helpers/NotificationsHelper.kt", "        InuConfig.NotificationIconItem.OLD_ENTINYGRAM -> R.drawable.icon_notification_old_inu\n", "")
+          SCH = KT + "/ui/settings/Schemas.kt"
+          edit(SCH, "listOf(R.string.InuNotificationIconTelegram, R.string.InuNotificationIconEntinygram, R.string.InuNotificationIconOldEntinygram),",
+               "listOf(R.string.InuNotificationIconTelegram, R.string.InuNotificationIconEntinygram),")
+          edit(SCH, "                    InuConfig.NotificationIconItem.OLD_ENTINYGRAM,\n", "")
+          MAN = "TMessagesProj/src/main/AndroidManifest.xml"
+          edit_re(MAN, r'        <activity-alias\n            android:enabled="false"\n            android:name="org\.telegram\.messenger\.OldIcon".*?</activity-alias>\n\n', "")
+          # section titles typed directly in the code
+          edit(KT + "/ui/appicons/AppIconsActivity.kt", 'section("entinyGram", all.filter { it in own })', 'section("Oligarch", all.filter { it in own })')
+          edit(KT + "/ui/appicons/AppIconsActivity.kt", 'section("Telegram", all.filter { !it.concept && it !in own })', 'section("Classic", all.filter { !it.concept && it !in own })')
+
+          # plugin channel: never contact it
+          PR = KT + "/helpers/plugins/PluginRepos.kt"
+          edit(PR, '    const val OFFICIAL_USERNAME = "entinyGramPlugins"\n', '    const val OFFICIAL_USERNAME = ""\n')
+          edit(KT + "/helpers/plugins/PluginDefaultRepo.kt", "    fun seed(account: Int, onDone: () -> Unit = {}) {\n",
+               "    fun seed(account: Int, onDone: () -> Unit = {}) {\n        onDone()\n        return\n")
+
+
+          def rep(path, old, new, at_least=1):
+              s = T(path)
+              n = s.count(old)
+              if n < at_least:
+                  die("expected at least %d place(s) but found %d in %s for: %s" % (at_least, n, path, old[:80]))
+              texts[path] = s.replace(old, new)
+
+
+          # names that people can see inside the app, typed directly in the code
+          rep(KT + "/ui/settings/InuSettingsHeader.kt", '"entinyGram', '"Oligarch', 2)
+          rep(KT + "/helpers/chat/export/ExportHtml.kt", "· entinyGram</div>", "· Oligarch</div>")
+          rep(KT + "/helpers/archive/ArchiveMediaHelper.kt", '"entinyGram', '"Oligarch', 4)
+          rep(KT + "/InuConfig.kt", 'StringItem("download_directory", "entinyGram", allowed = setOf("entinyGram", "Telegram"))',
+              'StringItem("download_directory", "Oligarch", allowed = setOf("Oligarch", "Telegram"))')
+          rep(KT + "/ui/settings/Schemas.kt", 'listOf("entinyGram", "Telegram")', 'listOf("Oligarch", "Telegram")')
+          rep(KT + "/helpers/push/UnifiedPushHelper.kt", 'INSTANCE, "entinyGram", null', 'INSTANCE, "Oligarch", null')
+          rep(KT + "/helpers/chat/ChatExportHelper.kt", ".entiny-chat.json", ".oligarch-chat.json")
+          rep(KT + "/helpers/cloud/SettingsBackupHelper.kt", ".entiny-settings.json", ".oligarch-settings.json")
+          rep(KT + "/helpers/LogsHelper.kt", '"entinygram-', '"oligarch-', 2)
+          rep(KT + "/helpers/security/ArchiveExportHelper.kt", '"entinygram-archive-', '"oligarch-archive-')
+          rep(KT + "/helpers/CrashReporter.kt", '"entinygram-heap-dump.hprof"', '"oligarch-heap-dump.hprof"')
+
+          # ======================================================================= 3. names
+          word_alt = "|".join(re.escape(n) for n in sorted(OLD_NAMES, key=len, reverse=True))
+          LB = r"(?:(?<![@/.#=A-Za-z0-9_-])|(?<=\\n))"
+          word = re.compile(LB + r"(?:%s)(?![A-Za-z0-9])" % word_alt)
+          tok = re.compile(r"(<[^>]*>)|([^<]+)")
+          n_strings = 0
+          for f in glob.glob(RES + "/values*/strings*.xml"):
+              s = read(f)
+              fa = "/values-fa/" in f
+              def rn(m):
+                  if m.group(1):
+                      return m.group(1)
+                  t = word.sub(NAME, m.group(2))
+                  return t.replace("تلگرام", NAME_FA) if fa else t
+              n = tok.sub(rn, s)
+              if n != s:
+                  write(f, n); n_strings += 1
+          print("strings files renamed:", n_strings)
+
+          # removed icon / links: their texts are not needed any more
+          dead = ("InuAppIconOldEntinygram", "InuNotificationIconOldEntinygram", "InuAppIconDescOld", "InuSettingsWebLinks", "InuSettingsWebLinksInfo")
+          for f in glob.glob(RES + "/values*/strings*.xml"):
+              s = read(f)
+              n = s
+              for d in dead:
+                  n = re.sub(r'[ \t]*<string name="%s"[^>]*>.*?</string>\n' % d, "", n, flags=re.S)
+              if n != s:
+                  write(f, n)
+
+          # display names typed in the Java code (folder and file prefixes)
+          jpat = re.compile(r'"(?:%s)(?: (?:Images|Video|Audio|Documents|Files|Stories|Profile|Voice Call|Video Call|Beta Chat|Android|for Android))?"' % word_alt)
+          nj = 0
+          for f in glob.glob(JAVA + "/**/*.java", recursive=True):
+              if f.endswith("MessagesController.java"):
+                  continue
+              s = read(f)
+              n = jpat.sub(lambda m: re.sub(word_alt, NAME, m.group(0)), s)
+              if n != s:
+                  write(f, n); nj += 1
+          print("java files with display names:", nj)
+
+          # names of downloaded translations (language packs come from the server and say "Telegram")
+          BRAND_JAVA = '''package org.telegram.messenger;
+
+          import java.util.regex.Pattern;
+
+          public final class OligarchBrand {
+
+              private static final Pattern LATIN = Pattern.compile("(?<![@/.#=A-Za-z0-9_-])Telegram(?![A-Za-z0-9])");
+
+              private OligarchBrand() {
+              }
+
+              public static String rename(String value) {
+                  if (value == null || value.length() < 8) {
+                      return value;
+                  }
+                  if (value.indexOf("Telegram") >= 0) {
+                      value = LATIN.matcher(value).replaceAll("Oligarch");
+                  }
+                  if (value.indexOf("\\u062A\\u0644\\u06AF\\u0631\\u0627\\u0645") >= 0) {
+                      value = value.replace("\\u062A\\u0644\\u06AF\\u0631\\u0627\\u0645", "\\u0627\\u0648\\u0644\\u06CC\\u06AF\\u0627\\u0631\\u0634");
+                  }
+                  return value;
+              }
+          }
+          '''
+          write(JAVA + "/org/telegram/messenger/OligarchBrand.java", BRAND_JAVA)
+          edit(JAVA + "/org/telegram/messenger/LocaleController.java",
+               '                                value = value.replace("&lt;", "<");\n',
+               '                                value = value.replace("&lt;", "<");\n                                value = OligarchBrand.rename(value);\n')
+
+          # ======================================================================= 4. logo, send plane, notification icon
+          import numpy as np
+          from PIL import Image, ImageDraw, ImageFilter
+
+          src = Image.open("branding/logo.png").convert("RGB")
+          W, H = src.size
+          sa = np.asarray(src).astype(np.float64)
+          border = np.concatenate([sa[0], sa[-1], sa[:, 0], sa[:, -1]])
+          bgc = np.median(border, axis=0)
+          dark_bg = bool(bgc.max() < 40)
+          plain = bool(bgc.min() > 235)
+          if dark_bg:
+              # white symbol on a dark page: the symbol is the light part
+              v = sa.mean(axis=2)
+              ys, xs = np.where(v > 128)
+              bx0, bx1, by0, by1 = int(xs.min()), int(xs.max()) + 1, int(ys.min()), int(ys.max()) + 1
+              maxdim = max(bx1 - bx0, by1 - by0)
+              side = int(round(maxdim / 0.60))
+              cx, cy = (bx0 + bx1) // 2, (by0 + by1) // 2
+              x0, y0 = cx - side // 2, cy - side // 2
+              canvas = Image.new("RGB", (side, side), tuple(int(round(c)) for c in bgc))
+              canvas.paste(src, (-x0, -y0))
+              logo = canvas
+              la = np.asarray(logo).astype(np.float64)
+              al = np.clip((la.mean(axis=2) - float(bgc.mean())) / max(255.0 - float(bgc.mean()), 1.0), 0, 1)
+              al[al < 0.06] = 0
+              shape_color = (255, 255, 255)
+          elif plain:
+              die("the logo has a white page around it: use a logo on a dark or coloured background")
+          else:
+              pm = sa[:, :, 0] > 128
+              ys, xs = np.where(pm)
+              side = min(W, H)
+              by0, by1 = int(ys.min()), int(ys.max()) + 1
+              top = max(0, min(H - side, (by0 + by1) // 2 - side // 2))
+              logo = src.crop((0, top, side, top + side))
+              la = np.asarray(logo).astype(np.float64)
+              al = np.clip(la[:, :, 0] / 255.0, 0, 1)
+              shape_color = (255, 255, 255)
+
+          bg_color = tuple(int(x) for x in np.concatenate([la[0], la[-1], la[:, 0], la[:, -1]]).mean(axis=0))
+          alpha_img = Image.fromarray((al * 255).round().astype(np.uint8), "L")
+          bb = alpha_img.point(lambda p: 255 if p > 128 else 0).getbbox()
+          plane_crop = alpha_img.crop(bb)
+          logo_ratio = max(bb[2] - bb[0], bb[3] - bb[1]) / float(logo.size[0])
+
+
+          def lz(img, size):
+              return img.resize(size, Image.LANCZOS)
+
+
+          def padded(img_rgb, canvas, inner):
+              small = np.asarray(lz(img_rgb, (inner, inner)))
+              p = (canvas - inner) // 2
+              q = canvas - inner - p
+              return Image.fromarray(np.pad(small, ((p, q), (p, q), (0, 0)), mode="edge")).convert("RGBA")
+
+
+          def circle(img_rgb, s, inner_ratio=0.88):
+              im = padded(img_rgb, s, int(round(s * inner_ratio)))
+              big = Image.new("L", (s * 4, s * 4), 0)
+              ImageDraw.Draw(big).ellipse((0, 0, s * 4 - 1, s * 4 - 1), fill=255)
+              im.putalpha(big.resize((s, s), Image.LANCZOS))
+              return im
+
+
+          def shape_icon(w, h, ratio, color):
+              pw, ph = plane_crop.size
+              k = min(w * ratio / pw, h * ratio / ph)
+              a = lz(plane_crop, (max(1, round(pw * k)), max(1, round(ph * k))))
+              out = Image.new("RGBA", (w, h), tuple(color) + (0,))
+              layer = Image.new("RGBA", a.size, tuple(color) + (255,))
+              layer.putalpha(a)
+              out.alpha_composite(layer, ((w - a.size[0]) // 2, (h - a.size[1]) // 2))
+              return out
+
+
+          def save(img, path):
+              os.makedirs(os.path.dirname(path), exist_ok=True)
+              if path.lower().endswith(".webp"):
+                  img.save(path, "WEBP", lossless=True, quality=100, method=6)
+              else:
+                  img.save(path, "PNG", optimize=True)
+
+
+          # legacy launcher icons (also the stock-looking ones: no Telegram logo is left anywhere)
+          for d in glob.glob(RES + "/mipmap-*dpi"):
+              for f in glob.glob(d + "/*.png"):
+                  n = os.path.basename(f)
+                  w, h = Image.open(f).size
+                  if re.fullmatch(r"(ic_launcher|icon_\d_launcher)\.png", n):
+                      save(lz(logo, (w, h)).convert("RGBA"), f)
+                  elif re.fullmatch(r"(ic_launcher|icon_\d_launcher)_round\.png", n):
+                      save(circle(logo, w), f)
+                  elif re.fullmatch(r"icon_(\d_)?foreground(_round|_sa)?\.png", n):
+                      inner_dp = min(108.0, 50.0 / logo_ratio)
+                      save(padded(logo, w, round(w * inner_dp / 108)), f)
+
+          # default adaptive icon (entinyGram's own drawables)
+          BG = ('<?xml version="1.0" encoding="utf-8"?>\n<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">\n'
+                '    <solid android:color="#FF%02X%02X%02X" />\n</shape>\n') % bg_color
+          fg_png = Image.new("RGBA", (432, 432), (0, 0, 0, 0))
+          inner_dp = min(108.0, 50.0 / logo_ratio)
+          fg_logo = shape_icon(432, 432, (inner_dp / 108.0) * logo_ratio, shape_color)
+          save(fg_logo, RES + "/drawable-nodpi/oligarch_icon_fg.png")
+          save(shape_icon(432, 432, 0.50, (0, 0, 0)), RES + "/drawable-nodpi/icon_monochrome_logo.png")
+          BM = '<?xml version="1.0" encoding="utf-8"?>\n<bitmap xmlns:android="http://schemas.android.com/apk/res/android" android:src="@drawable/%s" />\n'
+          for name in ("icon_foreground_inu", "icon_foreground_inu_round", "icon_foreground_inu_debug"):
+              if os.path.exists(f"{RES}/drawable/{name}.xml"):
+                  write(f"{RES}/drawable/{name}.xml", BM % "oligarch_icon_fg")
+          if not os.path.exists(f"{RES}/drawable/icon_background_inu.xml"):
+              die("the default icon drawables were not found")
+          write(f"{RES}/drawable/icon_background_inu.xml", BG)
+          write(f"{RES}/drawable/icon_plane_inu.xml", BM % "icon_monochrome_logo")
+          write(f"{RES}/drawable/icon_plane.xml", BM % "icon_monochrome_logo")
+
+          # in-app logos
+          for pat, fn in (("ic_launcher_dr.*", lambda w, h: circle(logo, w)), ("logo_middle.*", lambda w, h: circle(logo, w)),
+                          ("intro_tg_plane.*", lambda w, h: shape_icon(w, h, 1.0, shape_color))):
+              for f in glob.glob(f"{RES}/drawable-*/{pat}"):
+                  w, h = Image.open(f).size
+                  save(fn(w, h), f)
+
+          # the old entinyGram icon files
+          for f in glob.glob(RES + "/drawable/*_old_inu*.xml") + glob.glob(RES + "/mipmap-anydpi-v26/ic_launcher_old.xml"):
+              os.remove(f)
+
+          # send button plane + notification icon, from the plane logo
+          sp = np.asarray(Image.open("branding/send_logo.png").convert("RGB")).astype(np.float64)
+          SH, SW = sp.shape[:2]
+          valid = np.ones((SH, SW), bool)
+          valid[int(SH * 0.93):, int(SW * 0.9):] = False
+          plane = (sp[:, :, 0] > 128) & valid
+          ys, xs = np.where(plane)
+          px0, px1, py0, py1 = int(xs.min()), int(xs.max()) + 1, int(ys.min()), int(ys.max()) + 1
+          pa = np.clip(sp[:, :, 0] / 255.0, 0, 1)
+          pa[~valid] = 0
+          pw, ph = px1 - px0, py1 - py0
+          flat = Image.fromarray((pa[py0:py1, px0:px1] * 255).round().astype(np.uint8), "L")
+
+
+          def plane_icon(w, h, ratio):
+              kk = min(w * ratio / pw, h * ratio / ph)
+              sm = flat.resize((max(1, round(pw * kk)), max(1, round(ph * kk))), Image.LANCZOS)
+              layer = Image.new("RGBA", sm.size, (255, 255, 255, 255))
+              layer.putalpha(sm)
+              out = Image.new("RGBA", (w, h), (255, 255, 255, 0))
+              out.alpha_composite(layer, ((w - sm.size[0]) // 2, (h - sm.size[1]) // 2))
+              return out
+
+
+          for folder, canvas in (("mdpi", 24), ("hdpi", 36), ("xhdpi", 48), ("xxhdpi", 72), ("xxxhdpi", 96)):
+              save(plane_icon(canvas, canvas, 0.78), f"{RES}/drawable-{folder}/send_plane_oligarch.png")
+          save(plane_icon(240, 240, 0.9), RES + "/drawable-nodpi/oligarch_notification.png")
+          write(f"{RES}/drawable/send_plane_24.xml", BM % "send_plane_oligarch")
+          write(f"{RES}/drawable/send_plane_26.xml", BM % "send_plane_oligarch")
+          write(f"{RES}/drawable/icon_notification_inu.xml", BM % "oligarch_notification")
+          for f in glob.glob(f"{RES}/drawable-*/notification.*"):
+              w, h = Image.open(f).size
+              save(plane_icon(w, h, 0.9), f)
+
+          # the app name written as a picture (login screen, etc.)
+          def find_font():
+              for p in ["TMessagesProj/src/main/assets/fonts/rmedium.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+                        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"]:
+                  if os.path.exists(p):
+                      return p
+              return None
+
+
+          def wordmark(path, vh, dp_h, max_w=290.0):
+              from fontTools.ttLib import TTFont
+              from fontTools.pens.svgPathPen import SVGPathPen
+              from fontTools.pens.transformPen import TransformPen
+              font = find_font()
+              if not font or not os.path.exists(path):
+                  return
+              tt = TTFont(font); gs = tt.getGlyphSet(); cmap = tt.getBestCmap(); hmtx = tt["hmtx"]
+              cap = getattr(tt["OS/2"], "sCapHeight", 0) or tt["head"].unitsPerEm * 0.72
+              total = sum(hmtx[cmap[ord(c)]][0] for c in NAME)
+              s = min(33.0 / cap, max_w / total)
+              vw = int(round(total * s + 8))
+              base = (vh + cap * s) / 2
+              d = []; x = 4.0
+              for c in NAME:
+                  g = cmap[ord(c)]
+                  pen = SVGPathPen(gs, ntos=lambda t: ("%.2f" % t).rstrip("0").rstrip("."))
+                  gs[g].draw(TransformPen(pen, (s, 0, 0, -s, x, base)))
+                  d.append(pen.getCommands()); x += hmtx[g][0] * s
+              dp_w = round(vw * dp_h / vh, 2)
+              write(path, '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
+                          f'    android:width="{dp_w}dp" android:height="{dp_h}dp"\n'
+                          f'    android:viewportWidth="{vw}" android:viewportHeight="{vh}">\n'
+                          '    <path android:fillColor="#FFFFFFFF" android:fillType="nonZero"\n'
+                          f'        android:pathData="{"".join(d)}" />\n</vector>\n')
+
+
+          wordmark(f"{RES}/drawable/telegram_logo.xml", 57, 19)
+          wordmark(f"{RES}/drawable/telegram_logo_2.xml", 61, 20.41)
+
+          # ======================================================================= 5. files to remove
+          if os.path.exists(DON):
+              os.remove(DON)
+          for f in ("TMessagesProj/google-services.json", "TMessagesProj_App/google-services.json"):
+              if os.path.exists(f):
+                  os.remove(f)
+
+          # write all edited code files
+          for p, t in texts.items():
+              write(p, t)
+
+          # ======================================================================= 6. nothing of entinyGram may be left that could reach it
+          BAD = ["entaytion", "entinyGramCI", "t.me/entinyGram", "t.me/entinySettings", "github.com/entinyGram", "entinyGram/android",
+                 "entinyGramPlugins", "boosty.to", "patreon.com/Entaytion", "send.monobank", "raw.githubusercontent.com/lezneve", "entiny-icons"]
+          left = []
+          for root in ("TMessagesProj/src", "TMessagesProj_App/src", "TMessagesProj_App/build.gradle", "TMessagesProj/build.gradle",
+                       "build.gradle", "settings.gradle", "gradle.properties"):
+              paths = [root] if os.path.isfile(root) else [os.path.join(dp, f) for dp, _, fs in os.walk(root) for f in fs]
+              for p in paths:
+                  if not re.search(r"\.(kt|java|xml|gradle|properties|json|txt|md|yaml|yml|toml)$", p):
+                      continue
+                  try:
+                      s = read(p)
+                  except Exception:
+                      continue
+                  for b in BAD:
+                      if b in s:
+                          left.append((p, b))
+          if left:
+              print("Connections to entinyGram still found:")
+              for p, b in left[:60]:
+                  print("  ", b, "in", p)
+              sys.exit(1)
+
+          visible = []
+          for f in glob.glob(RES + "/values*/strings*.xml"):
+              s = read(f)
+              for m in re.finditer(r'<string name="([^"]+)"[^>]*>([^<]*)</string>', s):
+                  if re.search(r"entiny|inugram", m.group(2), re.I) and not re.search(r"https?://|tg://", m.group(2)):
+                      visible.append((os.path.basename(os.path.dirname(f)), m.group(1)))
+          print("visible texts that still mention the old names:", len(visible))
+          for v in visible[:20]:
+              print("  ", v)
+          write(MARKER, "applied\n")
+          print("Branding applied.")
+          PYEOF
+          python3 /tmp/brand.py
+
+      - name: Save to your repository
+        run: |
+          set -e
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -f
+          git commit -m "Brand as Oligarch and disconnect from entinyGram" || { echo "Nothing to commit"; exit 0; }
+          git push
