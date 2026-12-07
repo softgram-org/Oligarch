@@ -20,6 +20,8 @@ import android.view.animation.LinearInterpolator;
 
 import androidx.annotation.NonNull;
 
+import desu.inugram.helpers.profile.ProfileHelper;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
@@ -233,6 +235,9 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             canvas.rotate(rotate);
             final float scale = ascale * bounce.getScale(0.1f);
             canvas.scale(scale, scale);
+            if (desu.inugram.helpers.profile.IosGiftBubbles.enabled()) {
+                desu.inugram.helpers.profile.IosGiftBubbles.drawBubble(canvas, gsz, color, alpha);
+            }
             particles.process();
             particles.draw(canvas, color, alpha);
             if (gradientPaint != null) {
@@ -323,7 +328,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                 } else {
                     g.emojiDrawable = AnimatedEmojiDrawable.make(currentAccount, AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES, g.documentId);
                 }
-                g.animatedFloat = new AnimatedFloat(this, 0, 320, null);
+                g.animatedFloat = new AnimatedFloat(this, 0, ProfileHelper.reduceMotion() ? 160 : 320, null);
                 g.animatedFloat.force(0.0f);
                 if (isAttachedToWindow()) {
                     g.emojiDrawable.addView(this);
@@ -402,7 +407,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         for (int i = 0; i < gifts.size(); ++i) {
             final Gift gift = gifts.get(i);
             final float enter = gift.animatedFloat.set(1.0f);
-            float scale = lerp(0.5f, 1.0f, enter);
+            float scale = ProfileHelper.reduceMotion() ? 1f : lerp(0.5f, 1.0f, enter);
             final float alpha = enter * (1.0f - expandProgress) * (1.0f - actionBarProgress) * (closedAlpha);
 
             float gx, gy;
@@ -442,7 +447,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             }
 
             final float collapseProgressWithEnter;
-            if (isOpening || enter >= 1f) {
+            if (ProfileHelper.reduceMotion() || isOpening || enter >= 1f) {
                 collapseProgressWithEnter = collapseProgress;
             } else {
                 collapseProgressWithEnter = Math.min(enter, collapseProgress);
@@ -461,11 +466,21 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                 scale = AndroidUtilities.lerp(scale / 2f, scale, collapse);
             }
 
+            if (desu.inugram.helpers.profile.IosGiftBubbles.enabled()) {
+                desu.inugram.helpers.profile.IosGiftBubbles.move(this, gift.id, gx, gy, collapse, alpha, inu_bubbleXY);
+                gx = inu_bubbleXY[0];
+                gy = inu_bubbleXY[1];
+            }
             gift.draw(canvas, gx, gy, scale, 0, alpha, 1f);
         }
 
         canvas.restore();
+        if (desu.inugram.helpers.profile.IosGiftBubbles.enabled()) {
+            desu.inugram.helpers.profile.IosGiftBubbles.afterDraw(this);
+        }
     }
+
+    private final float[] inu_bubbleXY = new float[2];
 
     public Gift getGiftUnder(float x, float y) {
         for (int i = 0; i < gifts.size(); ++i) {
@@ -480,6 +495,9 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
     @Override
     public boolean onTouchEvent(MotionEvent event) {
         if (!active) return false;
+        if (desu.inugram.helpers.profile.IosGiftBubbles.enabled()) {
+            return desu.inugram.helpers.profile.IosGiftBubbles.onTouch(this, event);
+        }
         final Gift hit = getGiftUnder(event.getX(), event.getY());
         if (event.getAction() == MotionEvent.ACTION_DOWN) {
             pressedGift = hit;

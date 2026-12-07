@@ -95,6 +95,7 @@ public:
 
     void reconnect(int32_t datacentrId, int32_t connectionType);
     void failNotRunningRequest(int32_t token);
+    void inu_replaceNotSentRequest(int32_t token, NativeByteBuffer *data, std::function<void(bool)> onDone);
     void receivedIntegrityCheckClassic(int32_t requestToken, std::string nonce, std::string token);
     void receivedCaptchaResult(int32_t requestToken, int32_t generation, std::string token);
     void moveToDatacenter(uint32_t datacenterId);
@@ -109,6 +110,8 @@ private:
     void select();
     void wakeup();
     void processServerResponse(TLObject *message, int64_t messageId, int32_t messageSeqNo, int64_t messageSalt, Connection *connection, int64_t innerMsgId, int64_t containerMessageId);
+    void inu_recreateSession(Connection *connection);
+    bool inu_shouldProcessUpdate(Connection *connection, int64_t messageId);
     void sendPing(Datacenter *datacenter, bool usePushConnection);
     void sendMessagesToConnection(std::vector<std::unique_ptr<NetworkMessage>> &messages, Connection *connection, bool reportAck);
     void sendMessagesToConnectionWithConfirmation(std::vector<std::unique_ptr<NetworkMessage>> &messages, Connection *connection, bool reportAck);
@@ -224,6 +227,7 @@ private:
     int32_t nextSleepTimeout = CONNECTION_BACKGROUND_KEEP_TIME;
     int64_t lastPauseTime = 0;
     int64_t lastMonotonicPauseTime = 0;
+    int64_t inu_backgroundPauseTime = 0;
     int32_t lastSystemPauseTime = 0;
     ConnectionState connectionState = ConnectionStateConnecting;
     std::unique_ptr<ByteArray> movingAuthorization;

@@ -47,7 +47,7 @@ import android.text.style.ReplacementSpan;
 import android.text.style.URLSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.Menu;
 import android.view.MotionEvent;
 import android.view.SurfaceView;
@@ -791,6 +791,9 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
             private void drawLines(Canvas canvas) {
                 if (imageReceiver.hasNotThumb() || (currentStory.isVideo && playerSharedScope.firstFrameRendered || currentStory.isLive && playerSharedScope.firstFrameRendered)) {
                     currentStory.checkSendView();
+                    if (isActive && currentStory.storyItem != null && desu.inugram.InuConfig.AUTO_SAVE_STORIES.getValue()) {
+                        desu.inugram.helpers.media.StoryAutoSaveHelper.onStoryShown(getContext(), currentAccount, dialogId, currentStory.storyItem.id, currentStory.getPath(), currentStory.isVideo());
+                    }
                 }
 
                 float timeProgress = 0;
@@ -2069,8 +2072,8 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                             createQualityItem(popupLayout);
                         }
 
-                        if (!unsupported && allowShare && !currentStory.isLive) {
-                            if (UserConfig.getInstance(currentAccount).isPremium()) {
+                        if (!unsupported && (allowShare || desu.inugram.InuConfig.SAVE_ANY_STORY.getValue()) && !currentStory.isLive) {
+                            if (UserConfig.getInstance(currentAccount).isPremium() || desu.inugram.InuConfig.SAVE_ANY_STORY.getValue()) {
                                 ActionBarMenuItem.addItem(popupLayout, R.drawable.msg_gallery, getString(R.string.SaveToGallery), false, resourcesProvider).setOnClickListener(v -> {
                                     saveToGallery();
                                     if (popupMenu != null) {
@@ -2272,7 +2275,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                 if (user == null) {
                     return;
                 }
-                String firstName = user.first_name;
+                String firstName = UserObject.getForcedFirstName(user);
                 int index;
                 if ((index = firstName.indexOf(' ')) > 0) {
                     firstName = firstName.substring(0, index);
@@ -3748,6 +3751,15 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
             MediaController.saveFile(f.toString(), getContext(), isVideo ? 1 : 0, null, null, uri -> {
                 BulletinFactory.createSaveToGalleryBulletin(storyContainer, isVideo, resourcesProvider).show();
             });
+        } else if (desu.inugram.InuConfig.SAVE_ANY_STORY.getValue() && currentStory.storyItem != null) {
+            TL_stories.StoryItem storyItem = currentStory.storyItem;
+            if (storyItem.media != null && storyItem.media.getDocument() != null) {
+                FileLoader.getInstance(currentAccount).loadFile(storyItem.media.getDocument(), storyItem, FileLoader.PRIORITY_HIGH, 1);
+            } else if (storyItem.media != null && storyItem.media.photo != null) {
+                TLRPC.PhotoSize size = FileLoader.getClosestPhotoSizeWithSize(storyItem.media.photo.sizes, Integer.MAX_VALUE);
+                FileLoader.getInstance(currentAccount).loadFile(ImageLocation.getForPhoto(size, storyItem.media.photo), storyItem, "jpg", FileLoader.PRIORITY_HIGH, 1);
+            }
+            BulletinFactory.of(storyContainer, resourcesProvider).createSimpleBulletin(R.raw.ic_download, LocaleController.getString(R.string.InuDownloadingStory)).show();
         } else {
             showDownloadAlert();
         }
@@ -4760,6 +4772,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
         NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.didLoadSendAsPeers);
         NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.emojiLoaded);
     }
+
 
     @Override
     protected void onDetachedFromWindow() {
@@ -6274,6 +6287,9 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
 
     public void setAccount(int currentAccount) {
         this.currentAccount = currentAccount;
+        imageReceiver.setCurrentAccount(currentAccount);
+        leftPreloadImageReceiver.setCurrentAccount(currentAccount);
+        rightPreloadImageReceiver.setCurrentAccount(currentAccount);
         storiesController = MessagesController.getInstance(currentAccount).storiesController;
         emojiAnimationsOverlay.setAccount(currentAccount);
         if (reactionsContainerLayout != null) {
@@ -6347,6 +6363,9 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
         if (chatActivityEnterView != null) {
             // it registers itself in NotificationCenter in its constructor, only onDestroy() unregisters it
             chatActivityEnterView.onDestroy();
+        }
+        if (mentionContainer != null && mentionContainer.getAdapter() != null) {
+            mentionContainer.getAdapter().onDestroy();
         }
     }
 
@@ -7149,6 +7168,9 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                             return file;
                         }
                     }
+                    if ((file = fileLoader.getPathToAttach(storyItem.media.getDocument(), true)).exists()) {
+                        return file;
+                    }
                     return fileLoader.getPathToAttach(storyItem.media.getDocument());
                 } else if (storyItem.media != null && storyItem.media.photo != null) {
                     TLRPC.PhotoSize size = FileLoader.getClosestPhotoSizeWithSize(storyItem.media.photo.sizes, Integer.MAX_VALUE);
@@ -7179,6 +7201,9 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
         }
 
         public boolean allowScreenshots() {
+            if (desu.inugram.InuConfig.ALLOW_SCREENSHOTS.getValue()) {
+                return true;
+            }
             if (uploadingStory != null) {
                 return uploadingStory.entry.allowScreenshots;
             }
@@ -7280,6 +7305,9 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
             }
             if (!keyboardVisible && reactionsContainerLayout != null) {
                 reactionsContainerLayout.reset();
+                if (reactionsContainerLayout.getReactionsWindow() != null) {
+                    reactionsContainerLayout.getReactionsWindow().dismissWithAlpha();
+                }
             }
             headerView.setEnabled(!keyboardVisible);
             if (chatActivityEnterView != null) {

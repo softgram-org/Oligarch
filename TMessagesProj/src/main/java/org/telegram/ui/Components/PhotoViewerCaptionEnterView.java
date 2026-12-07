@@ -33,7 +33,7 @@ import android.text.style.ImageSpan;
 import android.util.TypedValue;
 import android.view.ActionMode;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.Menu;
 import android.view.View;

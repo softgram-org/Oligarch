@@ -4,6 +4,7 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
 import static org.telegram.messenger.AndroidUtilities.lerp;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -12,9 +13,12 @@ import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.text.TextPaint;
 import android.text.TextUtils;
 import android.util.TypedValue;
+import android.view.View;
 import android.view.Gravity;
 import android.widget.FrameLayout;
 import android.widget.TextView;
@@ -34,6 +38,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
+import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.Theme;
@@ -48,6 +53,9 @@ import org.telegram.ui.Components.RLottieImageView;
 import org.telegram.ui.Components.ScaleStateListAnimator;
 import org.telegram.ui.MainTabsLayout;
 
+import desu.inugram.helpers.theme.M3MainTabsHelper;
+import desu.inugram.helpers.theme.MainTabsV2Helper;
+
 import me.vkryl.android.AnimatorUtils;
 import me.vkryl.android.animator.BoolAnimator;
 import me.vkryl.android.animator.FactorAnimator;
@@ -58,6 +66,37 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     private BackupImageView backupImageView;
     private Theme.ResourcesProvider resourcesProvider;
     private final Paint paintCounterBackground = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private GradientDrawable inu_selectionGlint;
+    private ValueAnimator inu_glintAnimator;
+
+    public void inu_flashSelection() {
+        if (!SharedConfig.animationsEnabled() || (Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled())) {
+            return;
+        }
+        if (inu_selectionGlint == null) {
+            inu_selectionGlint = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[] {0x80FFFFFF, 0x18FFFFFF, Color.TRANSPARENT});
+            inu_selectionGlint.setCornerRadius(dp(32));
+            inu_glintAnimator = ValueAnimator.ofInt(140, 0);
+            inu_glintAnimator.setDuration(140);
+            inu_glintAnimator.setInterpolator(AnimatorUtils.DECELERATE_INTERPOLATOR);
+            inu_glintAnimator.addUpdateListener(animation -> {
+                inu_selectionGlint.setAlpha((int) animation.getAnimatedValue());
+                invalidate();
+            });
+        }
+        inu_glintAnimator.cancel();
+        inu_glintAnimator.start();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        if (inu_glintAnimator != null) {
+            inu_glintAnimator.cancel();
+            inu_selectionGlint.setAlpha(0);
+        }
+        super.onDetachedFromWindow();
+    }
     private final AnimatedTextView.AnimatedTextDrawable counter;
 
     private static final int ANIMATOR_ID_IS_SELECTED = 0;
@@ -71,6 +110,9 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     private int colorSelectedText;
     private int colorDefault;
     private boolean usePremiumCounter;
+    public float inu_radiusOverride = -1;
+    public boolean inu_materialTabs;
+    public boolean inu_v2;
 
     private TabAnimation tabAnimation;
     private TLRPC.TL_attachMenuBot tabAnimationBot;
@@ -121,6 +163,10 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     }
 
     private void checkVisualWidth() {
+        if (inu_v2) {
+            MainTabsV2Helper.layoutContent(backupImageView != null ? backupImageView : imageView, textView, hasVisualWidth ? visualWidth : getMeasuredWidth(), isSelectedAnimator.getFloatValue(), inu_v2LabelWidth());
+            return;
+        }
         if (hasVisualWidth) {
             final float offset = (visualWidth - getMeasuredWidth()) / 2f;
             imageView.setTranslationX(offset);
@@ -135,6 +181,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     private boolean skipDrawSelector;
 
     public void setGestureSelectedOverride(float gestureSelectedOverride, boolean allow) {
+        if (inu_v2) return;
         this.gestureSelectedOverride = gestureSelectedOverride;
         this.hasGestureSelectedOverride = allow;
         invalidate();
@@ -151,17 +198,31 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     protected void dispatchDraw(@NonNull Canvas canvas) {
         final float viewWidth = hasVisualWidth ? visualWidth : getWidth();
         final float selectedFactor = hasGestureSelectedOverride ? gestureSelectedOverride : isSelectedAnimator.getFloatValue();
-        if (selectedFactor > 0 && !skipDrawSelector) {
+        if (selectedFactor > 0 && !skipDrawSelector && inu_v2) {
+            MainTabsV2Helper.drawPill(canvas, paintCounterBackground, viewWidth, getHeight(), colorSelected, selectedFactor);
+        }
+
+        if (selectedFactor > 0 && !skipDrawSelector && !inu_materialTabs && !inu_v2) {
             final float alpha = AnimatorUtils.DECELERATE_INTERPOLATOR.getInterpolation(selectedFactor);
 
             paintCounterBackground.setColor(Theme.multAlpha(colorSelected, 0.09f * alpha));
             tmpRectF.set(0, 0, viewWidth, getHeight());
-            final float r = Math.min(tmpRectF.width(), tmpRectF.height()) / 2f;
+            final float r = inu_radiusOverride >= 0 ? inu_radiusOverride : Math.min(tmpRectF.width(), tmpRectF.height()) / 2f;
             final float s = lerp(0.6f, 1, selectedFactor) * MathUtils.clamp(attachScale, 0, 1);
             canvas.save();
             canvas.scale(s, s, tmpRectF.centerX(), tmpRectF.centerY());
             canvas.drawRoundRect(tmpRectF, r, r, paintCounterBackground);
             canvas.restore();
+        }
+
+        if (selectedFactor > 0 && !skipDrawSelector && inu_materialTabs) {
+            M3MainTabsHelper.drawIndicator(canvas, paintCounterBackground, viewWidth, colorSelected, selectedFactor);
+        }
+
+        if (inu_selectionGlint != null && inu_selectionGlint.getAlpha() > 0 && isTabSelected() && !skipDrawSelector) {
+            final int inset = dp(2);
+            inu_selectionGlint.setBounds(inset, inset, (int) viewWidth - inset, getHeight() - inset);
+            inu_selectionGlint.draw(canvas);
         }
 
         final float hasCounter = (usePremiumCounter ? 1f : isHasCounterAnimator.getFloatValue()) * attachScale;
@@ -176,8 +237,8 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
             canvas.save();
 
             final float gap = dpf2(1.33f);
-            final float cx = viewWidth / 2f + dpf2(11);
-            final float cy = dpf2(10);
+            final float cx = inu_v2 ? MainTabsV2Helper.badgeCenterX(viewWidth, selectedFactor, inu_v2LabelWidth()) : viewWidth / 2f + dpf2(inu_materialTabs ? M3MainTabsHelper.BADGE_CENTER_X_OFFSET : 11);
+            final float cy = inu_v2 ? MainTabsV2Helper.badgeCenterY(getHeight()) : dpf2(inu_materialTabs ? M3MainTabsHelper.getBadgeCenterY() : 10);
             final float height = dpf2(16);
             final float width = Math.max(height, counter.getCurrentWidth() + dp(8));
             final float rOuter = dpf2(9.333f);
@@ -233,8 +294,9 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     public void setSelected(boolean selected, boolean animated) {
         isSelectedAnimator.setValue(selected, animated);
         checkPlayAnimation(animated);
+        if (inu_v2) requestLayout();
 
-        textView.setTypeface(selected ? AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_EXTRA_BOLD) : AndroidUtilities.bold());
+        textView.setTypeface(selected && !inu_materialTabs && !inu_v2 ? AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_EXTRA_BOLD) : AndroidUtilities.bold());
     }
 
     public boolean isTabSelected() {
@@ -245,6 +307,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     public void onFactorChanged(int id, float factor, float fraction, FactorAnimator callee) {
         if (id == ANIMATOR_ID_IS_SELECTED) {
             applyColors();
+            if (inu_v2) checkVisualWidth();
         }
         invalidate();
     }
@@ -286,6 +349,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         colorSelected = Theme.getColor(Theme.key_glass_tabSelected, resourcesProvider);
         colorSelectedText = Theme.getColor(Theme.key_glass_tabSelectedText, resourcesProvider);
         applyColors();
+        M3MainTabsHelper.updateTabRipple(this, colorSelected);
         invalidate();
     }
 
@@ -504,6 +568,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     }
 
     public void updateUserAvatar(int currentAccount) {
+        if (backupImageView == null) return;
         TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(UserConfig.getInstance(currentAccount).getClientUserId());
         AvatarDrawable avatarDrawable = new AvatarDrawable(user);
         backupImageView.setForUserOrChat(user, avatarDrawable);
@@ -522,6 +587,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         tab.colorSelected = Theme.getColor(Theme.key_glass_tabSelected, resourcesProvider);
         tab.colorSelectedText = Theme.getColor(Theme.key_glass_tabSelectedText, resourcesProvider);
         tab.applyColors();
+        if (desu.inugram.helpers.theme.NonIslandHelper.chatElements()) tab.inu_radiusOverride = dp(16);
         return tab;
     }
 
@@ -539,6 +605,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         tab.colorSelected = Theme.getColor(Theme.key_glass_tabSelected, resourcesProvider);
         tab.colorSelectedText = Theme.getColor(Theme.key_glass_tabSelectedText, resourcesProvider);
         tab.applyColors();
+        if (desu.inugram.helpers.theme.NonIslandHelper.chatElements()) tab.inu_radiusOverride = dp(16);
         return tab;
     }
 
@@ -576,6 +643,10 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        if (inu_v2 && textView.getVisibility() == VISIBLE) {
+            final int available = MeasureSpec.getSize(widthMeasureSpec) - dp(MainTabsV2Helper.ICON_SIZE + MainTabsV2Helper.LABEL_GAP + 8);
+            textView.getLayoutParams().width = Math.max(0, Math.min((int) Math.ceil(measureTextWidth()) + dp(2), available));
+        }
         if (selfMeasure) {
             final int width = (int) (measureAttachTabWidth()) + additionalWidth;
             super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), heightMeasureSpec);
@@ -584,8 +655,15 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         }
     }
 
+    private float inu_v2LabelWidth() {
+        return Math.min(measureTextWidth(), textView.getMeasuredWidth());
+    }
+
     @Override
     public float measureTextWidth() {
+        if (textView.getVisibility() != VISIBLE) {
+            return 0;
+        }
         return defaultTextPaint.measureText(textView.getText().toString());
     }
 
@@ -593,6 +671,9 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
     @Override
     public float measureTextWidth(float textSizeDp) {
+        if (textView.getVisibility() != VISIBLE) {
+            return 0;
+        }
         if (scaledTextPaint == null) {
             scaledTextPaint = new TextPaint(defaultTextPaint);
         }
@@ -602,6 +683,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
     @Override
     public void setTextSizeDp(float textSizeDp) {
+        if (inu_v2) return;
         final float px = dp(textSizeDp);
         if (textView.getTextSize() != px) {
             textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, textSizeDp);
@@ -636,6 +718,13 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         REPLIES(R.raw.tab_reply, R.raw.tab_reply_reverse),
         WALLET(R.raw.tab_wallet, R.raw.tab_wallet_reverse),
         LINK(TabAnimationType.STATIC, R.drawable.tabs_link_24),
+        INU_CAMERA(TabAnimationType.STATIC, R.drawable.outline_attach_camera_24),
+        INU_FEED(TabAnimationType.STATIC, R.drawable.msg_channel),
+        INU_SEARCH(TabAnimationType.STATIC, R.drawable.msg_search),
+        INU_PROFILE(TabAnimationType.STATIC, R.drawable.msg_openprofile),
+        INU_SAVED(TabAnimationType.STATIC, R.drawable.msg_saved),
+        INU_ARCHIVE(TabAnimationType.STATIC, R.drawable.msg_archive),
+        INU_PLUGINS(TabAnimationType.STATIC, R.drawable.entiny_plugins),
         ARTICLE(R.raw.tab_article, R.raw.tab_article_reverse),
         GRAM(R.raw.gram, R.raw.gram_reverse),
 
@@ -739,9 +828,18 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         }
         avatarDrawable.setInfo(currentAccount, user);
         backupImageView.setForUserOrChat(user, avatarDrawable);
-        backupImageView.setSize(-1, -1);
-        backupImageView.setRoundRadius(dp(11.33f));
-        backupImageView.setLayoutParams(LayoutHelper.createFrame(22, 22, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 5, 0, 0));
+        if (inu_materialTabs) {
+            final int iconSize = (int) M3MainTabsHelper.ICON_SIZE;
+            final float iconTop = M3MainTabsHelper.getIconTopMargin();
+            final boolean compact = textView.getVisibility() == GONE;
+            backupImageView.setRoundRadius(dp(iconSize / 2f));
+            backupImageView.setLayoutParams(compact ?
+                LayoutHelper.createFrame(iconSize, iconSize, Gravity.CENTER) :
+                LayoutHelper.createFrame(iconSize, iconSize, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, iconTop, 0, 0));
+        } else {
+            backupImageView.setRoundRadius(dp(11.33f));
+            backupImageView.setLayoutParams(LayoutHelper.createFrame(22, 22, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 5, 0, 0));
+        }
         backupImageView.setColorFilter(null);
         needUpdateBackupViewColor = false;
         invalidate();
@@ -749,5 +847,81 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
     public void onPreBind() {
 
+    }
+
+    public void inu_setMaterialTabs() {
+        inu_materialTabs = true;
+        final int iconSize = (int) M3MainTabsHelper.ICON_SIZE;
+        final boolean compact = textView.getVisibility() == GONE;
+        final float iconTop = M3MainTabsHelper.getIconTopMargin();
+        if (backupImageView != null) {
+            backupImageView.setRoundRadius(dp(iconSize / 2f));
+            backupImageView.setLayoutParams(compact ?
+                LayoutHelper.createFrame(iconSize, iconSize, Gravity.CENTER) :
+                LayoutHelper.createFrame(iconSize, iconSize, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, iconTop, 0, 0));
+        } else {
+            imageView.setLayoutParams(compact ?
+                LayoutHelper.createFrame(iconSize, iconSize, Gravity.CENTER) :
+                LayoutHelper.createFrame(iconSize, iconSize, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, iconTop, 0, 0));
+        }
+        textView.setLayoutParams(LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, M3MainTabsHelper.LABEL_HEIGHT, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, M3MainTabsHelper.LABEL_TOP_MARGIN, 0, 0));
+        M3MainTabsHelper.applyTabRipple(this, colorSelected);
+    }
+
+    public void inu_setV2() {
+        inu_v2 = true;
+        setClipChildren(false);
+        final View icon = backupImageView != null ? backupImageView : imageView;
+        final int iconSize = (int) MainTabsV2Helper.ICON_SIZE;
+        if (backupImageView != null) {
+            backupImageView.setRoundRadius(dp(iconSize / 2f));
+        }
+        icon.setLayoutParams(LayoutHelper.createFrame(iconSize, iconSize, Gravity.LEFT | Gravity.CENTER_VERTICAL));
+        textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, MainTabsV2Helper.LABEL_TEXT_SIZE);
+        defaultTextPaint.setTextSize(dp(MainTabsV2Helper.LABEL_TEXT_SIZE));
+        textView.setEllipsize(TextUtils.TruncateAt.END);
+        textView.setLayoutParams(new FrameLayout.LayoutParams((int) Math.ceil(measureTextWidth()) + dp(2), LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.CENTER_VERTICAL));
+        checkVisualWidth();
+    }
+
+    public void setMainTabsCompact(boolean compact) {
+        if (textView.getVisibility() == (compact ? GONE : VISIBLE)) {
+            return;
+        }
+
+        textView.setVisibility(compact ? GONE : VISIBLE);
+
+        if (compact) {
+            setContentDescription(textView.getText());
+        } else {
+            setContentDescription(null);
+        }
+
+        if (inu_v2) {
+            inu_setV2();
+            requestLayout();
+            invalidate();
+            return;
+        }
+
+        if (inu_materialTabs) {
+            inu_setMaterialTabs();
+            requestLayout();
+            invalidate();
+            return;
+        }
+
+        if (backupImageView != null) {
+            backupImageView.setLayoutParams(compact ?
+                LayoutHelper.createFrame(22, 22, Gravity.CENTER) :
+                LayoutHelper.createFrame(22, 22, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 5, 0, 0));
+        } else {
+            imageView.setLayoutParams(compact ?
+                LayoutHelper.createFrame(24, 24, Gravity.CENTER) :
+                LayoutHelper.createFrame(24, 24, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 4, 0, 0));
+        }
+
+        requestLayout();
+        invalidate();
     }
 }

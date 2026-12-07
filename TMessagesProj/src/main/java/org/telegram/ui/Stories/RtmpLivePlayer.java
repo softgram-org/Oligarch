@@ -79,6 +79,7 @@ public class RtmpLivePlayer extends LivePlayer {
     @Override
     protected void init() {
         if (destroyed) return;
+        if (!outgoing && !desu.inugram.helpers.security.LiveGhostHelper.allowLiveStoryJoin(this, context, dialogId, inputCall, this::init)) return;
         final int ssrc = (Utilities.random.nextInt() & 0x7fffffff) | 1;
         joinCall(ssrc, "{\"fingerprints\": [], \"ufrag\": \"\", \"pwd\": \"\", \"ssrc\": " + ssrc + ", \"ssrc-groups\": []}");
     }

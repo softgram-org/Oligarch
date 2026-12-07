@@ -64,6 +64,18 @@ public class SimpleActionBarMenu extends LinearLayout {
         return addItemAt(-1, id, 0, null, drawable, width, title);
     }
 
+    void inu_updateIconItemMargins() {
+        for (int a = 0, N = getChildCount(); a < N; a++) {
+            final View view = getChildAt(a);
+            if (view instanceof SimpleActionBarMenuItem && ((SimpleActionBarMenuItem) view).textView == null) {
+                final LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) view.getLayoutParams();
+                lp.leftMargin = lp.rightMargin = parentBar.inu_classic ? 0 : -dp(5);
+            }
+        }
+        skipNextAnimation = true;
+        requestLayout();
+    }
+
     public SimpleActionBarMenuItem addItemAt(int index, int id, int icon, CharSequence text, Drawable drawable, int width, CharSequence title) {
         final SimpleActionBarMenuItem item = new SimpleActionBarMenuItem(getContext(), this,
             parentBar.getItemsBackgroundColor(isActionMode), parentBar.getItemsColor(isActionMode), text != null, parentBar.resourcesProvider);
@@ -82,7 +94,7 @@ public class SimpleActionBarMenu extends LinearLayout {
                 item.iconView.setImageResource(icon);
             }
             lp = new LinearLayout.LayoutParams(width, ViewGroup.LayoutParams.MATCH_PARENT);
-            lp.leftMargin = lp.rightMargin = -dp(5);
+            lp.leftMargin = lp.rightMargin = parentBar.inu_classic ? 0 : -dp(5);
         }
         addView(item, index, lp);
         item.setOnClickListener(v -> {

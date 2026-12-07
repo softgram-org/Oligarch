@@ -612,7 +612,7 @@ public class SharedConfig {
             bubbleRadius = preferences.getInt("bubbleRadius", 17);
             ivFontSize = preferences.getInt("iv_font_size", fontSize);
             allowBigEmoji = preferences.getBoolean("allowBigEmoji", true);
-            useSystemEmoji = preferences.getBoolean("useSystemEmoji", false);
+            useSystemEmoji = desu.inugram.InuConfig.USE_SYSTEM_EMOJI.getValue();
             useSystemBoldFont = preferences.getBoolean("useSystemBoldFont", false);
             forceForumTabs = preferences.getBoolean("forceForumTabs", false);
             frameMetricsEnabled = preferences.getBoolean("frameMetricsEnabled", false);
@@ -629,7 +629,7 @@ public class SharedConfig {
             streamAllVideo = preferences.getBoolean("streamAllVideo", BuildVars.DEBUG_VERSION);
             streamMkv = preferences.getBoolean("streamMkv", false);
             suggestStickers = preferences.getInt("suggestStickers", 0);
-            suggestAnimatedEmoji = preferences.getBoolean("suggestAnimatedEmoji", true);
+            suggestAnimatedEmoji = preferences.getBoolean("suggestAnimatedEmoji", false);
             overrideDevicePerformanceClass = preferences.getInt("overrideDevicePerformanceClass", -1);
             devicePerformanceClass = preferences.getInt("devicePerformanceClass", -1);
             sortContactsByName = preferences.getBoolean("sortContactsByName", false);
@@ -679,7 +679,7 @@ public class SharedConfig {
             callEncryptionHintDisplayedCount = preferences.getInt("callEncryptionHintDisplayedCount", 0);
             debugVideoQualities = preferences.getBoolean("debugVideoQualities", false);
             debugViewMetrics = preferences.getBoolean("debugViewMetrics", false);
-            photoHighQualityDefault = preferences.getBoolean("photoHighQualityDefault", false);
+            photoHighQualityDefault = preferences.getBoolean("photoHighQualityDefault", true);
             photoLiveDefault = preferences.getBoolean("photoLiveDefault", false);
 
             loadDebugConfig(preferences);
@@ -892,6 +892,7 @@ public class SharedConfig {
         dayNightThemeSwitchHintCount = 3;
         stealthModeSendMessageConfirm = 2;
         dayNightWallpaperSwitchHint = 0;
+        desu.inugram.InuConfig.VOICE_HINT_SHOWN.setValue(true);
         saveConfig();
     }
 
@@ -1375,7 +1376,8 @@ public class SharedConfig {
 
     /** Compact mode of a dialog: the app's setting, and agent bot chats are always compact. */
     public static boolean isCompactMode(int currentAccount, long dialogId) {
-        return compactMode || dialogId > 0 && AppGlobalConfig.getInstance(currentAccount).agentBotIds.contains(dialogId);
+        return compactMode || dialogId > 0 && AppGlobalConfig.getInstance(currentAccount).agentBotIds.contains(dialogId)
+            || desu.inugram.helpers.chat.CompactModeHelper.isEnabledFor(currentAccount, dialogId);
     }
 
     public static void toggleCompactMode() {
@@ -1537,10 +1539,10 @@ public class SharedConfig {
     public static void checkSaveToGalleryFiles() {
         Utilities.globalQueue.postRunnable(() -> {
             try {
-                File telegramPath = new File(Environment.getExternalStorageDirectory(), "Oligarch");
-                File imagePath = new File(telegramPath, "Oligarch Images");
+                File telegramPath = new File(Environment.getExternalStorageDirectory(), desu.inugram.InuConfig.DOWNLOAD_DIRECTORY.getValue());
+                File imagePath = new File(telegramPath, desu.inugram.InuConfig.DOWNLOAD_DIRECTORY.getValue() + " Images");
                 imagePath.mkdir();
-                File videoPath = new File(telegramPath, "Oligarch Video");
+                File videoPath = new File(telegramPath, desu.inugram.InuConfig.DOWNLOAD_DIRECTORY.getValue() + " Video");
                 videoPath.mkdir();
 
                 if (!BuildVars.NO_SCOPED_STORAGE) {
@@ -1735,6 +1737,10 @@ public class SharedConfig {
 
     public static boolean chatBlurEnabled() {
         return canBlurChat() && LiteMode.isEnabled(LiteMode.FLAG_CHAT_BLUR);
+    }
+
+    public static boolean photoViewerBlurEnabled() {
+        return photoViewerBlur && LiteMode.isEnabled(LiteMode.FLAG_CHAT_BLUR);
     }
 
     public static class BackgroundActivityPrefs {

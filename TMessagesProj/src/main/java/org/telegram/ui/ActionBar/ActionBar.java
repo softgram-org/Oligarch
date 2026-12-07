@@ -50,6 +50,8 @@ import android.view.animation.Interpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 
+import desu.inugram.helpers.icons.IconPackDrawable;
+
 import androidx.annotation.NonNull;
 import androidx.core.graphics.ColorUtils;
 import androidx.recyclerview.widget.RecyclerView;
@@ -98,6 +100,8 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     private BlurredBackgroundDrawable glassDrawable;
     private BlurredBackgroundDrawable glassDrawableBack;
     private BlurredBackgroundDrawable glassDrawableMenu;
+    private Drawable glassDrawableAvatar;
+    public boolean inu_nonIsland;
     private INavigationLayout.BackButtonState backButtonState = INavigationLayout.BackButtonState.BACK;
     public ImageView backButtonImageView;
     private BackupImageView avatarSearchImageView;
@@ -205,6 +209,19 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
 
     private ChatAvatarContainer chatAvatarContainer;
     public boolean doNotDrawCenterGlass;
+    public int inu_glassTitleLeft;
+    public int inu_glassTitleRight;
+    public int inu_glassTop;
+    public int inu_glassBottom;
+    public desu.inugram.helpers.chat.BackButtonBadge inu_backBadge;
+
+    public boolean inu_backPillMode() {
+        return glassDrawableBack != null && !inu_nonIsland;
+    }
+
+    public int inu_backPillExtra() {
+        return inu_backBadge != null && inu_backPillMode() ? inu_backBadge.pillExtra() : 0;
+    }
 
     public void setGlassOnlyBack() {
         glassOnlyBack = true;
@@ -212,6 +229,52 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
 
     public void setChatAvatarContainer(ChatAvatarContainer chatAvatarContainer) {
         this.chatAvatarContainer = chatAvatarContainer;
+    }
+
+    public int inu_titlePillLeft;
+    public int inu_titlePillRight;
+    public int inu_textBandLeft;
+    public int inu_textBandRight;
+    // entiny: the centered decision latched for the geometry currently in place -- ChatAvatarContainer reads this instead of re-deriving it, so its text can never be laid out for a different pill than the one drawn.
+    public boolean inu_centeredPill;
+    private boolean inu_prevCentered;
+    private final FactorAnimator inu_animatorPillWidth = new FactorAnimator(0, this, CubicBezierInterpolator.EASE_OUT_QUINT, 320);
+
+    private static final int INU_PILL_TEXT_PADDING_DP = 22;
+    private static final int INU_COMPACT_AVATAR_TEXT_PADDING_DP = 8;
+    private static final int INU_PILL_MIN_WIDTH_DP = 120;
+    // entiny: absorbs the Paint#measureText vs StaticLayout#getLineWidth gap so subtitles don't false-trigger the ellipsis fade.
+    private static final int INU_PILL_TEXT_SLACK_DP = 4;
+
+    private int inu_pillAvatarRoom() {
+        return chatAvatarContainer != null ? chatAvatarContainer.inu_getPillAvatarRoom() : 0;
+    }
+
+    private boolean inu_pillAvatarOnRight() {
+        return chatAvatarContainer != null && chatAvatarContainer.isRightAvatar();
+    }
+
+    // entiny: non-centered header's avatar x, in this action bar's own coords -- see entinyProto/comment-cleanup-notes.md.
+    public int inu_getStaticAvatarLeft() {
+        final boolean hasBackButton = backButtonImageView != null && backButtonImageView.getVisibility() == View.VISIBLE;
+        return (hasBackButton ? dp(46) + dp(6) + inu_backPillExtra() : 0) + dp(6) + dp(3);
+    }
+
+    public int inu_getPillTextInsetLeft() {
+        return inu_getPillTextInset(false);
+    }
+
+    public int inu_getPillTextInsetRight() {
+        return inu_getPillTextInset(true);
+    }
+
+    private int inu_getPillTextInset(boolean right) {
+        final int room = inu_pillAvatarRoom();
+        if (room == 0 || inu_pillAvatarOnRight() != right) {
+            return dp(INU_PILL_TEXT_PADDING_DP);
+        }
+        final boolean compact = desu.inugram.helpers.InuUtils.compactChatPill();
+        return room + dp(compact ? INU_COMPACT_AVATAR_TEXT_PADDING_DP : INU_PILL_TEXT_PADDING_DP);
     }
 
     public void setupGlass(BlurredBackgroundDrawableViewFactory factory, BlurredBackgroundColorProvider colorProvider) {
@@ -228,33 +291,35 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         glassFactory = factory;
         glassColorProvider = colorProvider;
 
+        final int glassRadius = inu_nonIsland ? 0 : 23;
+        final int glassPadding = inu_nonIsland ? 0 : 6;
+
         glassDrawable = factory.create(this)
                 .setColorProvider(colorProvider)
-                .setPadding(dp(6));
-        if (isForum) {
+                .setPadding(dp(glassPadding));
+        if (isForum && !inu_nonIsland) {
             glassDrawable.setRadius(dp(18.33f), dp(23), dp(23), dp(18.33f));
         } else {
-            glassDrawable.setRadius(dp(23));
+            glassDrawable.setRadius(dp(glassRadius));
         }
-
 
         glassDrawableBack = factory.create(this)
                 .setColorProvider(colorProvider)
-                .setRadius(dp(23))
-                .setPadding(dp(6));
+                .setRadius(dp(glassRadius))
+                .setPadding(dp(glassPadding));
 
         glassDrawableMenu = factory.create(this)
                 .setColorProvider(colorProvider)
-                .setRadius(dp(23))
-                .setPadding(dp(6));
+                .setRadius(dp(glassRadius))
+                .setPadding(dp(glassPadding));
 
         if (menu != null) {
-            menu.setTranslationX(-dp(10));
-            menu.setGlassMode(true);
+            menu.setTranslationX(inu_nonIsland ? -dp(4) : -dp(10));
+            menu.setGlassMode(!inu_nonIsland);
         }
         if (actionMode != null) {
-            actionMode.setTranslationX(-dp(10));
-            actionMode.setGlassMode(true);
+            actionMode.setTranslationX(inu_nonIsland ? -dp(4) : -dp(10));
+            actionMode.setGlassMode(!inu_nonIsland);
         }
         if (backButtonImageView != null) {
             backButtonImageView.setTranslationX(dp(2));
@@ -429,7 +494,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             MenuDrawable menuDrawable = (MenuDrawable) drawable;
             menuDrawable.setBackColor(actionBarColor);
             menuDrawable.setIconColor(itemsColor);
-        } else if (drawable instanceof BitmapDrawable || drawable instanceof VectorDrawable) {
+        } else if (drawable instanceof BitmapDrawable || drawable instanceof VectorDrawable || drawable instanceof IconPackDrawable) {
             backButtonImageView.setColorFilter(new PorterDuffColorFilter(itemsColor, PorterDuff.Mode.SRC_IN));
         }
         if (mAlwaysApplyColorFilterToBackButton) {
@@ -532,7 +597,10 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             canvas.save();
             canvas.clipRect(0, -getTranslationY() + (occupyStatusBar ? getStatusBarInset() : 0), getMeasuredWidth(), getMeasuredHeight());
         }
+        final boolean inu_badged = inu_backBadge != null && child == backButtonImageView;
+        if (inu_badged) inu_backBadge.beforeBack(canvas);
         boolean result = super.drawChild(canvas, child, drawingTime);
+        if (inu_badged) inu_backBadge.afterBack(canvas, child);
         if (supportsHolidayImage && !titleOverlayShown && !LocaleController.isRTL && (child == titleTextView[0] || child == titleTextView[1] || child == titlesContainer && useContainerForTitles)) {
             Drawable drawable = Theme.getCurrentHolidayDrawable();
             if (drawable != null) {
@@ -552,7 +620,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                     }
                 }
 
-                if (Theme.canStartHolidayAnimation()) {
+                if (Theme.canStartHolidayAnimation() || desu.inugram.InuConfig.ACTION_BAR_SNOWFLAKES.getValue()) {
                     if (snowflakesEffect == null) {
                         snowflakesEffect = new SnowflakesEffect(0);
                     }
@@ -602,8 +670,11 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         if (subtitleTextView != null) {
             return;
         }
+        if (inu_shouldCenterActionBarTitle()) {
+            isCenterTitle = true;
+        }
         subtitleTextView = new SimpleTextView(getContext());
-        subtitleTextView.setGravity(Gravity.LEFT);
+        subtitleTextView.setGravity(isCenterTitle ? Gravity.CENTER : Gravity.LEFT);
         subtitleTextView.setVisibility(GONE);
         ThemeBind.textColor(subtitleTextView, Theme.key_actionBarDefaultSubtitle, resourcesProvider);
         addView(subtitleTextView, 0, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP));
@@ -655,7 +726,14 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         if (titleTextView[i] != null) {
             return;
         }
+        if (inu_shouldCenterActionBarTitle()) {
+            isCenterTitle = true;
+        }
         titleTextView[i] = new SimpleTextView(getContext());
+        if (desu.inugram.InuConfig.CHAT_TITLE_MARQUEE.getValue()) {
+            titleTextView[i].setScrollNonFitText(true);
+            titleTextView[i].setEllipsizeByGradient(false, false);
+        }
         titleTextView[i].setGravity(isCenterTitle || centerTitleAndGlass ? Gravity.CENTER : Gravity.LEFT | Gravity.CENTER_VERTICAL);
         if (titleColorToSet != 0) {
             titleTextView[i].setTextColor(titleColorToSet);
@@ -706,6 +784,46 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         }
         requestLayout();
         invalidate();
+    }
+
+    // entiny: clamp to measured width -- with marquee on, getTextWidth() reports the full untruncated (dp(2000)) layout, which shoved the centering box past the edge.
+    private int inu_clampedTextHalfWidth(SimpleTextView view) {
+        return Math.min(view.getTextWidth(), view.getMeasuredWidth()) / 2;
+    }
+
+    private boolean inu_forceDisableCenterTitle;
+
+    private boolean inu_shouldCenterActionBarTitle() {
+        return !inu_forceDisableCenterTitle && desu.inugram.helpers.InuUtils.shouldCenterTitle(parentFragment);
+    }
+
+    private boolean inu_isRealDialogsMainScreen() {
+        return parentFragment != null && parentFragment.getClass().getSimpleName().equals("DialogsActivity");
+    }
+
+    private void syncInuCenteredGravities() {
+        if (titleTextView != null) {
+            for (int a = 0; a < titleTextView.length; a++) {
+                if (titleTextView[a] != null) {
+                    titleTextView[a].setGravity((isCenterTitle || centerTitleAndGlass) ? Gravity.CENTER : Gravity.LEFT | Gravity.CENTER_VERTICAL);
+                }
+            }
+        }
+        if (subtitleTextView != null) {
+            subtitleTextView.setGravity((isCenterTitle || centerTitleAndGlass) ? Gravity.CENTER : Gravity.LEFT);
+        }
+        if (additionalSubtitleTextView != null) {
+            additionalSubtitleTextView.setGravity((isCenterTitle || centerTitleAndGlass) ? Gravity.CENTER : Gravity.LEFT);
+        }
+    }
+
+    public void inu_setForceDisableCenterTitle(boolean value) {
+        if (inu_forceDisableCenterTitle == value) {
+            return;
+        }
+        inu_forceDisableCenterTitle = value;
+        syncInuCenteredGravities();
+        requestLayout();
     }
 
     public void setTitleRightMargin(int value) {
@@ -935,8 +1053,8 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                 }
             }
         };
-        actionMode.setTranslationX(glassMode ? -dp(10) : 0);
-        actionMode.setGlassMode(glassMode);
+        actionMode.setTranslationX(glassMode ? (inu_nonIsland ? -dp(4) : -dp(10)) : 0);
+        actionMode.setGlassMode(glassMode && !inu_nonIsland);
         actionMode.isActionMode = true;
         actionMode.setClickable(true);
         if (!glassMode) {
@@ -1384,14 +1502,14 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         alphaUpdate.addUpdateListener(anm -> {
             searchFieldVisibleAlpha = (float) anm.getAnimatedValue();
 
-            if (glassDrawable != null && glassModeIsForum) {
+            if (glassDrawable != null && glassModeIsForum && !inu_nonIsland) {
                 final float r1 = dp(23);
                 final float r2 = lerp(dp(18.33f), dp(23), searchFieldVisibleAlpha);
                 glassDrawable.setRadius(r2, r1, r1, r2);
                 invalidate();
             }
 
-            if (glassMode && menu != null) {
+            if (glassMode && menu != null && !inu_nonIsland) {
                 menu.setTranslationX(-lerp((float) dp(10), dp(5), searchFieldVisibleAlpha));
             }
             if (backgroundUpdateListener != null) {
@@ -1571,6 +1689,13 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         int actionBarHeight = getCurrentActionBarHeight();
         int actionBarHeightSpec = MeasureSpec.makeMeasureSpec(actionBarHeight, MeasureSpec.EXACTLY);
 
+        // inu: sync the centered-title flag BEFORE anything is measured so that
+        // widthWrapContent and gravity always agree with the current screen state.
+        // Gravities are re-asserted unconditionally on every pass - a stale LEFT
+        // gravity combined with the symmetric layout throws the title off-center.
+        isCenterTitle = inu_shouldCenterActionBarTitle();
+        syncInuCenteredGravities();
+
         ignoreLayoutRequest = true;
         if (actionModeTop != null) {
             FrameLayout.LayoutParams layoutParams = (FrameLayout.LayoutParams) actionModeTop.getLayoutParams();
@@ -1583,12 +1708,20 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
 
         setMeasuredDimension(width, actionBarHeight + (occupyStatusBar ? getStatusBarInset() : 0) + extraHeight);
 
+        // inu: the centered-title pill has to be known before chatAvatarContainer is measured -
+        // that measure sizes title and subtitle to the pill's inner band, so a stale pill here
+        // would ellipsize them against the previous chat's width for a frame.
+        updateGlassBounds(width, getMeasuredHeight());
+
         int textLeft;
         if (backButtonImageView != null && backButtonImageView.getVisibility() != GONE) {
             backButtonImageView.measure(MeasureSpec.makeMeasureSpec(dp(54), MeasureSpec.EXACTLY), actionBarHeightSpec);
             textLeft = dp(AndroidUtilities.isTablet() ? 80 : 72);
         } else {
             textLeft = dp(AndroidUtilities.isTablet() ? 26 : 18);
+        }
+        if (avatarSearchImageView != null && avatarSearchImageView.getVisibility() != GONE) {
+            textLeft = Math.max(textLeft, dp(56 + 8) + avatarSearchImageView.getMeasuredWidth() + dp(8));
         }
         // textLeft += additionalTextLeft;
 
@@ -1655,6 +1788,9 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                 }
 
                 if (titleTextView[i] != null && titleTextView[i].getVisibility() != GONE) {
+                    // inu: keep stock full-width measuring here - the symmetric placement in
+                    // onLayout plus CENTER gravity does the centering; wrapping the view to the
+                    // text width breaks SimpleTextView's internal offsetX and throws it right.
                     titleTextView[i].measure(MeasureSpec.makeMeasureSpec(availableWidth, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(24) + titleTextView[i].getPaddingTop() + titleTextView[i].getPaddingBottom(), MeasureSpec.AT_MOST));
                     if (centerScale) {
                         CharSequence text = titleTextView[i].getText();
@@ -1702,11 +1838,15 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
 
     @Override
     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        updateGlassBounds(right - left, bottom - top);
         int additionalTop = occupyStatusBar ? getStatusBarInset() : 0;
         if (prevWidth != getMeasuredWidth()) {
             prevWidth = getMeasuredWidth();
             checkAvatarContainerWidth(animatorAvatarContainerWidth.isAnimating());
         }
+
+        // inu: centered-title state is synced at the top of onMeasure so that
+        // measure (widthWrapContent) and layout always agree with each other.
 
         int textLeft;
         if (backButtonImageView != null && backButtonImageView.getVisibility() != GONE) {
@@ -1715,11 +1855,30 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         } else {
             textLeft = glassMode ? dp(24) : dp(AndroidUtilities.isTablet() ? 26 : 18);
         }
+        if (avatarSearchImageView != null && avatarSearchImageView.getVisibility() != GONE) {
+            textLeft = Math.max(textLeft, dp(56 + 8) + avatarSearchImageView.getMeasuredWidth() + dp(8));
+        }
         textLeft += additionalTextLeft;
 
+        // inu: real right edge of the reserved title band for centered-title layout below —
+        // mirrors menuLeft so the overlap guard adapts to however many menu icons are actually
+        // visible, instead of assuming the full action bar width is free on the right.
+        int inu_centerRightBound = (right - left) - titleRightMargin;
         if (menu != null && menu.getVisibility() != GONE) {
             int menuLeft = menu.searchFieldVisible() ? dp(menuOccupyBack ? 0 : AndroidUtilities.isTablet() ? 74 : 66) : (getMeasuredWidth()) - menu.getMeasuredWidth();
             menu.layout(menuLeft, additionalTop, menuLeft + menu.getMeasuredWidth(), additionalTop + menu.getMeasuredHeight());
+            if (!menu.searchFieldVisible()) {
+                inu_centerRightBound = menuLeft;
+            }
+        }
+        // entiny: on the main dialogs screen, blend the (structurally lopsided) free-band center with the true screen center so the title still reacts to icon count without sitting off-center; elsewhere just use true center.
+        int inu_trueCenter = (right - left) / 2;
+        int inu_centerX;
+        if (inu_isRealDialogsMainScreen()) {
+            int inu_bandCenter = (textLeft + inu_centerRightBound) / 2;
+            inu_centerX = (inu_bandCenter + inu_trueCenter) / 2;
+        } else {
+            inu_centerX = inu_trueCenter;
         }
 
         for (int i = 0; i < 2; i++) {
@@ -1734,6 +1893,14 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                         textTop = (getCurrentActionBarHeight() - titleTextView[i].getTextHeight()) / 2;
                     }
                 }
+                if (isCenterTitle) {
+                    int halfWidth = titleTextView[i].getMeasuredWidth() / 2;
+                    int textHalfWidth = inu_clampedTextHalfWidth(titleTextView[i]);
+                    int drawableBias = titleTextView[i].getCenteringDrawableBias();
+                    int centerX = Math.max(textLeft + textHalfWidth, Math.min(inu_centerRightBound - textHalfWidth, inu_centerX + drawableBias));
+                    titleTextView[i].layout(centerX - halfWidth, additionalTop + textTop - titleTextView[i].getPaddingTop(), centerX + halfWidth, additionalTop + textTop + titleTextView[i].getTextHeight() - titleTextView[i].getPaddingTop() + titleTextView[i].getPaddingBottom());
+                    continue;
+                }
                 int titleLeft = centerTitleAndGlass ? (getMeasuredWidth() - titleTextView[i].getMeasuredWidth()) / 2 : textLeft;
                 titleTextView[i].layout(titleLeft, additionalTop + textTop - titleTextView[i].getPaddingTop(), titleLeft + titleTextView[i].getMeasuredWidth(), additionalTop + textTop + titleTextView[i].getTextHeight() - titleTextView[i].getPaddingTop() + titleTextView[i].getPaddingBottom());
             }
@@ -1744,13 +1911,27 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         }
         if (subtitleTextView != null && subtitleTextView.getVisibility() != GONE) {
             int textTop = getCurrentActionBarHeight() / 2 + (getCurrentActionBarHeight() / 2 - subtitleTextView.getTextHeight()) / 2 - dp(2);
+            if (isCenterTitle) {
+                int halfWidth = subtitleTextView.getMeasuredWidth() / 2;
+                int textHalfWidth = inu_clampedTextHalfWidth(subtitleTextView);
+                int centerX = Math.max(textLeft + textHalfWidth, Math.min(inu_centerRightBound - textHalfWidth, inu_centerX));
+                subtitleTextView.layout(centerX - halfWidth, additionalTop + textTop, centerX + halfWidth, additionalTop + textTop + subtitleTextView.getTextHeight());
+            } else {
             int titleLeft = centerTitleAndGlass ? (getMeasuredWidth() - subtitleTextView.getMeasuredWidth()) / 2 : textLeft;
             subtitleTextView.layout(titleLeft, additionalTop + textTop, titleLeft + subtitleTextView.getMeasuredWidth(), additionalTop + textTop + subtitleTextView.getTextHeight());
+            }
         }
 
         if (additionalSubtitleTextView != null && additionalSubtitleTextView.getVisibility() != GONE) {
             int textTop = getCurrentActionBarHeight() / 2 + (getCurrentActionBarHeight() / 2 - additionalSubtitleTextView.getTextHeight()) / 2 - dp(!AndroidUtilities.isTablet() && getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE ? 1 : 1);
-            additionalSubtitleTextView.layout(textLeft, additionalTop + textTop, textLeft + additionalSubtitleTextView.getMeasuredWidth(), additionalTop + textTop + additionalSubtitleTextView.getTextHeight());
+            if (isCenterTitle) {
+                int halfWidth = additionalSubtitleTextView.getMeasuredWidth() / 2;
+                int textHalfWidth = inu_clampedTextHalfWidth(additionalSubtitleTextView);
+                int centerX = Math.max(textLeft + textHalfWidth, Math.min(inu_centerRightBound - textHalfWidth, inu_centerX));
+                additionalSubtitleTextView.layout(centerX - halfWidth, additionalTop + textTop, centerX + halfWidth, additionalTop + textTop + additionalSubtitleTextView.getTextHeight());
+            } else {
+                additionalSubtitleTextView.layout(textLeft, additionalTop + textTop, textLeft + additionalSubtitleTextView.getMeasuredWidth(), additionalTop + textTop + additionalSubtitleTextView.getTextHeight());
+            }
         }
 
         if (avatarSearchImageView != null) {
@@ -1808,6 +1989,8 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             }
             child.layout(childLeft, childTop, childLeft + width, childTop + height);
         }
+
+        updateGlassBounds(right - left, bottom - top);
     }
 
     public void onMenuButtonPressed() {
@@ -1900,6 +2083,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                 ellipsizeSpanAnimator.removeView(titleTextView[0]);
             }
         } else if (titleTextView[0] != null) {
+            final float inu_inheritedAlpha = titleAnimationRunning ? 1f : titleTextView[0].getAlpha(); // entiny: read before cancel, the cancel resets titleAnimationRunning
             titleTextView[0].animate().cancel();
             if (titleTextView[1] != null) {
                 titleTextView[1].animate().cancel();
@@ -1919,7 +2103,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             }
             overlayTitleAnimationInProgress = true;
             // the new title keeps the alpha the title had, e.g. hidden under the topics opened in the side panel
-            final float titleAlpha = adaptiveBackgroundHideTitle ? 1.0f - onTopAnimated : titleTextView[0].getAlpha();
+            final float titleAlpha = adaptiveBackgroundHideTitle ? 1.0f - onTopAnimated : inu_inheritedAlpha;
             SimpleTextView tmp = titleTextView[1];
             titleTextView[1] = titleTextView[0];
             titleTextView[0] = tmp;
@@ -1939,8 +2123,23 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             requestLayout();
             centerScale = true;
             animator.setDuration(220).setListener(new AnimatorListenerAdapter() {
+                private boolean completed;
+
+                @Override
+                public void onAnimationCancel(Animator animation) {
+                    completeAnimation();
+                }
+
                 @Override
                 public void onAnimationEnd(Animator animation) {
+                    completeAnimation();
+                }
+
+                private void completeAnimation() {
+                    if (completed) {
+                        return;
+                    }
+                    completed = true;
                     if (titleTextView[1] != null && titleTextView[1].getParent() != null) {
                         ViewGroup viewGroup = (ViewGroup) titleTextView[1].getParent();
                         viewGroup.removeView(titleTextView[1]);
@@ -2019,7 +2218,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                 Drawable drawable = backButtonImageView.getDrawable();
                 if (drawable instanceof BackDrawable) {
                     ((BackDrawable) drawable).setRotatedColor(color);
-                } else if (drawable instanceof BitmapDrawable || drawable instanceof VectorDrawable) {
+                } else if (drawable instanceof BitmapDrawable || drawable instanceof VectorDrawable || drawable instanceof IconPackDrawable) {
                     backButtonImageView.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
                 }
             }
@@ -2032,7 +2231,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                         ((BackDrawable) drawable).setColor(color);
                     } else if (drawable instanceof MenuDrawable) {
                         ((MenuDrawable) drawable).setIconColor(color);
-                    } else if (drawable instanceof BitmapDrawable || drawable instanceof VectorDrawable) {
+                    } else if (drawable instanceof BitmapDrawable || drawable instanceof VectorDrawable || drawable instanceof IconPackDrawable) {
                         backButtonImageView.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
                     }
                 }
@@ -2090,7 +2289,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                     contains |= glassDrawableMenu != null && glassDrawableMenu.getBounds().contains(x, y);
                 }
 
-                if (!contains) {
+                if (!contains && !chatAvatarContainer.inu_isIosMenuSlotAvatar()) {
                     return false;
                 }
             }
@@ -2462,8 +2661,182 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         super.draw(canvas);
     }
 
+    public void updateGlassBounds(int width, int height) {
+        updateGlassBounds(width, height, true);
+    }
+
+    public void updateGlassBounds(int width, int height, boolean allowRequestLayout) {
+        // entiny: latch before anything reads it -- every consumer below (and ChatAvatarContainer) has to resolve the same pass's action-mode/search state.
+        inu_centeredPill = inu_computeCenteredPill();
+        final int p = dp(6);
+        final int s = dp(46);
+        final int menuWidth = hasForcedMenuWidth ? forcedMenuWidth : (int) animatorMenuItemsWidth.getFactor();
+        final boolean hasBackButton = backButtonImageView != null && backButtonImageView.getVisibility() == View.VISIBLE;
+
+        final int t = height - extraHeight - (getCurrentActionBarHeight() + s) / 2 - p;
+        final int b = t + s + p * 2;
+
+        final int menuWidthWithPadding = menuWidth + (hasForcedMenuWidth ? (menuWidth > 0 ? p : 0) : (int) (p * animatorHasMenuItems.getFloatValue()));
+        // entiny: bound by the menu-slot avatar's own geometry, not the menu's animated width -- the latter measures small before layout/mid-animation and let the pill run under the avatar.
+        final int rightOffset = Math.max(menuWidthWithPadding,
+                chatAvatarContainer == null ? 0 : chatAvatarContainer.inu_getMenuSlotAvatarReserve());
+
+        // entiny: back button's own slot; both the symmetric room and the placement clamp derive from it.
+        final int baseLeft = hasBackButton ? s + p + inu_backPillExtra() : 0;
+        // entiny: static avatar only needs the placement clamp, not the symmetric room -- it implies the compact pill, so clamping is enough to keep clear of it.
+        final int leftLimit = Math.max(baseLeft,
+                chatAvatarContainer == null ? 0 : chatAvatarContainer.inu_getStaticAvatarReserve());
+        int leftDefault = leftLimit;
+        int rightDefault = width - rightOffset;
+
+        final int prevPillLeft = inu_titlePillLeft;
+        final int prevPillRight = inu_titlePillRight;
+        final int prevBandLeft = inu_textBandLeft;
+        final int prevBandRight = inu_textBandRight;
+
+        final boolean centered = inu_centeredPill;
+        if (centered) {
+            // The centered pill positions the container through inu_titlePill* instead of the
+            // stock translation below; drop a translation left over from search or action mode.
+            if (chatAvatarContainer.getTranslationX() != 0) {
+                chatAvatarContainer.setTranslationX(0);
+            }
+            final boolean compactPill = desu.inugram.helpers.InuUtils.compactChatPill();
+            final int symmetricInset = Math.max(baseLeft, rightOffset);
+            final int roomLeft = compactPill ? symmetricInset : leftLimit;
+            final int roomRight = compactPill
+                    ? Math.max(roomLeft + dp(INU_PILL_MIN_WIDTH_DP), width - symmetricInset)
+                    : Math.max(roomLeft, width - rightOffset);
+            final int centerX = (roomLeft + roomRight) / 2;
+            final int textInsetLeft = inu_getPillTextInsetLeft();
+            final int textInsetRight = inu_getPillTextInsetRight();
+
+            int target = compactPill
+                    ? (int) Math.ceil(chatAvatarContainer.inu_getCenteredTextWidth()) + dp(INU_PILL_TEXT_SLACK_DP)
+                        + textInsetLeft + textInsetRight
+                    : roomRight - roomLeft;
+            target = Math.max(target, dp(INU_PILL_MIN_WIDTH_DP));
+            target = Math.min(target, roomRight - Math.max(roomLeft, leftLimit));
+
+            // entiny: snap on the first pass so the header doesn't unfold from nothing on chat open; animate afterwards.
+            if (inu_animatorPillWidth.getFactor() <= 0f) {
+                inu_animatorPillWidth.forceFactor(target);
+            } else if (inu_animatorPillWidth.getToFactor() != target) {
+                inu_animatorPillWidth.animateTo(target);
+            }
+            final int drawn = Math.max(0, (int) inu_animatorPillWidth.getFactor());
+
+            final int pillLeftLimit = Math.max(roomLeft, leftLimit);
+            inu_titlePillLeft = inu_placePill(centerX, target, pillLeftLimit, roomRight);
+            inu_titlePillRight = inu_titlePillLeft + target;
+
+            leftDefault = inu_placePill(centerX, drawn, pillLeftLimit, roomRight);
+            rightDefault = leftDefault + drawn;
+
+            inu_textBandLeft = inu_titlePillLeft + textInsetLeft;
+            inu_textBandRight = inu_titlePillRight - textInsetRight;
+            // entiny: a wide pill is off the screen axis when menu and back sides differ, so center the text on the screen while it fits
+            final int half = Math.min(width / 2 - inu_textBandLeft, inu_textBandRight - width / 2);
+            if (!compactPill && half * 2 >= (int) Math.ceil(chatAvatarContainer.inu_getCenteredTextWidth())) {
+                inu_textBandLeft = width / 2 - half;
+                inu_textBandRight = width / 2 + half;
+            }
+        } else {
+            // entiny: not centered -- pill spans the full back-button-to-menu room, container stays at its own margins (left-aligned), unlike stock's shrink-then-recenter.
+            final int stockRightOffset = lerp(menuWidthWithPadding, Math.max(menuWidthWithPadding, p + s), chatAvatarContainer == null ? 0f : 1f - animatorAvatarContainerHasAvatar.getFloatValue());
+            final int stockLeft = lerp(hasBackButton ? s + p + inu_backPillExtra() : 0, s + p + (hasBackButton ? inu_backPillExtra() : 0), chatAvatarContainer == null ? 0f : 1f - animatorAvatarContainerHasAvatar.getFloatValue());
+            leftDefault = stockLeft;
+            rightDefault = width - stockRightOffset;
+            if (chatAvatarContainer != null && chatAvatarContainer.getLayoutParams() instanceof MarginLayoutParams) {
+                // entiny: keep stock's pill-edge-to-avatar inset (p + dp(3)) so the avatar doesn't touch the back button.
+                final float translationX = leftDefault
+                    - ((MarginLayoutParams) chatAvatarContainer.getLayoutParams()).leftMargin
+                    - chatAvatarContainer.getLeftPadding()
+                    + p + dp(3);
+                chatAvatarContainer.setTranslationX(translationX);
+                chatAvatarContainer.setPivotX(chatAvatarContainer.getMeasuredWidth() / 2f - translationX);
+            }
+            inu_titlePillLeft = leftDefault;
+            inu_titlePillRight = rightDefault;
+            inu_textBandLeft = leftDefault;
+            inu_textBandRight = rightDefault;
+            inu_animatorPillWidth.forceFactor(0);
+        }
+
+        inu_glassTitleLeft = leftDefault;
+        inu_glassTitleRight = rightDefault;
+        inu_glassTop = t;
+        inu_glassBottom = b;
+        if (chatAvatarContainer != null && centered) {
+            chatAvatarContainer.inu_followPillEdge(this);
+        }
+
+        // entiny: also request layout on the centered<->not transition itself (action mode/search),
+        // not just bound changes while already centered -- otherwise the pill stays stale through it.
+        // Deliberately not gated on allowRequestLayout: a pass made while only drawing still moves the
+        // pill, and the container would keep drawing its old geometry until some unrelated layout pass.
+        final boolean centeredChanged = centered != inu_prevCentered;
+        inu_prevCentered = centered;
+        if (centeredChanged || (centered && (inu_titlePillLeft != prevPillLeft || inu_titlePillRight != prevPillRight || inu_textBandLeft != prevBandLeft || inu_textBandRight != prevBandRight))) {
+            inu_requestAvatarContainerLayout();
+        }
+    }
+
+    private boolean inu_computeCenteredPill() {
+        return chatAvatarContainer != null
+                && chatAvatarContainer.inu_isCenteredCandidate()
+                && (chatAvatarContainer.getVisibility() == VISIBLE || (!isSearchFieldVisible && !isActionModeShowed()));
+    }
+
+    // Center a pill of the given width, then keep it clear of the back button and the menu.
+    private int inu_placePill(int centerX, int pillWidth, int leftLimit, int rightLimit) {
+        int left = centerX - pillWidth / 2;
+        if (left + pillWidth > rightLimit) {
+            left = rightLimit - pillWidth;
+        }
+        if (left < leftLimit) {
+            left = leftLimit;
+        }
+        return left;
+    }
+
+    // entiny: pill moved outside a layout pass (new subtitle, menu item) -- ask for one; skipped if already pending (self-terminating, pill is a pure function of slot geometry).
+    private void inu_requestAvatarContainerLayout() {
+        final ChatAvatarContainer container = chatAvatarContainer;
+        if (container == null || container.isLayoutRequested() || isLayoutRequested()) {
+            return;
+        }
+        if (isInLayout() || container.isInLayout()) {
+            AndroidUtilities.runOnUIThread(container::requestLayout);
+        } else {
+            container.requestLayout();
+        }
+    }
+
+    private boolean inu_needsUpdateGlassBounds() {
+        return inu_glassTitleRight == 0
+                // entiny: a flip in the decision itself has to be seen while only drawing too -- none of the animators below move for it, so the pill would otherwise stay at the previous shape.
+                || inu_centeredPill != inu_computeCenteredPill()
+                || (inu_animatorPillWidth != null && inu_animatorPillWidth.isAnimating())
+                || (animatorMenuItemsWidth != null && animatorMenuItemsWidth.isAnimating())
+                || (animatorHasMenuItems != null && animatorHasMenuItems.isAnimating())
+                || (animatorAvatarContainerWidth != null && animatorAvatarContainerWidth.isAnimating())
+                || (animatorAvatarContainerHasAvatar != null && animatorAvatarContainerHasAvatar.isAnimating())
+                || (inu_backBadge != null && inu_backBadge.isMoving());
+    }
+
+    public boolean inu_hideChatPill() {
+        return desu.inugram.InuConfig.CHAT_HEADER_NO_PILL.getValue()
+                && chatAvatarContainer != null
+                && chatAvatarContainer.inu_isRealChatHeader()
+                && !isSearchFieldVisible && !actionModeVisible;
+    }
+
     @Override
     protected void dispatchDraw(Canvas canvas) {
+        if (inu_needsUpdateGlassBounds()) {
+            updateGlassBounds(getWidth(), getHeight(), false);
+        }
         if (drawSectionsBackground) {
             final int color = Theme.multAlpha(getThemedColor(Theme.key_windowBackgroundGray), customHeaderAlpha / 255f);
 
@@ -2507,49 +2880,39 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         final int t = getHeight() - extraHeight - (getCurrentActionBarHeight() + s) / 2 - p;
         final int b = t + s + p * 2;
 
-        if (glassDrawable != null && !glassOnlyBack && drawGlassTitle) {
+        final boolean hideChatPill = inu_hideChatPill();
+        if (hideChatPill && inu_nonIsland) {
+            blurScrimPaint.setColor(getThemedColor(Theme.key_actionBarDefault));
+            canvas.drawRect(0, 0, getWidth(), getHeight(), blurScrimPaint);
+        }
+        if (glassDrawable != null && !glassOnlyBack && drawGlassTitle && !hideChatPill) {
             if (centerTitleAndGlass && titleTextView[0] != null && titleTextView[0].getVisibility() == View.VISIBLE) {
                 int titleWidth = (int) Math.ceil(titleTextView[0].getTextWidth()) + p * 2 + dp(48);
                 int titleLeft = (getWidth() - titleWidth) / 2 + Math.round(titleTextView[0].getTranslationX());
-                glassDrawable.setBounds(titleLeft, t, titleLeft + titleWidth, b);
+                if (inu_nonIsland) {
+                    glassDrawable.setBounds(0, 0, getWidth(), getHeight());
+                } else {
+                    glassDrawable.setBounds(titleLeft, t, titleLeft + titleWidth, b);
+                }
                 if (!doNotDrawCenterGlass) {
                     glassDrawable.draw(canvas);
                 }
             } else {
-                final int menuWidthWithPadding = menuWidth + ((hasForcedMenuWidth || hasForcedMenuMinWidth) ? (menuWidth > 0 ? p : 0) : (int) (p * animatorHasMenuItems.getFloatValue()));
-                final int rightOffset = lerp(menuWidthWithPadding, Math.max(menuWidthWithPadding, p + s), chatAvatarContainer == null ? 0f : 1f - animatorAvatarContainerHasAvatar.getFloatValue());
-
-                final int leftDefault = lerp(hasBackButton ? s + p : 0, s + p, chatAvatarContainer == null? 0f : 1f - animatorAvatarContainerHasAvatar.getFloatValue());
-                final int rightDefault = getWidth() - rightOffset;
-                final int widthDefault = rightDefault - leftDefault;
-                final int left, right;
-                if (chatAvatarContainer != null) {
-                    final int width = lerp(Math.min(widthDefault, (int) animatorAvatarContainerWidth.getFactor() + p * 2), widthDefault, Math.max(searchFactor, actionModeFactor));
-                    left = (rightDefault + leftDefault - width) / 2;
-                    right = left + width;
-
-                    final float translationX = left
-                            - ((MarginLayoutParams)(chatAvatarContainer.getLayoutParams())).leftMargin
-                            - chatAvatarContainer.getLeftPadding()
-                            + p + dp(3);
-                    chatAvatarContainer.setTranslationX(translationX);
-                    chatAvatarContainer.setPivotX((chatAvatarContainer.getMeasuredWidth()) / 2f - translationX );
+                if (inu_nonIsland) {
+                    glassDrawable.setBounds(0, 0, getWidth(), getHeight());
                 } else {
-                    left = leftDefault;
-                    right = rightDefault;
+                    glassDrawable.setBounds(inu_glassTitleLeft, t, inu_glassTitleRight, b);
                 }
-
-                glassDrawable.setBounds(left, t, right, b);
                 if (!doNotDrawCenterGlass) {
                     glassDrawable.draw(canvas);
                 }
             }
         }
-        if (glassDrawableBack != null && hasBackButton) {
-            glassDrawableBack.setBounds(0, t, s + p * 2, b);
+        if (glassDrawableBack != null && hasBackButton && !inu_nonIsland) {
+            glassDrawableBack.setBounds(0, t, s + p * 2 + inu_backPillExtra(), b);
             glassDrawableBack.draw(canvas);
         }
-        if (glassDrawableMenu != null && menuWidth > 0 && !glassOnlyBack && !doNotDrawGlassMenu && !isMenuPillInOverlay()) {
+        if (glassDrawableMenu != null && menuWidth > 0 && !glassOnlyBack && !doNotDrawGlassMenu && !isMenuPillInOverlay() && !inu_nonIsland) {
             glassDrawableMenu.setBounds(getWidth() - Math.max(s, menuWidth) - p * 2, t, getWidth(), b);
             glassDrawableMenu.setAlpha(hasForcedMenuWidth ? 255 : (int) (255 * animatorHasMenuItems.getFloatValue()));
             glassDrawableMenu.draw(canvas);
@@ -2786,7 +3149,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         }
 
         setBackgroundColor(ColorUtils.blendARGB(lowerColor, topColor, factor));
-        setShadowAlpha((int) ((1.0f - factor) * 0xFF));
+        setShadowAlpha((int) ((1.0f - factor) * 0x7F));
         if (blurredBackground) {
             invalidate();
         }

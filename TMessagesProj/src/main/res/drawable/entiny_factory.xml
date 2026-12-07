@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <group
+        android:translateX="0"
+        android:translateY="0">
+    <path
+        android:pathData="M3.95 19.75Q3.25 19.75 3.25 19.05L3.25 10.25L8.75 13.75L8.75 10.25L14.25 13.75L14.25 4.95Q14.25 4.25 14.95 4.25L20.05 4.25Q20.75 4.25 20.75 4.95L20.75 19.05Q20.75 19.75 20.05 19.75Z"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    </group>
+</vector>

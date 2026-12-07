@@ -30,7 +30,7 @@ import android.util.LongSparseArray;
 import android.util.Property;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
@@ -164,7 +164,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
     public boolean hitLimit;
     private int currentAccount;
     private long waitingLoadingChatId;
-    private boolean isTop;
+    public boolean isTop;
 
     private boolean mirrorX;
     private boolean isFlippedVertically;
@@ -237,6 +237,8 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
     public int hintViewWidth, hintViewHeight;
     public float bubblesOffset;
     private float miniBubblesOffset;
+
+    public boolean inu_needExpand;
 
     public ReactionsContainerLayout(int type, BaseFragment fragment, @NonNull Context context, int currentAccount, Theme.ResourcesProvider resourcesProvider) {
         super(context);
@@ -447,6 +449,15 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
         MediaDataController.getInstance(currentAccount).preloadDefaultReactions();
     }
 
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        if (getParent() instanceof ChatScrimPopupContainerLayout && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.EXACTLY && showCustomEmojiReaction() && !visibleReactionsList.isEmpty()) {
+            int inu_width = getTotalWidth() + getPaddingLeft() + getPaddingRight() - dp(16);
+            widthMeasureSpec = MeasureSpec.makeMeasureSpec(inu_width, MeasureSpec.EXACTLY);
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+    }
+
     public boolean showExpandableReactions() {
         return showExpandableReactions;
     }
@@ -587,8 +598,9 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
         if (showCustomEmojiReaction()) {
             int i = 0;
             int n = (AndroidUtilities.displaySize.x - dp(36)) / dp(34);
-            if (n > 7) {
-                n = 7;
+            int inu_max = desu.inugram.InuConfig.REACTIONS_IN_ROW.getValue() - 1;
+            if (n > inu_max) {
+                n = inu_max;
             }
             if (n < 1) {
                 n = 1;
@@ -746,7 +758,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
                 }
             }
 
-            if (hasStar) {
+            if (hasStar && !desu.inugram.InuConfig.HIDE_PAID_REACTION_UPSELL.getValue()) {
                 boolean isStarSelected = false;
                 for (ReactionsLayoutInBubble.VisibleReaction r : selectedReactions) {
                     if (r.isStar) {
@@ -801,7 +813,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
                 } else {
                     if (child == premiumLockContainer) {
                         if (child.getX() + child.getMeasuredWidth() / 2f > 0 && child.getX() + child.getMeasuredWidth() / 2f < recyclerListView.getWidth()) {
-                            if (!lastVisibleViewsTmp.contains(child)) {
+                            if (!lastVisibleViewsTmp.contains(child) && !desu.inugram.helpers.theme.MenuMotionHelper.getEnabled()) {
                                 if (transitionProgress != 1f) {
                                     premiumLockIconView.resetAnimation();
                                 }
@@ -815,7 +827,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
                     }
                     if (child == customReactionsContainer) {
                         if (child.getX() + child.getMeasuredWidth() / 2f > 0 && child.getX() + child.getMeasuredWidth() / 2f < recyclerListView.getWidth()) {
-                            if (!lastVisibleViewsTmp.contains(child)) {
+                            if (!lastVisibleViewsTmp.contains(child) && !desu.inugram.helpers.theme.MenuMotionHelper.getEnabled()) {
                                 if (transitionProgress != 1f) {
                                     customEmojiReactionsIconView.resetAnimation();
                                 }
@@ -1212,6 +1224,9 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
             fillRecentReactionsList(visibleReactions);
         }
         filterReactions(visibleReactions);
+        if (type == TYPE_DEFAULT) {
+            desu.inugram.helpers.chat.PinnedReactionsHelper.reorder(visibleReactions, hasStar, allReactionsAvailable);
+        }
         showExpandableReactions = !hitLimit && (!allReactionsAvailable && visibleReactions.size() > 16 || allReactionsAvailable && !UserConfig.getInstance(currentAccount).isPremium() && MessagesController.getInstance(currentAccount).premiumFeaturesBlocked());
         if (type == TYPE_TAGS && !UserConfig.getInstance(currentAccount).isPremium()) {
             showExpandableReactions = false;
@@ -1524,6 +1539,12 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
 
     public void startEnterAnimation(boolean animatePopup) {
         this.animatePopup = animatePopup;
+        if (desu.inugram.helpers.theme.MenuMotionHelper.getEnabled()) {
+            skipEnterAnimation = true;
+            setTransitionProgress(1f);
+            setAlpha(1f);
+            return;
+        }
         setTransitionProgress(0);
         setAlpha(1f);
         notificationsLocker.lock();
@@ -2070,7 +2091,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
 
             resetAnimation();
             currentReaction = react;
-            hasEnterAnimation = currentReaction.isStar || (currentReaction.emojicon != null && (showCustomEmojiReaction() || allReactionsIsDefault)) && LiteMode.isEnabled(LiteMode.FLAG_ANIMATED_EMOJI_REACTIONS);
+            hasEnterAnimation = (currentReaction.isStar || (currentReaction.emojicon != null && (showCustomEmojiReaction() || allReactionsIsDefault))) && LiteMode.isEnabled(LiteMode.FLAG_ANIMATED_EMOJI_REACTIONS);
             if (type == TYPE_STICKER_SET_EMOJI || currentReaction.isEffect) {
                 hasEnterAnimation = false;
             }
@@ -2327,7 +2348,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
                     loopImageView.animatedEmojiDrawable.getImageReceiver().setRoundRadius(selected ? dp(6) : 0);
                 }
             }
-            if (currentReaction != null && currentReaction.isStar && particles != null && LiteMode.isEnabled(LiteMode.FLAG_ANIMATED_EMOJI_REACTIONS) && LiteMode.isEnabled(LiteMode.FLAG_PARTICLES)) {
+            if (currentReaction != null && currentReaction.isStar && particles != null && !desu.inugram.InuConfig.HIDE_PAID_REACTION_UPSELL.getValue() && LiteMode.isEnabled(LiteMode.FLAG_ANIMATED_EMOJI_REACTIONS) && LiteMode.isEnabled(LiteMode.FLAG_PARTICLES)) {
                 final int sz = (int) (getHeight() * .7f);
                 AndroidUtilities.rectTmp.set(getWidth() / 2f - sz / 2f, getHeight() / 2f - sz / 2f, getWidth() / 2f + sz / 2f, getHeight() / 2f + sz / 2f);
                 RLottieDrawable lottieDrawable = enterImageView.getImageReceiver().getLottieAnimation();
@@ -2419,6 +2440,10 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
         NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.chatInfoDidLoad);
         if (type == TYPE_MESSAGE_EFFECTS) {
             NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.availableEffectsUpdate);
+        }
+        if (inu_needExpand) {
+            inu_needExpand = false;
+            post(this::showCustomEmojiReactionDialog);
         }
     }
 
@@ -2555,7 +2580,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
             canvas.restore();
 
             canvas.save();
-            canvas.translate(0, expandSize);
+            canvas.translate(0, isTop ? -expandSize : expandSize);
             super.dispatchDraw(canvas);
             canvas.restore();
         }
@@ -2611,6 +2636,9 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
                     customEmojiReactionsIconView = new InternalImageView(getContext());
                     customEmojiReactionsIconView.setImageResource(R.drawable.msg_reactions_expand);
                     customEmojiReactionsIconView.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+                    if (isTop) {
+                        customEmojiReactionsIconView.setRotation(180f);
+                    }
                     if (type == TYPE_STORY || type == TYPE_STORY_LIKES || type == TYPE_STICKER_SET_EMOJI) {
                         customEmojiReactionsIconView.setColorFilter(new PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.MULTIPLY));
                     } else {

@@ -31,7 +31,7 @@ import android.text.style.DynamicDrawableSpan;
 import android.text.style.ImageSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -146,6 +146,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.concurrent.CountDownLatch;
+import desu.inugram.helpers.dialogs.MainTabsHelper;
 
 public class TopicsFragment extends BaseFragment implements NotificationCenter.NotificationCenterDelegate, ChatActivityInterface, RightSlidingDialogContainer.BaseFragmentWithFullscreen, MainTabsActivity.TabFragmentDelegate {
 
@@ -402,8 +403,8 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
 
     @Override
     public View createView(Context context) {
-        additionNavigationBarHeight = parentDialogsActivity != null && parentDialogsActivity.hasMainTabs ? dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS) : 0;
-        additionFloatingButtonOffset = parentDialogsActivity != null && parentDialogsActivity.hasMainTabs ? dp(DialogsActivity.MAIN_TABS_HEIGHT + DialogsActivity.MAIN_TABS_MARGIN) : 0;
+        additionNavigationBarHeight = parentDialogsActivity != null && parentDialogsActivity.hasMainTabs && !MainTabsHelper.isHidden() ? dp(MainTabsHelper.getMainTabsHeightWithMargins()) : 0;
+        additionFloatingButtonOffset = parentDialogsActivity != null && parentDialogsActivity.hasMainTabs && !MainTabsHelper.isHidden() ? dp(MainTabsHelper.getMainTabsHeight() + MainTabsHelper.getMainTabsMargin()) : 0;
 
         fragmentView = contentView = new SizeNotifierFrameLayout(context) {
             {
@@ -724,12 +725,12 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
                         break;
                     case delete_chat_id:
                         TLRPC.Chat chatLocal = getMessagesController().getChat(chatId);
-                        AlertsCreator.createClearOrDeleteDialogAlert(TopicsFragment.this, false, chatLocal, null, false, true, false, false, (param) -> {
+                        AlertsCreator.createClearOrDeleteDialogAlert(TopicsFragment.this, false, chatLocal, null, false, true, false, false, (param) -> desu.inugram.helpers.security.BiometricHelper.gate(getParentActivity(), param && desu.inugram.InuConfig.BIOMETRIC_CONFIRM_DELETE_CHAT.getValue(), () -> {
                             getNotificationCenter().removeObserver(TopicsFragment.this, NotificationCenter.closeChats);
                             getNotificationCenter().postNotificationName(NotificationCenter.closeChats);
                             finishFragment();
                             getNotificationCenter().postNotificationName(NotificationCenter.needDeleteDialog, -chatLocal.id, null, chatLocal, param);
-                        });
+                        }));
                         break;
                     case delete_id:
                         deleteTopics(selectedTopics, () -> {
@@ -1253,6 +1254,7 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
         });
         scrollHelper = new RecyclerAnimationScrollHelper(recyclerListView, layoutManager);
         recyclerListView.setAdapter(adapter);
+        desu.inugram.helpers.dialogs.ForumM3SectionsHelper.attach(recyclerListView);
         recyclerListView.setClipToPadding(false);
         recyclerListView.addOnScrollListener(new RecyclerView.OnScrollListener() {
 
@@ -2462,6 +2464,9 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
                 return makeMovementFlags(0, 0);
             }
             TLRPC.TL_forumTopic topic = forumTopics.get(position).topic;
+            if (topic.id == 1 && desu.inugram.InuConfig.DISABLE_SWIPE_TO_HIDE_GENERAL_TOPIC.getValue()) {
+                return makeMovementFlags(0, 0);
+            }
             if (selectedTopics.isEmpty() && viewHolder.itemView instanceof TopicDialogCell && topic.id == 1) {
                 TopicDialogCell dialogCell = (TopicDialogCell) viewHolder.itemView;
                 swipeFolderBack = false;
@@ -2713,6 +2718,7 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
         NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.chatSwitchedForum);
         NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.closeChats);
         NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.openedChatChanged);
+        NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.dialogDeleted);
 
         updateTopicsList(false, false);
         SelectAnimatedEmojiDialog.preload(currentAccount);
@@ -2746,6 +2752,7 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.notificationsSettingsUpdated);
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.chatSwitchedForum);
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.closeChats);
+        NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.dialogDeleted);
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.openedChatChanged);
 
         TLRPC.Chat chatLocal = getMessagesController().getChat(chatId);
@@ -2878,8 +2885,17 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
             updateChatInfo(true);
         } else if (id == NotificationCenter.chatSwitchedForum) {
 
-        } else if (id == NotificationCenter.closeChats) {
+        } else if (id == NotificationCenter.closeChats && (parentDialog != null || !desu.inugram.InuConfig.KEEP_CHATS_IN_STACK.getValue())) {
             removeSelfFromStack(true);
+        } else if (id == NotificationCenter.dialogDeleted && desu.inugram.InuConfig.KEEP_CHATS_IN_STACK.getValue()) {
+            long topicId = args[1] instanceof Long ? (Long) args[1] : 0;
+            if ((long) args[0] == -chatId && topicId == 0) {
+                if (parentLayout != null && parentLayout.getLastFragment() == this) {
+                    finishFragment();
+                } else {
+                    removeSelfFromStack();
+                }
+            }
         }
         if (id == NotificationCenter.openedChatChanged) {
             if (getParentActivity() == null || !(inPreviewMode && AndroidUtilities.isTablet())) {
@@ -3057,6 +3073,7 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
                 dialogCell.setChecked(selectedTopics.contains(newId), animated);
                 dialogCell.setDialogSelected(selectedTopicForTablet == newId);
                 dialogCell.onReorderStateChanged(reordering, true);
+                desu.inugram.helpers.dialogs.ForumM3SectionsHelper.style(dialogCell, position > 0 ? getArray().get(position - 1).topic : null, topic, nextTopic);
             } else if (holder.getItemViewType() == VIEW_TYPE_TOPIC_CREATE) {
                 TopicDialogCell dialogCell = (TopicDialogCell) holder.itemView;
                 dialogCell.setCurrentDialogId(-chatId);
@@ -3126,12 +3143,12 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
             xOffset = inPreviewMode && checkBox != null ? checkBox.getProgress() * AndroidUtilities.dp(30) : 0;
             canvas.save();
             canvas.translate(xOffset, translateY = -AndroidUtilities.dp(4));
-            canvas.drawColor(getThemedColor(Theme.key_windowBackgroundWhite));
+            if (!desu.inugram.helpers.dialogs.ForumM3SectionsHelper.isEnabled()) canvas.drawColor(getThemedColor(Theme.key_windowBackgroundWhite));
             super.onDraw(canvas);
             canvas.restore();
             canvas.save();
             canvas.translate(super.translationX, 0);
-            if (drawDivider) {
+            if (drawDivider && !desu.inugram.helpers.dialogs.ForumM3SectionsHelper.isEnabled()) {
                 int left = fullSeparator ? 0 : AndroidUtilities.dp(messagePaddingStart);
                 if (LocaleController.isRTL) {
                     canvas.drawLine(0 - super.translationX, getMeasuredHeight() - 1, getMeasuredWidth() - left, getMeasuredHeight() - 1, Theme.dividerPaint);
@@ -4062,6 +4079,18 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
         if (blurredView == null || parentLayout == null) {
             return;
         }
+        if (desu.inugram.InuConfig.DISABLE_SCRIM_BLUR.getValue()) {
+            blurredView.setBackgroundColor(0x60000000);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                blurredView.setForeground(null);
+            }
+            blurredView.setAlpha(0.0f);
+            if (blurredView.getParent() != null) {
+                ((ViewGroup) blurredView.getParent()).removeView(blurredView);
+            }
+            parentLayout.getOverlayContainerView().addView(blurredView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+            return;
+        }
         int w = (int) (fragmentView.getMeasuredWidth() / 6.0f);
         int h = (int) (fragmentView.getMeasuredHeight() / 6.0f);
         Bitmap bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
@@ -4226,8 +4255,8 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
         final View actionBar = parentDialogsActivity != null ? parentDialogsActivity.getActionBar() : this.actionBar;
 
 
-        final int mainTabBottom = fragmentView.getMeasuredHeight() - navigationBarHeight - dp(DialogsActivity.MAIN_TABS_MARGIN);
-        final int mainTabTop = mainTabBottom - dp(DialogsActivity.MAIN_TABS_HEIGHT);
+        final int mainTabBottom = fragmentView.getMeasuredHeight() - MainTabsHelper.getMainTabsBottomOffset(navigationBarHeight);
+        final int mainTabTop = mainTabBottom - MainTabsHelper.getMainTabsBlurHeight(navigationBarHeight);
 
         iBlur3PositionActionBar.set(0, -additionalList, fragmentView.getMeasuredWidth(), actionBar.getMeasuredHeight() + additionalList + additionalSearch );
         iBlur3PositionMainTabs.set(0, mainTabTop, fragmentView.getMeasuredWidth(), mainTabBottom);

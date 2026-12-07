@@ -136,7 +136,7 @@ public class MusicPlayerService extends Service implements NotificationCenter.No
                 @Override
                 public void onSkipToNext() {
                     MessageObject playingMessageObject = MediaController.getInstance().getPlayingMessageObject();
-                    if (playingMessageObject != null && playingMessageObject.isMusic()) {
+                    if (playingMessageObject != null && (playingMessageObject.isMusic() || desu.inugram.helpers.media.VoiceSkipHelper.allows(playingMessageObject))) {
                         MediaController.getInstance().playNextMessage();
                     }
                 }
@@ -144,7 +144,7 @@ public class MusicPlayerService extends Service implements NotificationCenter.No
                 @Override
                 public void onSkipToPrevious() {
                     MessageObject playingMessageObject = MediaController.getInstance().getPlayingMessageObject();
-                    if (playingMessageObject != null && playingMessageObject.isMusic()) {
+                    if (playingMessageObject != null && (playingMessageObject.isMusic() || desu.inugram.helpers.media.VoiceSkipHelper.allows(playingMessageObject))) {
                         MediaController.getInstance().playPreviousMessage();
                     }
                 }
@@ -489,6 +489,7 @@ public class MusicPlayerService extends Service implements NotificationCenter.No
                 }
             } else {
                 long actions = PlaybackStateCompat.ACTION_PLAY_PAUSE | PlaybackStateCompat.ACTION_PLAY | PlaybackStateCompat.ACTION_PAUSE | PlaybackStateCompat.ACTION_SEEK_TO | PlaybackStateCompat.ACTION_SET_REPEAT_MODE | PlaybackStateCompat.ACTION_SET_SHUFFLE_MODE;
+                actions |= desu.inugram.helpers.media.VoiceSkipHelper.actions(messageObject);
                 if (messageObject.isMusic()) {
                     actions |= PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS | PlaybackStateCompat.ACTION_SKIP_TO_NEXT;
                 }
@@ -732,6 +733,7 @@ public class MusicPlayerService extends Service implements NotificationCenter.No
         } else {
             long actions = PlaybackStateCompat.ACTION_PLAY_PAUSE | PlaybackStateCompat.ACTION_PLAY | PlaybackStateCompat.ACTION_PAUSE | PlaybackStateCompat.ACTION_SEEK_TO | PlaybackStateCompat.ACTION_SET_REPEAT_MODE | PlaybackStateCompat.ACTION_SET_SHUFFLE_MODE;
             MessageObject messageObject = MediaController.getInstance().getPlayingMessageObject();
+            actions |= desu.inugram.helpers.media.VoiceSkipHelper.actions(messageObject);
             if (messageObject != null && messageObject.isMusic()) {
                 actions |= PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS | PlaybackStateCompat.ACTION_SKIP_TO_NEXT;
                 int shuffleIcon = SharedConfig.shuffleMusic ? R.drawable.player_new_shuffle : R.drawable.player_new_shuffle_off;

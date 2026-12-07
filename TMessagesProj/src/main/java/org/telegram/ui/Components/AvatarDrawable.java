@@ -622,7 +622,7 @@ public class AvatarDrawable extends Drawable {
                 idColorsThemed = false; // colors replaced since (peer colors, setColor, avatar type): leave them
             }
         }
-        namePaint.setColor(ColorUtils.setAlphaComponent(getThemedColor(Theme.key_avatar_text), alpha));
+        namePaint.setColor(ColorUtils.setAlphaComponent(desu.inugram.helpers.theme.MonetHelper.getAvatarTextColor(getThemedColor(Theme.key_avatar_text), getColor(), getColor2()), alpha));
         Paint backgroundPaint = Theme.avatar_backgroundPaint;
         if (hasAdvancedGradient && advancedGradient != null) {
             advancedGradient.setBounds(bounds.left, bounds.top, bounds.left + size, bounds.top + size);
@@ -647,7 +647,15 @@ public class AvatarDrawable extends Drawable {
                 canvas.save();
                 canvas.rotate(-45, size / 2.0f, size / 2.0f);
             }
-            if (roundRadius > 0) {
+            if (desu.inugram.InuConfig.AVATAR_CORNERS.getValue() < 28.0f) {
+                int r = desu.inugram.helpers.theme.AvatarShapeHelper.resolveRadius(roundRadius > 0 ? roundRadius : size / 2, size / 2);
+                AndroidUtilities.rectTmp.set(0, 0, size, size);
+                if (r <= 0) {
+                    canvas.drawRect(AndroidUtilities.rectTmp, backgroundPaint);
+                } else {
+                    canvas.drawRoundRect(AndroidUtilities.rectTmp, r, r, backgroundPaint);
+                }
+            } else if (roundRadius > 0) {
                 AndroidUtilities.rectTmp.set(0, 0, size, size);
                 canvas.drawRoundRect(AndroidUtilities.rectTmp, roundRadius, roundRadius, backgroundPaint);
             } else {

@@ -90,7 +90,7 @@ public class MessagePrivateSeenView extends FrameLayout {
         addView(iconView, LayoutHelper.createFrame(24, 24, Gravity.LEFT | Gravity.CENTER_VERTICAL, 11, 0, 0, 0));
         int icon;
         if (type == TYPE_EDIT) {
-            icon = AppGlobalConfig.getInstance(currentAccount).messagePrimaryEditedDate.get() ?
+            icon = desu.inugram.helpers.chat.ChatHelper.shouldUseEditedDate(currentAccount) ?
                 R.drawable.outline_message_time_24:
                 R.drawable.menu_edited_stamp;
         } else if (type == TYPE_FORWARD) {
@@ -137,7 +137,7 @@ public class MessagePrivateSeenView extends FrameLayout {
             valueLayout.setAlpha(1f);
             loadingView.setAlpha(0f);
             premiumTextView.setVisibility(View.GONE);
-            valueTextView.setText(AppGlobalConfig.getInstance(currentAccount).messagePrimaryEditedDate.get() ?
+            valueTextView.setText(desu.inugram.helpers.chat.ChatHelper.shouldUseEditedDate(currentAccount) ?
                 LocaleController.formatPmSentDate(sent_date):
                 LocaleController.formatPmEditedDate(edit_date));
             return;

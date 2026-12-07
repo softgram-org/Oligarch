@@ -1011,6 +1011,11 @@ public class SendGiftSheet extends BottomSheetWithRecyclerListView implements No
     }
 
     @Override
+    public boolean inu_canPredictiveBack() {
+        return inu_canPredictiveBack(SendGiftSheet.class) && messageEdit.editTextEmoji.getEmojiPadding() <= 0 && !messageEdit.editTextEmoji.isKeyboardVisible();
+    }
+
+    @Override
     public void onBackPressed() {
         if (messageEdit.editTextEmoji.getEmojiPadding() > 0) {
             messageEdit.editTextEmoji.hidePopup(true);

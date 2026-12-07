@@ -1177,6 +1177,7 @@ public class LPhotoPaintView extends SizeNotifierFrameLayoutPhoto implements IPh
             textOptionsView.setAlignment(align);
             textOptionsView.setTypeface(((TextPaintView) entityView).getTypeface().getKey());
             textOptionsView.setOutlineType(((TextPaintView) entityView).getType(), true);
+            textOptionsView.inu_setNoWrap(((TextPaintView) entityView).inu_isNoWrap());
             overlayLayout.invalidate();
         }
 
@@ -2586,7 +2587,17 @@ public class LPhotoPaintView extends SizeNotifierFrameLayoutPhoto implements IPh
 
     @Override
     public void onTextOutlineSelected(View v) {
-        setTextType((selectedTextType + 1) % 4);
+        setTextType((selectedTextType + 1) % 5);
+    }
+
+    @Override
+    public void inu_onTextNoWrapSelected(View v) {
+        if (currentEntityView instanceof TextPaintView) {
+            TextPaintView textPaintView = (TextPaintView) currentEntityView;
+            boolean noWrap = !textPaintView.inu_isNoWrap();
+            textPaintView.inu_setNoWrap(noWrap);
+            textOptionsView.inu_setNoWrap(noWrap);
+        }
     }
 
     private PopupButton buttonForPopup(String text, int icon, boolean selected, Runnable onClick) {

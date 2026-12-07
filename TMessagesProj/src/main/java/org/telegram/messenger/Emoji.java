@@ -590,6 +590,7 @@ public class Emoji {
         if (SharedConfig.useSystemEmoji || cs == null || cs.length() == 0) {
             return cs;
         }
+        scale *= desu.inugram.helpers.font.FontHelper.getEmojiScale();
         Spannable s;
         if (!createNew && cs instanceof Spannable) {
             s = (Spannable) cs;
@@ -858,7 +859,8 @@ public class Emoji {
                 getDrawable().setAlpha(paint.getAlpha());
             }
             boolean needRestore = false;
-            float ty = emojiDrawingYOffset - (size - scale * size) / 2;
+            float ty = emojiDrawingYOffset - (size - scale * size) / 2
+                - desu.inugram.helpers.font.FontHelper.getEmojiBaselineOffset(fontMetrics);
             if (ty != 0) {
                 needRestore = true;
                 canvas.save();

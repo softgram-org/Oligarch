@@ -18,14 +18,14 @@ public class GestureDetectorFixDoubleTap {
         void setOnDoubleTapListener(OnDoubleTapListener listener);
     }
 
-    static class GestureDetectorCompatImplBase implements GestureDetectorCompatImpl {
+    public static class GestureDetectorCompatImplBase implements GestureDetectorCompatImpl {
         private int mTouchSlopSquare;
         private int mDoubleTapSlopSquare;
         private int mMinimumFlingVelocity;
         private int mMaximumFlingVelocity;
 
         private static final int TAP_TIMEOUT = ViewConfiguration.getTapTimeout();
-        private static final int DOUBLE_TAP_TIMEOUT = 220;
+        public static int DOUBLE_TAP_TIMEOUT = 220;
 
         // constants for Message.what used by GestureHandler below
         private static final int SHOW_PRESS = 1;

@@ -82,6 +82,7 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
         this.frostedSource = frostedSource;
         this.staticSource = staticSource;
         source = pickSource();
+        desu.inugram.helpers.theme.GlassGlareHelper.register(this);
 
         boundProps.strokeWidthTop = dpf2(1);
         boundProps.strokeWidthBottom = dpf2(2 / 3f);
@@ -389,7 +390,7 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
             return rim;
         }
         if (rimFromColors == null) {
-            rimFromColors = evenRim
+            rimFromColors = evenRim || desu.inugram.helpers.theme.GlassGlareHelper.isSolid()
                 ? GlassRim.evenOf(
                     boundProps.strokeWidthTop, strokeColorTop,
                     boundProps.strokeWidthBottom, strokeColorBottom,
@@ -1287,7 +1288,7 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
                     thickness,
                     boundProps.liquidIntensity,
                     boundProps.liquidIndex,
-                    backgroundColor,
+                    Theme.multAlpha(backgroundColor, desu.inugram.InuConfig.LIQUID_GLASS_TINT.getValue() / 100f),
                     originX - sL, originY - sT,
                     downsample
                 );

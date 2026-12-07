@@ -74,6 +74,7 @@ import org.telegram.ui.Components.ScrimOptions;
 import org.telegram.ui.Components.SizeNotifierFrameLayout;
 import org.telegram.ui.Components.Text;
 import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
+import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
 import org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl;
 import org.telegram.utils.glass.source.GlassSourceBitmap;
 import org.telegram.ui.Components.blur3.utils.Blur3Utils;
@@ -147,6 +148,7 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
 
     private final GlassSourceBitmap iBlur3SourceBitmap;
     private final BlurredBackgroundDrawableViewFactory iBlur3Factory;
+    private BlurredBackgroundDrawable sendButtonGlassDrawable;
 
     public MessageSendPreview(Context context, Theme.ResourcesProvider resourcesProvider) {
         super(context, R.style.TransparentDialog);
@@ -398,10 +400,12 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
                         firstOpenFrame2 = false;
                     }
                     canvas.save();
-                    canvas.translate(
-                        AndroidUtilities.lerp(sendButtonInitialPosition[0] - (sendButton.getWidth() - sendButton.width(sendButton.getHeight())) + dp(6), sendButton.getX(), openProgress),
-                        AndroidUtilities.lerp(sendButtonInitialPosition[1], sendButton.getY(), openProgress)
-                    );
+                    float drawnX = AndroidUtilities.lerp(sendButtonInitialPosition[0] - (sendButton.getWidth() - sendButton.width(sendButton.getHeight())) + dp(6), sendButton.getX(), openProgress);
+                    float drawnY = AndroidUtilities.lerp(sendButtonInitialPosition[1], sendButton.getY(), openProgress);
+                    canvas.translate(drawnX, drawnY);
+                    if (sendButtonGlassDrawable != null) {
+                        sendButtonGlassDrawable.setSourceOffset(containerView.getX() + drawnX, containerView.getY() + drawnY);
+                    }
                     if (closing && sent) {
                         canvas.saveLayerAlpha(0, 0, sendButton.getWidth(), sendButton.getHeight(), (int) (0xFF * openProgress), Canvas.ALL_SAVE_FLAG);
                     }
@@ -1174,7 +1178,9 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
                 WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS |
                 WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION |
                 WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS;
-        params.flags |= WindowManager.LayoutParams.FLAG_FULLSCREEN;
+        if (!desu.inugram.InuConfig.DISABLE_SCRIM_BLUR.getValue()) {
+            params.flags |= WindowManager.LayoutParams.FLAG_FULLSCREEN;
+        }
         params.flags |= WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
         window.setAttributes(params);
 
@@ -1300,7 +1306,7 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
             }
             @Override
             public boolean isOpen() {
-                return (fillWhenClose ? !dismissing : true) || super.isOpen();
+                return desu.inugram.helpers.chat.IosInputHelper.isAppearance() || (fillWhenClose ? !dismissing : true) || super.isOpen();
             }
             @Override
             public boolean isInactive() {
@@ -1309,6 +1315,14 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
             @Override
             public boolean shouldDrawBackground() {
                 return sendButton.shouldDrawBackground();
+            }
+            @Override
+            public boolean shouldDrawInternalCircle() {
+                return anchorSendButton.shouldDrawInternalCircle() || anchorSendButton.getActionBubbleColorProvider() == null;
+            }
+            @Override
+            public int resolveSendIconColor(int themeColor) {
+                return sendButton.resolveSendIconColor(themeColor);
             }
             @Override
             public int getFillColor() {
@@ -1321,6 +1335,10 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
         this.sendButton.open.set(sendButton.open.get(), true);
         this.sendButton.setOnClickListener(onClick);
         containerView.addView(this.sendButton, new ViewGroup.LayoutParams(sendButton.getWidth(), sendButton.getHeight()));
+        if (!anchorSendButton.shouldDrawInternalCircle() && anchorSendButton.getActionBubbleColorProvider() != null) {
+            sendButtonGlassDrawable = iBlur3Factory.create(this.sendButton, anchorSendButton.getActionBubbleColorProvider());
+            this.sendButton.setBlurredBackgroundDrawable(sendButtonGlassDrawable);
+        }
         sendButtonWidth = anchorSendButton.width(sendButton.getHeight());
         anchorPosition(sendButtonInitialPosition);
         return this.sendButton;
@@ -1751,6 +1769,15 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
         if (dismissing) return;
         dismissing = true;
 
+        if (desu.inugram.InuConfig.DISABLE_SCRIM_BLUR.getValue()) {
+            if (editText != null) {
+                editText.setAlpha(1f);
+            }
+            if (!sent) {
+                setAnchorHidden(false, 1f);
+            }
+        }
+
         SpoilerEffect2.pause(SpoilerEffect2.TYPE_DEFAULT, false);
         if (spoilerEffect2 != null) {
             spoilerEffect2.detach(windowView);
@@ -1829,7 +1856,7 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
                     closing = false;
                 }
                 if (editText != null) {
-                    editText.setAlpha(1f);
+                    editText.setAlpha(open && desu.inugram.InuConfig.DISABLE_SCRIM_BLUR.getValue() ? 0f : 1f);
                 }
                 if (textSource != null && !open) {
                     textSource.setTextHidden(false);
@@ -1838,7 +1865,7 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
                     destCell.setVisibility(View.VISIBLE);
                 }
                 if (!sent) {
-                    setAnchorHidden(false, 1f);
+                    setAnchorHidden(open && desu.inugram.InuConfig.DISABLE_SCRIM_BLUR.getValue(), 1f);
                 }
                 if (!open && sendButton != null) {
                     sendButton.setAlpha(0f);

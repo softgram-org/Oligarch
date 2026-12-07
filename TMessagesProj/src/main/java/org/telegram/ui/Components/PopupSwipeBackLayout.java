@@ -28,6 +28,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.ui.ActionBar.ActionBarMenuSlider;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
 
 import java.util.ArrayList;
 
@@ -54,12 +55,24 @@ public class PopupSwipeBackLayout extends FrameLayout {
     private float overrideForegroundHeight;
     private ValueAnimator foregroundAnimator;
 
+    private final SparseIntArray inu_foregroundOffsetIndex = new SparseIntArray();
+    private int inu_foregroundOffsetY = 0;
+    public int inu_pinnedScrimForegroundIndex = -1;
+    public boolean inu_pinnedForegroundAtBackgroundTop;
+
+    public boolean inu_isCurrentForegroundPinningScrim() {
+        return currentForegroundIndex >= 0 && currentForegroundIndex == inu_pinnedScrimForegroundIndex;
+    }
+
     private int currentForegroundIndex = -1;
     private AnimationNotificationsLocker notificationsLocker = new AnimationNotificationsLocker();
     Theme.ResourcesProvider resourcesProvider;
 
     private int lastHeightReported = -1;
     private IntCallback onHeightUpdateListener;
+    public float inu_visibleBottomOffset = Float.NaN;
+    public Runnable inu_onVisibleBottomUpdate;
+    public Runnable inu_onForegroundClosed;
 
     private Rect hitRect = new Rect();
 
@@ -142,10 +155,15 @@ public class PopupSwipeBackLayout extends FrameLayout {
         }
     }
 
+    public boolean inu_isOnLiveBlur() {
+        return getParent() instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout
+            && ((ActionBarPopupWindow.ActionBarPopupWindowLayout) getParent()).getBackgroundDrawable() instanceof BlurredBackgroundDrawable;
+    }
+
     @Override
     protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
         int i = indexOfChild(child);
-        if (foregroundOnGlass) {
+        if (foregroundOnGlass || inu_isOnLiveBlur()) {
             // the main page is gone by the middle of the slide, so the two never read over each other
             final float alpha = i == 0 ? 1f - Math.min(1f, transitionProgress * 2f) : Math.max(0f, transitionProgress * 2f - 1f);
             if (alpha <= 0) {
@@ -205,8 +223,11 @@ public class PopupSwipeBackLayout extends FrameLayout {
         float bSc = 0.95f + (1f - transitionProgress) * 0.05f;
         backgroundView.setScaleX(bSc);
         backgroundView.setScaleY(bSc);
+        float inu_curOffsetY = inu_foregroundOffsetY * transitionProgress;
+        float inu_backTopY = ((MarginLayoutParams) backgroundView.getLayoutParams()).topMargin * (1f - transitionProgress);
         if (foregroundView != null) {
             foregroundView.setTranslationX((1f - transitionProgress) * getWidth());
+            foregroundView.setTranslationY(inu_curOffsetY + inu_backTopY);
         }
         invalidateVisibility();
 
@@ -230,6 +251,10 @@ public class PopupSwipeBackLayout extends FrameLayout {
         p.setBackScaleX(w / p.getMeasuredWidth());
         if (applyBackScaleY) {
             p.setBackScaleY(Math.min(1, h / p.getMeasuredHeight()));
+        }
+        p.inu_backOffsetY = inu_curOffsetY + inu_backTopY;
+        if (foregroundView != null && inu_pinnedForegroundAtBackgroundTop && inu_isCurrentForegroundPinningScrim()) {
+            p.inu_backOffsetY += AndroidUtilities.lerp(backgroundView.getTop(), foregroundView.getTop(), transitionProgress);
         }
         p.updateAnimation = true;
 
@@ -268,7 +293,10 @@ public class PopupSwipeBackLayout extends FrameLayout {
         View bv = getChildAt(0);
         View fv = getChildAt(currentForegroundIndex);
 
-        boolean b = (transitionProgress > 0.5f ? fv : bv).dispatchTouchEvent(ev);
+        View inu_target = (transitionProgress > 0.5f ? fv : bv);
+        ev.offsetLocation(-inu_target.getX(), -inu_target.getY());
+        boolean b = inu_target.dispatchTouchEvent(ev);
+        ev.offsetLocation(inu_target.getX(), inu_target.getY());
         if (!b && act == MotionEvent.ACTION_DOWN) {
             return true;
         }
@@ -338,6 +366,11 @@ public class PopupSwipeBackLayout extends FrameLayout {
                 transitionProgress = f;
                 if (f <= 0) {
                     currentForegroundIndex = -1;
+                    if (inu_onForegroundClosed != null) {
+                        Runnable inu_closed = inu_onForegroundClosed;
+                        inu_onForegroundClosed = null;
+                        inu_closed.run();
+                    }
                 }
                 invalidateTransforms();
                 isAnimationInProgress = false;
@@ -372,7 +405,16 @@ public class PopupSwipeBackLayout extends FrameLayout {
         }
         currentForegroundIndex = viewIndex;
         overrideForegroundHeight = overrideHeightIndex.get(viewIndex);
+        inu_foregroundOffsetY = inu_foregroundOffsetIndex.get(viewIndex);
         animateToState(1, 0);
+    }
+
+    public void inu_setForegroundOffsetY(int viewIndex, int offsetY) {
+        inu_foregroundOffsetIndex.put(viewIndex, offsetY);
+        if (viewIndex == currentForegroundIndex) {
+            inu_foregroundOffsetY = offsetY;
+            invalidateTransforms();
+        }
     }
 
     public void closeForeground() {
@@ -410,10 +452,14 @@ public class PopupSwipeBackLayout extends FrameLayout {
                     ch.layout(0, bottom - top - ch.getMeasuredHeight(), ch.getMeasuredWidth(), bottom - top);
                 }
             } else {
+                int inu_top = ((MarginLayoutParams) ch.getLayoutParams()).topMargin;
+                if (inu_pinnedForegroundAtBackgroundTop && i == inu_pinnedScrimForegroundIndex) {
+                    inu_top = Math.max(0, Math.min(getChildAt(0).getTop(), bottom - top - ch.getMeasuredHeight()));
+                }
                 if (stickToRight) {
-                    ch.layout((right - left) - ch.getMeasuredWidth(), 0, right - left, ch.getMeasuredHeight());
+                    ch.layout((right - left) - ch.getMeasuredWidth(), inu_top, right - left, inu_top + ch.getMeasuredHeight());
                 } else {
-                    ch.layout(0, 0, ch.getMeasuredWidth(), ch.getMeasuredHeight());
+                    ch.layout(0, inu_top, ch.getMeasuredWidth(), inu_top + ch.getMeasuredHeight());
                 }
             }
         }
@@ -439,9 +485,10 @@ public class PopupSwipeBackLayout extends FrameLayout {
             h = fH;
         } else {
             View foregroundView = getChildAt(currentForegroundIndex);
-            float tY = foregroundView.getTop();
             float tW = foregroundView.getMeasuredWidth();
             float tH = overrideForegroundHeight != 0 ? overrideForegroundHeight : foregroundView.getMeasuredHeight();
+            boolean inu_fgBottom = foregroundView.getLayoutParams() instanceof FrameLayout.LayoutParams && ((LayoutParams) foregroundView.getLayoutParams()).gravity == Gravity.BOTTOM;
+            float tY = inu_fgBottom ? foregroundView.getBottom() - tH : foregroundView.getTop();
             if (backgroundView.getMeasuredWidth() == 0 || backgroundView.getMeasuredHeight() == 0 || foregroundView.getMeasuredWidth() == 0 || foregroundView.getMeasuredHeight() == 0) {
                 y = fY;
                 w = fW;
@@ -456,6 +503,7 @@ public class PopupSwipeBackLayout extends FrameLayout {
         int s = canvas.save();
         mPath.rewind();
         int rad = AndroidUtilities.dp(12);
+        y += inu_foregroundOffsetY * transitionProgress;
         if (stickToRight) {
             mRect.set(getWidth() - w, y, getWidth(), y + h);
         } else {
@@ -468,6 +516,11 @@ public class PopupSwipeBackLayout extends FrameLayout {
 
         if (onHeightUpdateListener != null && lastHeightReported != mRect.height()) {
             onHeightUpdateListener.run(lastHeightReported = (int) mRect.height());
+        }
+        float inu_bottomOffset = mRect.bottom - getMeasuredHeight();
+        if (inu_onVisibleBottomUpdate != null && inu_visibleBottomOffset != inu_bottomOffset) {
+            inu_visibleBottomOffset = inu_bottomOffset;
+            inu_onVisibleBottomUpdate.run();
         }
     }
 

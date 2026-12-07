@@ -10,7 +10,7 @@ import android.content.SharedPreferences;
 import android.graphics.*;
 import android.os.SystemClock;
 import android.text.TextUtils;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.VelocityTracker;
 import android.view.View;

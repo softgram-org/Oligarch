@@ -1026,6 +1026,9 @@ public final class FloatingToolbar {
                 /*if (!isFirstItem && menuItem.requiresOverflow()) {
                     break;
                 }*/
+                if (!isFirstItem && menuItem.getGroupId() == R.id.inu_process_text) {
+                    break;
+                }
                 final View menuItemButton = createMenuItemButton(mContext, menuItem, mIconTextSpacing, false, isFirstItem, isLastItem);
                 if (menuItemButton instanceof LinearLayout) {
                     ((LinearLayout) menuItemButton).setGravity(Gravity.CENTER);

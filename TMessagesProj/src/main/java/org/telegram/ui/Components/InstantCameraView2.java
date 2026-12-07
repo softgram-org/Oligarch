@@ -31,6 +31,8 @@ import android.widget.LinearLayout;
 
 import androidx.annotation.NonNull;
 
+import desu.inugram.helpers.chat.RoundRecorderHelper;
+import desu.inugram.helpers.chat.VoiceRecorderHelper;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
@@ -60,7 +62,6 @@ import java.util.ArrayList;
 public final class InstantCameraView2 extends InstantCameraViewBase {
 
     private static final long MINIMUM_DURATION_MS = 800L;
-    private static final float ZOOM_GESTURE_EFFORT = 1.5f;
     private static final int SWITCH_PREVIEW_BITMAP_SIZE = 180;
     private static final long UI_FRAME_FALLBACK_DELAY_NS = 70_000_000L;
     private static final long CAMERA_FLIP_MINIMUM_DURATION_MS = 580L;
@@ -100,7 +101,6 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     /** The host destroyed the view while a send was finishing; the session completes detached. */
     private boolean sendDetached;
     private AnimatorSet visibilityAnimator;
-    private ValueAnimator zoomResetAnimator;
     private ValueAnimator cameraFlipAnimator;
     private RLottieDrawable switchCameraDrawable;
     private RLottieDrawable flashOnDrawable;
@@ -125,11 +125,12 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private float panTranslationY;
     private float animationTranslationY;
     private float pinchStartDistance;
-    private float zoomProgress;
     private int zoomPointerId1 = -1;
     private int zoomPointerId2 = -1;
 
     private boolean pinchZoomActive;
+    private desu.inugram.helpers.chat.RoundCameraControls inu_controls;
+
     private boolean heavyOperationsStopped;
     private float previousWindowBrightness = Float.NaN;
     private int textureViewSize;
@@ -258,6 +259,8 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         buttonsLayout.addView(flashButton, LayoutHelper.createLinear(44, 44));
         flashButton.setOnClickListener(view -> toggleFlash());
 
+        inu_controls = new desu.inugram.helpers.chat.RoundCameraControls(() -> session);
+
         buttonIconSize = dp(isNewDesign ? 24 : 28);
         switchCameraDrawable = new RLottieDrawable(
                 R.raw.roundcamera_flip,
@@ -331,7 +334,6 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     public void destroy(boolean async) {
         setRecordingUiFrameClockActive(false);
         cancelCameraFlipAnimation();
-        if (zoomResetAnimator != null) zoomResetAnimator.cancel();
         if (session != null && isSendFinishing()) {
             // The output is still being produced: the session keeps finishing on its own and
             // the message is sent from onCompleted, so neither the session nor the upload goes.
@@ -389,14 +391,14 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         progressView.setProgress(0f);
         showInitialPlaceholder();
         upload = new TelegramRoundVideoUpload(currentAccount, secretChat);
-        activeOutputResolution = SharedSettings.roundVideoOutputResolution.get();
+        activeOutputResolution = desu.inugram.helpers.chat.RoundRecorderHelper.outputResolution(SharedSettings.roundVideoOutputResolution.get());
         session = new RoundVideoSession.Builder(getContext(), textureView)
                 .setOutputDirectory(new File(ApplicationLoader.getFilesDirFixed(), "cache"))
-                .setInitialFacing(SharedSettings.roundVideoLastCamera.get())
+                .setInitialFacing(fromPaused ? SharedSettings.roundVideoLastCamera.get() : desu.inugram.helpers.chat.VoiceRecorderHelper.initialRoundFacing())
                 .setOutputResolution(activeOutputResolution)
-                .setVideoBitrate(SharedSettings.roundVideoVideoBitrate.get())
+                .setVideoBitrate(desu.inugram.helpers.chat.RoundRecorderHelper.videoBitrate(SharedSettings.roundVideoVideoBitrate.get()))
                 .setCameraResolution(SharedSettings.roundVideoCameraResolution.get())
-                .setFrameRate(SharedSettings.roundVideoFrameRate.get())
+                .setFrameRate(desu.inugram.helpers.chat.RoundRecorderHelper.frameRate(activeOutputResolution, SharedSettings.roundVideoFrameRate.get()))
                 .setCompositionEnabled(SharedSettings.roundVideoComposition.get())
                 .setAppendOnlyOutput(secretChat)
                 .setListener(sessionListener)
@@ -1062,7 +1064,6 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             return false;
         }
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-            if (zoomResetAnimator != null) zoomResetAnimator.cancel();
             pinchZoomActive = false;
             zoomPointerId1 = event.getPointerId(0);
             zoomPointerId2 = -1;
@@ -1078,7 +1079,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             zoomPointerId2 = event.getPointerId(1);
             pinchStartDistance = pointerDistance(event, 0, 1);
             pinchZoomActive = pinchStartDistance > 0f;
-            zoomProgress = 0f;
+            if (inu_controls != null) inu_controls.pinchStart(pinchStartDistance);
             return true;
         }
         if (event.getActionMasked() == MotionEvent.ACTION_MOVE && pinchZoomActive) {
@@ -1088,20 +1089,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 finishZoomGesture();
                 return true;
             }
-            float scale = pointerDistance(event, index1, index2) / pinchStartDistance;
-            float maximumZoomRatio = capabilities == null
-                    ? 1f
-                    : capabilities.getMaximumZoomRatio();
-            float requestedZoomRatio = 1f
-                    + Math.max(0f, scale - 1f) / ZOOM_GESTURE_EFFORT;
-            zoomProgress = maximumZoomRatio <= 1f
-                    ? 0f
-                    : clamp(
-                            (requestedZoomRatio - 1f) / (maximumZoomRatio - 1f),
-                            0f,
-                            1f
-                    );
-            session.setZoom(zoomProgress);
+            if (inu_controls != null) inu_controls.pinchMove(pointerDistance(event, index1, index2));
             return true;
         }
         if (event.getActionMasked() == MotionEvent.ACTION_POINTER_UP && pinchZoomActive) {
@@ -1129,21 +1117,9 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private void finishZoomGesture() {
         if (!pinchZoomActive) return;
         pinchZoomActive = false;
+        if (inu_controls != null) inu_controls.pinchEnd();
         zoomPointerId1 = -1;
         zoomPointerId2 = -1;
-        animateZoomReset();
-    }
-
-    private void animateZoomReset() {
-        if (session == null) return;
-        if (zoomResetAnimator != null) zoomResetAnimator.cancel();
-        zoomResetAnimator = ValueAnimator.ofFloat(zoomProgress, 0f);
-        zoomResetAnimator.setDuration(350L);
-        zoomResetAnimator.addUpdateListener(animation -> {
-            zoomProgress = (float) animation.getAnimatedValue();
-            if (session != null) session.setZoom(zoomProgress);
-        });
-        zoomResetAnimator.start();
     }
 
     private void setScreenFlashEnabled(boolean enabled) {

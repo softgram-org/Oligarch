@@ -48,7 +48,7 @@ public class ProfileChannelCell extends FrameLayout implements Theme.Colorable {
 
     private final Theme.ResourcesProvider resourcesProvider;
 
-    private final TextView headerView;
+    public final TextView headerView;
     private final AnimatedTextView subscribersView;
 
     public final DialogCell dialogCell;
@@ -302,6 +302,9 @@ public class ProfileChannelCell extends FrameLayout implements Theme.Colorable {
                         }
                     }
                     cursor.dispose();
+                    if (!messages.isEmpty() && messages.get(0).id != message_id) {
+                        messages.clear();
+                    }
 
                     if (!messages.isEmpty()) {
                         if (!usersToLoad.isEmpty()) {
@@ -341,12 +344,23 @@ public class ProfileChannelCell extends FrameLayout implements Theme.Colorable {
                         }
                     }
 
-                    final TLRPC.TL_channels_getMessages req = new TLRPC.TL_channels_getMessages();
-                    req.channel = MessagesController.getInstance(currentAccount).getInputChannel(channel_id);
-                    for (int i = 10; i >= 0; --i) {
-                        final int id = message_id - i;
-                        if (id >= 0)
-                            req.id.add(id);
+                    final org.telegram.tgnet.TLObject req;
+                    if (message_id <= 0) {
+                        // inu: caller wants latest message; channels.getMessages can't pick "latest"
+                        final TLRPC.TL_messages_getHistory historyReq = new TLRPC.TL_messages_getHistory();
+                        historyReq.peer = MessagesController.getInstance(currentAccount).getInputPeer(-channel_id);
+                        historyReq.limit = 10;
+                        req = historyReq;
+                    } else {
+                        // stock
+                        final TLRPC.TL_channels_getMessages getMessagesReq = new TLRPC.TL_channels_getMessages();
+                        getMessagesReq.channel = MessagesController.getInstance(currentAccount).getInputChannel(channel_id);
+                        for (int i = 10; i >= 0; --i) {
+                            final int id = message_id - i;
+                            if (id >= 0)
+                                getMessagesReq.id.add(id);
+                        }
+                        req = getMessagesReq;
                     }
                     ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, err) -> AndroidUtilities.runOnUIThread(() -> {
                         if (response instanceof TLRPC.messages_Messages) {
@@ -360,7 +374,7 @@ public class ProfileChannelCell extends FrameLayout implements Theme.Colorable {
 
                             if (!res.messages.isEmpty()) {
                                 messageObjects.clear();
-                                Collections.sort(messages, Comparator.comparingInt(msg -> msg.id));
+                                Collections.sort(res.messages, Comparator.comparingInt(msg -> msg.id));
                                 final TLRPC.Message lastMessage = res.messages.get(res.messages.size() - 1);
                                 final long grouped_id = lastMessage.grouped_id;
                                 if (grouped_id != 0) {

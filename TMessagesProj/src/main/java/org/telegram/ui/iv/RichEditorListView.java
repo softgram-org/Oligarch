@@ -2280,14 +2280,14 @@ public class RichEditorListView extends UniversalRecyclerView {
                         } else if (pressTarget instanceof RichTableCell) {
                             RichTableCell cell = (RichTableCell) pressTarget;
                             if (handleTableHandleTap(cell, localX, localY)) {
-                                try { cell.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); } catch (Exception ignore) {}
+                                try { cell.performHapticFeedback(desu.inugram.helpers.vibration.HapticFeedbackConstants.LONG_PRESS); } catch (Exception ignore) {}
                                 longPressConsumed = true;
                                 return;
                             }
                             TL_iv.pageTableCell tableCell = cell.findCellAt(localX, localY);
                             if (tableCell != null) {
                                 startCellSelectionDrag(cell, tableCell);
-                                try { cell.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); } catch (Exception ignore) {}
+                                try { cell.performHapticFeedback(desu.inugram.helpers.vibration.HapticFeedbackConstants.LONG_PRESS); } catch (Exception ignore) {}
                                 longPressConsumed = true;
                             } else {
                                 startBlockDrag(pressTarget);
@@ -2617,7 +2617,7 @@ public class RichEditorListView extends UniversalRecyclerView {
         longPressConsumed = true;
         if (textSelectionHelper.isInSelectionMode()) textSelectionHelper.clear();
         try {
-            cell.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+            cell.performHapticFeedback(desu.inugram.helpers.vibration.HapticFeedbackConstants.LONG_PRESS);
         } catch (Exception ignore) {}
         itemTouchHelper.startDrag(holder);
     }
@@ -4656,6 +4656,7 @@ public class RichEditorListView extends UniversalRecyclerView {
         final boolean convertToVideo = RichMediaConverter.hasAnimatedMediaEntities(entry);
         final boolean asVideo = entry.isVideo || convertToVideo;
         final TL_iv.PageBlock block = asVideo ? new TL_iv.pageBlockVideo() : new TL_iv.pageBlockPhoto();
+        RichCaptionController.ensureCaption(block);
         final BlockRow row = new BlockRow(block);
         row.media = newUploadingMedia(entry, path);
 
@@ -4680,6 +4681,7 @@ public class RichEditorListView extends UniversalRecyclerView {
         final boolean convertToVideo = RichMediaConverter.hasAnimatedMediaEntities(entry);
         final boolean asVideo = entry.isVideo || convertToVideo;
         final TL_iv.PageBlock itemBlock = asVideo ? new TL_iv.pageBlockVideo() : new TL_iv.pageBlockPhoto();
+        RichCaptionController.ensureCaption(itemBlock);
 
         if (isGallery(row.block)) {
             galleryItems(row.block).add(itemBlock);

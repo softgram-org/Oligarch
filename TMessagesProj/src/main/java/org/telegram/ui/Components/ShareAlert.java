@@ -38,7 +38,7 @@ import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
@@ -128,6 +128,7 @@ import org.telegram.ui.PhotoViewer;
 import org.telegram.ui.PremiumPreviewFragment;
 import org.telegram.ui.Stories.DarkThemeResourceProvider;
 import org.telegram.utils.glass.GlassEngine;
+import desu.inugram.helpers.theme.NonIslandHelper;
 import org.telegram.utils.glass.positions.GlassPositionsArray;
 
 import java.util.ArrayList;
@@ -392,7 +393,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
 
         iBlur3SourceColor = glassEngine.createThemedColorSource(() -> getThemedColor(Theme.key_windowBackgroundWhite));
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && SharedConfig.chatBlurEnabled()) {
-            scrollableViewNoiseSuppressor = new DownscaleScrollableNoiseSuppressor();
+            scrollableViewNoiseSuppressor = NonIslandHelper.chatElements() ? new DownscaleScrollableNoiseSuppressor(true, true) : new DownscaleScrollableNoiseSuppressor();
             glassEngine.addNoiseSuppressor(scrollableViewNoiseSuppressor);
 
             iBlur3SourceGlass = new GlassSourceRenderNode(iBlur3SourceColor);
@@ -409,8 +410,8 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
             iBlur3FactoryLiquidGlass.setGlassEngine(glassEngine);
 
             iBlur3FactoryFrostedLiquidGlass = new BlurredBackgroundDrawableViewFactory(iBlur3SourceGlassFrosted);
-            iBlur3FactoryFrostedLiquidGlass.setLiquidGlassEffectAllowed(true);
-            iBlur3FactoryFrostedLiquidGlass.setOutset(dp(48));
+            iBlur3FactoryFrostedLiquidGlass.setLiquidGlassEffectAllowed(!NonIslandHelper.chatElements());
+            iBlur3FactoryFrostedLiquidGlass.setOutset(NonIslandHelper.chatElements() ? NonIslandHelper.getFrostedBlurReach() : dp(48));
             iBlur3FactoryFrostedLiquidGlass.setGlassEngine(glassEngine);
 
             iBlur3FactoryFade = new BlurredBackgroundDrawableViewFactory(iBlur3SourceColor);
@@ -529,7 +530,15 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
 
 
             {
-                adjustPanLayoutHelper = new AdjustPanLayoutHelper(this) {
+                adjustPanLayoutHelper = new AdjustPanLayoutHelper(this, true) {
+
+                    @Override
+                    protected int startOffset() {
+                        if (keyboardVisible || measureKeyboardHeight() > dp(20) || AndroidUtilities.isInMultiwindow) {
+                            return 0;
+                        }
+                        return Math.max(systemInsets.bottom, commentTextView.getEmojiPadding());
+                    }
 
                     @Override
                     protected void onTransitionStart(boolean keyboardVisible, int contentHeight) {
@@ -694,6 +703,15 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
                 }
                 int padding = (contentSize < availableHeight ? 0 : availableHeight - (availableHeight / 5 * 3));
                 int bottomPadding = dp(100 + (timestampFrameLayout != null ? 48 : 0)) + systemInsets.bottom;
+                if (NonIslandHelper.chatElements() && pickerBottom != null && timestampFrameLayout == null) {
+                    final LayoutParams lp = (LayoutParams) pickerBottom.getLayoutParams();
+                    lp.height = dp(48) + systemInsets.bottom;
+                    lp.bottomMargin = -systemInsets.bottom;
+                    for (int i = 0; i < pickerBottomLayout.getChildCount(); i++) {
+                        final View child = pickerBottomLayout.getChildAt(i);
+                        child.setPadding(child.getPaddingLeft(), child.getPaddingTop(), child.getPaddingRight(), systemInsets.bottom);
+                    }
+                }
                 if (gridView.getPaddingTop() != padding || gridView.getPaddingBottom() != bottomPadding) {
                     ignoreLayout = true;
                     gridView.setPadding(0, padding, 0, bottomPadding);
@@ -746,7 +764,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
                         pickerBottomLayout.setVisibility(visibility);
                     }
                 } else {
-                    if (!commentTextView.isPopupVisible()) {
+                    if (!commentTextView.isPopupShowing()) {
                         commentTextView.hideEmojiView();
                     }
                     if (pickerBottomLayout != null) {
@@ -1162,7 +1180,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
 
             @Override
             protected boolean allowSelectChildAtPosition(float x, float y) {
-                return y >= dp(darkTheme && linkToCopy[1] != null ? 111 : 58) + systemInsets.top;
+                return y >= scrollOffsetY + dp(darkTheme && linkToCopy[1] != null ? 111 : 58);
             }
 
             @Override
@@ -1242,7 +1260,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
 
             @Override
             protected boolean allowSelectChildAtPosition(float x, float y) {
-                return y >= dp(darkTheme && linkToCopy[1] != null ? 111 : 58) + systemInsets.top;
+                return y >= scrollOffsetY + dp(darkTheme && linkToCopy[1] != null ? 111 : 58);
             }
 
             @Override
@@ -1333,6 +1351,8 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
         bottomFadeView = new View(context) {
             @Override
             public void draw(@NonNull Canvas canvas) {
+                if (desu.inugram.helpers.chat.ChatHelper.shouldHideFadeView()) return;
+                if (NonIslandHelper.chatElements()) return;
                 super.draw(canvas);
                 fadeDrawable.setBounds(0, getMeasuredHeight() - systemInsets.bottom - dp(72), getMeasuredWidth(), getMeasuredHeight());
                 fadeDrawable.draw(canvas);
@@ -1461,7 +1481,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
 
                 TextView pickerTextView = new TextView(context);
                 // ripple within the rounded glass pill of pickerBottomLayout (40dp high inside its 9dp padding)
-                ThemeBind.selectorBackground(pickerTextView, Theme.createRadSelectorDrawable(getThemedColor(Theme.key_listSelector), 20, 20), null, ThemeBind.of(Theme.key_listSelector), resourcesProvider);
+                ThemeBind.selectorBackground(pickerTextView, NonIslandHelper.chatElements() ? Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), Theme.RIPPLE_MASK_ALL) : Theme.createRadSelectorDrawable(getThemedColor(Theme.key_listSelector), 20, 20), null, ThemeBind.of(Theme.key_listSelector), resourcesProvider);
                 ThemeBind.textColor(pickerTextView, darkTheme ? Theme.key_voipgroup_listeningText : Theme.key_dialogTextBlue2, resourcesProvider);
                 pickerTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
                 pickerTextView.setPadding(dp(18), 0, dp(18), 0);
@@ -1569,7 +1589,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
             @Override
             protected void dispatchDraw(@NonNull Canvas canvas) {
                 captionContainerBg.setBounds(0, (int) captionEditTextTopOffset, getMeasuredWidth(), getMeasuredHeight());
-                captionContainerBg.draw(canvas);
+                if (!NonIslandHelper.chatElements()) captionContainerBg.draw(canvas);
                 canvas.save();
                 canvas.clipRect(0, captionEditTextTopOffset, getMeasuredWidth(), getMeasuredHeight());
                 super.dispatchDraw(canvas);
@@ -1839,6 +1859,19 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
             d.setRadius(dp(22));
             timestampFrameLayout.setBackground(d);
             timestampFrameLayout.setPadding(dp(9), dp(9), dp(9), dp(9));
+        }
+        if (NonIslandHelper.createSheetBottomBar(containerView, iBlur3FactoryFrostedLiquidGlass, resourcesProvider, frameLayout2, () -> captionEditTextTopOffset, writeButton, pickerBottomLayout, timestampFrameLayout)) {
+            frameLayout2.setPadding(0, 0, 0, 0);
+            if (pickerBottomLayout != null) {
+                pickerBottomLayout.setBackground(null);
+                pickerBottomLayout.setPadding(0, 0, 0, 0);
+                pickerBottom.getLayoutParams().height = dp(48);
+            }
+            if (timestampFrameLayout != null) {
+                timestampFrameLayout.setBackground(null);
+                timestampFrameLayout.setPadding(0, 0, 0, 0);
+                timestampFrameLayout.getLayoutParams().height = dp(48);
+            }
         }
 
         updateSelectedCount(0);
@@ -2630,6 +2663,11 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
     }
 
     @Override
+    public boolean inu_canPredictiveBack() {
+        return inu_canPredictiveBack(ShareAlert.class) && selectedTopicDialog == null && (commentTextView == null || !commentTextView.isPopupShowing());
+    }
+
+    @Override
     public void onBackPressed() {
         if (selectedTopicDialog != null) {
             collapseTopics();
@@ -2823,6 +2861,11 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
         }
         if (pickerBottomLayout != null) {
             animators.add(ObjectAnimator.ofFloat(pickerBottomLayout, View.TRANSLATION_Y, darkTheme ? (show ? dp(timestampLayout != null ? 5 : 16) : 0.0f) : 0));
+        }
+        if (NonIslandHelper.chatElements() && pickerBottomLayout != null) {
+            for (int i = 0; i < pickerBottomLayout.getChildCount(); i++) {
+                animators.add(ObjectAnimator.ofFloat(pickerBottomLayout.getChildAt(i), View.ALPHA, show ? 0.0f : 1.0f));
+            }
         }
 
         animatorSet.playTogether(animators);

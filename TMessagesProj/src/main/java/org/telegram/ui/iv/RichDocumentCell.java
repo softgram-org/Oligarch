@@ -92,6 +92,7 @@ public class RichDocumentCell extends RichBlockCell implements Theme.Colorable,
         setWillNotDraw(false);
         setMinimumHeight(dp(66));
         observerTag = DownloadController.getInstance(currentAccount).generateObserverTag();
+        desu.inugram.helpers.font.FontHelper.applyDefaultFont(sizePaint);
         radialProgress = new RadialProgress2(this, resourcesProvider);
         radialProgress.setCircleRadius(dp(24));
         radialProgress.setProgressRect(buttonX, buttonY, buttonX + buttonSize, buttonY + buttonSize);

@@ -45,7 +45,7 @@ public class StatusBadgeComponent {
         } else if (user != null && DialogObject.getEmojiStatusDocumentId(user.emoji_status) != 0) {
             statusDrawable.set(DialogObject.getEmojiStatusDocumentId(user.emoji_status), animated);
             statusDrawable.setColor(colorFilter);
-        } else if (user != null && user.premium) {
+        } else if (user != null && (user.premium || (user.self && desu.inugram.InuConfig.LOCAL_PREMIUM.getValue()))) {
             statusDrawable.set(PremiumGradient.getInstance().premiumStarDrawableMini, animated);
             statusDrawable.setColor(colorFilter);
         } else {

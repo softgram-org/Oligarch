@@ -39,7 +39,7 @@ import android.util.SparseArray;
 import android.util.SparseIntArray;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
@@ -165,9 +165,9 @@ public class SelectAnimatedEmojiDialog extends FrameLayout implements Notificati
         return type == TYPE_SET_REPLY_ICON || type == TYPE_EMOJI_STATUS_CHANNEL_TOP || type == TYPE_EMOJI_STATUS_TOP || type == TYPE_AI_STYLE_ICON;
     }
 
-    private final int SPAN_COUNT_FOR_EMOJI = 8;
+    private int SPAN_COUNT_FOR_EMOJI = 8;
     private final int SPAN_COUNT_FOR_STICKER = 5;
-    private final int SPAN_COUNT = 40;
+    private int SPAN_COUNT = 40;
 
     private final int RECENT_MAX_LINES = 5;
     private final int EXPAND_MAX_LINES = 3;
@@ -493,6 +493,10 @@ public class SelectAnimatedEmojiDialog extends FrameLayout implements Notificati
         super(context);
         this.resourcesProvider = resourcesProvider;
         this.type = type;
+        if (type == TYPE_REACTIONS || type == TYPE_EXPANDABLE_REACTIONS || type == TYPE_TAGS) {
+            SPAN_COUNT_FOR_EMOJI = desu.inugram.InuConfig.REACTIONS_IN_ROW.getValue();
+            SPAN_COUNT = SPAN_COUNT_FOR_EMOJI * 5;
+        }
         this.includeEmpty = includeEmpty;
         this.baseFragment = baseFragment;
         this.includeHint = MessagesController.getGlobalMainSettings().getInt("emoji" + (type == TYPE_EMOJI_STATUS || type == TYPE_EMOJI_STATUS_TOP || type == TYPE_EMOJI_STATUS_CHANNEL || type == TYPE_EMOJI_STATUS_CHANNEL_TOP ? "status" : "reaction") + "usehint", 0) < 3;
@@ -680,7 +684,7 @@ public class SelectAnimatedEmojiDialog extends FrameLayout implements Notificati
 //                        index--;
                     }
                     int position = 0;
-                    int f = 1 + (isGiftsVisible() ? 1 : 0);
+                    int f = 1 + (giftsTab != null ? 1 : 0);
                     if (isGiftsVisible() && index == 1) {
                         position = giftsSectionRow;
                     } else if (type == TYPE_AVATAR_CONSTRUCTOR && index == 0) {
@@ -813,7 +817,7 @@ public class SelectAnimatedEmojiDialog extends FrameLayout implements Notificati
                 } else if (position >= stickersStartRow && position < stickersEndRow) {
                     return 8;
                 } else {
-                    return showStickers ? 8 : 5;
+                    return showStickers ? 8 : SPAN_COUNT / SPAN_COUNT_FOR_EMOJI;
                 }
             }
         });
@@ -1281,7 +1285,7 @@ public class SelectAnimatedEmojiDialog extends FrameLayout implements Notificati
                     }
                     final int count = pack.expanded ? pack.documents.size() : Math.min(maxlen, pack.documents.size());
                     if (position > startPosition && position <= startPosition + 1 + count) {
-                        emojiTabs.select((emojiTabs.recentTab != null ? 1 : 0) + (emojiTabs.isGiftsVisible() ? 1 : 0) + index);
+                        emojiTabs.select((emojiTabs.recentTab != null ? 1 : 0) + (emojiTabs.giftsTab != null ? 1 : 0) + index);
                         return;
                     }
                 }

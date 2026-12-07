@@ -188,6 +188,8 @@ public class JoinGroupAlert extends BottomSheet {
 
         if (chatInvite != null && origination == ORIGINATION_SPONSORED_CHAT) {
             textView.setText(getString(R.string.ChannelPublic).toLowerCase());
+        } else if (chatInvite != null && participants_count > 0) {
+            textView.setText(LocaleController.formatPluralStringComma(isChannel ? "Subscribers" : "Members", participants_count));
         } else {
             textView.setText(isChannel
                     ? getString(R.string.ChannelPrivate).toLowerCase()
@@ -388,11 +390,11 @@ public class JoinGroupAlert extends BottomSheet {
                                 chat.kicked = false;
                                 MessagesController.getInstance(currentAccount).putUsers(updates.users, false);
                                 MessagesController.getInstance(currentAccount).putChats(updates.chats, false);
-                                openChat(chat.id, !ChatObject.isChannelAndNotMegaGroup(chat));
+                                openChat(chat.id, !ChatObject.isChannelAndNotMegaGroup(chat), true);
                             }
                         } else {
                             if ("USER_ALREADY_PARTICIPANT".equals(error.text) && origination == ORIGINATION_SPONSORED_CHAT && chatInvite != null && chatInvite.chat != null) {
-                                openChat(chatInvite.chat.id, false);
+                                openChat(chatInvite.chat.id, false, false);
                             } else {
                                 AlertsCreator.processError(currentAccount, error, fragment, req);
                             }
@@ -456,7 +458,7 @@ public class JoinGroupAlert extends BottomSheet {
         return type == 0 ? Theme.dialogs_scamDrawable : Theme.dialogs_fakeDrawable;
     }
 
-    private void openChat(long chatId, boolean showJoined) {
+    private void openChat(long chatId, boolean showJoined, boolean inu_joined) {
         Bundle args = new Bundle();
         args.putLong("chat_id", chatId);
         if (MessagesController.getInstance(currentAccount).checkCanOpenChat(args, fragment)) {
@@ -465,6 +467,9 @@ public class JoinGroupAlert extends BottomSheet {
                 @Override
                 public void onBecomeFullyVisible() {
                     super.onBecomeFullyVisible();
+                    if (!shownToast && inu_joined) {
+                        shownToast = desu.inugram.helpers.dialogs.FolderHelper.suggestJoinFolder(currentAccount, chatId, this) || !showJoined;
+                    }
                     if (!shownToast && showJoined) {
                         shownToast = true;
                         final TLRPC.Chat chat = getMessagesController().getChat(chatId);

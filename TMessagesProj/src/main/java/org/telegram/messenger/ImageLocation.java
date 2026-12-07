@@ -165,6 +165,9 @@ public class ImageLocation {
     }
 
     public static ImageLocation getForUser(int currentAccount, TLRPC.User user, int type) {
+        if (user != null && desu.inugram.helpers.profile.LocalNameHelper.hasAvatar(currentAccount, user.id)) {
+            return desu.inugram.helpers.profile.LocalNameHelper.avatarLocation(currentAccount, user.id, type);
+        }
         if (user == null || user.photo == null) {
             return null;
         }
@@ -247,6 +250,9 @@ public class ImageLocation {
         return getForChat(UserConfig.selectedAccount, chat, type);
     }
     public static ImageLocation getForChat(int currentAccount, TLRPC.Chat chat, int type) {
+        if (chat != null && desu.inugram.helpers.profile.LocalNameHelper.hasAvatar(currentAccount, -chat.id)) {
+            return desu.inugram.helpers.profile.LocalNameHelper.avatarLocation(currentAccount, -chat.id, type);
+        }
         if (chat == null || chat.photo == null) {
             return null;
         }
@@ -387,6 +393,9 @@ public class ImageLocation {
         imageLocation.stickerSet = stickerSet;
         if (location instanceof TLRPC.TL_fileLocationToBeDeprecated) {
             imageLocation.location = (TLRPC.TL_fileLocationToBeDeprecated) location;
+            if (imageLocation.location.dc_id == 0) {
+                imageLocation.location.dc_id = dc_id;
+            }
             if (photo != null) {
                 imageLocation.file_reference = photo.file_reference;
                 imageLocation.access_hash = photo.access_hash;

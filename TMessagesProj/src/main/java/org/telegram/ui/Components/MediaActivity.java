@@ -199,7 +199,7 @@ public class MediaActivity extends BaseFragment implements SharedMediaLayout.Sha
             initialTab = SharedMediaLayout.TAB_SAVED_DIALOGS;
         }
         final BaseFragmentSimpleGlass glass = getBaseSimpleGlass();
-        sharedMediaLayout = createSharedMediaLayout(context, glass.factory);
+        sharedMediaLayout = createSharedMediaLayout(context, glass.factory, glass.frostedFactory);
         sharedMediaLayout.setOnTopPanelShiftChanged(this::applyInsets);
         sharedMediaLayout.scrollSlidingTextTabStrip.setOpen(true);
         sharedMediaLayout.setPinnedToTop(true);
@@ -214,13 +214,19 @@ public class MediaActivity extends BaseFragment implements SharedMediaLayout.Sha
 
         listTopOverlay = new View(context);
         sharedMediaLayout.addPagesOverlay(listTopOverlay, 0);
-        listTopOverlay.setBackground(glass.createActionBarFadeDrawable(listTopOverlay));
+        if (!desu.inugram.helpers.theme.NonIslandHelper.applyClassicHeaderBackground(listTopOverlay, null, getResourceProvider(), glass, desu.inugram.helpers.theme.NonIslandHelper.profileHeaders())) {
+            listTopOverlay.setBackground(glass.createActionBarFadeDrawable(listTopOverlay));
+        }
 
         navigationBarFadeView = new View(context);
         navigationBarFadeView.setBackground(glass.createNavigationBarFadeDrawable(navigationBarFadeView));
         frameLayout.addView(navigationBarFadeView, storiesTabsView != null ? frameLayout.indexOfChild(storiesTabsView) : frameLayout.getChildCount(), LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 0, Gravity.BOTTOM));
 
         glass.setViews(frameLayout, simpleActionBar, getResourceProvider());
+        if (desu.inugram.helpers.theme.NonIslandHelper.profileHeaders()) {
+            simpleActionBar.inu_setClassic(true);
+            simpleActionBar.setExtraHeight(0);
+        }
         glass.setCapture((canvas, position) -> sharedMediaLayout.capturePages(canvas, position, frameLayout));
         sharedMediaLayout.setPagesGlassEngine(glassEngine);
         simpleActionBar.setBackground(null);
@@ -420,15 +426,18 @@ public class MediaActivity extends BaseFragment implements SharedMediaLayout.Sha
         }
         // the tabs pill right under the glass header, the same overscan as the lists of other simple screens
         final int bottomTabsHeight = storiesTabsView != null ? dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS) : 0;
+        final int inu_headerHeight = mSystemInsets.top + ActionBar.getCurrentActionBarHeight();
         sharedMediaLayout.setPagesInsets(
-            SharedMediaLayout.getPagesTabsTop(mSystemInsets.top + ActionBar.getCurrentActionBarHeight()),
+            desu.inugram.helpers.theme.NonIslandHelper.profileHeaders() ? inu_headerHeight : SharedMediaLayout.getPagesTabsTop(inu_headerHeight),
             BaseFragmentSimpleGlass.getOverscan(mSystemInsets.top),
             BaseFragmentSimpleGlass.getOverscan(mSystemInsets.bottom + bottomTabsHeight),
             mSystemInsets.bottom + bottomTabsHeight
         );
         if (listTopOverlay != null) {
             // the tabs and the player above them are on the blur
-            final int height = mSystemInsets.top + ActionBar.getCurrentActionBarHeight() + dp(44) + sharedMediaLayout.getTopPanelShift();
+            final int height = desu.inugram.helpers.theme.NonIslandHelper.profileHeaders()
+                ? inu_headerHeight
+                : mSystemInsets.top + ActionBar.getCurrentActionBarHeight() + dp(44) + sharedMediaLayout.getTopPanelShift();
             if (listTopOverlay.getLayoutParams().height != height) {
                 listTopOverlay.getLayoutParams().height = height;
                 listTopOverlay.requestLayout();
@@ -495,7 +504,7 @@ public class MediaActivity extends BaseFragment implements SharedMediaLayout.Sha
         }
     }
 
-    private SharedMediaLayout createSharedMediaLayout(Context context, @Nullable BlurredBackgroundDrawableViewFactory glassFactory) {
+    private SharedMediaLayout createSharedMediaLayout(Context context, @Nullable BlurredBackgroundDrawableViewFactory glassFactory, BlurredBackgroundDrawableViewFactory inu_frostedFactory) {
         return new SharedMediaLayout(context, dialogId, sharedMediaPreloader, 0, null, currentChatInfo, currentUserInfo, initialTab, 0, this, new SharedMediaLayout.Delegate() {
             @Override
             public void scrollToSharedMedia() {
@@ -532,7 +541,7 @@ public class MediaActivity extends BaseFragment implements SharedMediaLayout.Sha
                 updateMediaCount();
             }
 
-        }, SharedMediaLayout.VIEW_TYPE_MEDIA_ACTIVITY, getResourceProvider(), glassFactory) {
+        }, SharedMediaLayout.VIEW_TYPE_MEDIA_ACTIVITY, getResourceProvider(), glassFactory, inu_frostedFactory) {
             @Override
             protected void onSelectedTabChanged() {
                 super.onSelectedTabChanged();

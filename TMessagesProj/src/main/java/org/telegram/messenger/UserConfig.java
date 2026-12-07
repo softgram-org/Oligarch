@@ -25,8 +25,8 @@ import java.util.Arrays;
 public class UserConfig extends BaseController {
 
     public static int selectedAccount;
-    public final static int MAX_ACCOUNT_DEFAULT_COUNT = 3;
-    public final static int MAX_ACCOUNT_COUNT = 4;
+    public final static int MAX_ACCOUNT_DEFAULT_COUNT = 16;
+    public final static int MAX_ACCOUNT_COUNT = 16;
 
     private final Object sync = new Object();
     private volatile boolean configLoaded;
@@ -123,7 +123,7 @@ public class UserConfig extends BaseController {
     }
 
     public static int getMaxAccountCount() {
-        return hasPremiumOnAccounts() ? 5 : 3;
+        return MAX_ACCOUNT_COUNT;
     }
 
     public int getNewMessageId() {
@@ -262,6 +262,7 @@ public class UserConfig extends BaseController {
     public void setCurrentUser(TLRPC.User user) {
         synchronized (sync) {
             TLRPC.User oldUser = currentUser;
+            desu.inugram.helpers.LocalPremiumHelper.applyToSelfUser(user, currentAccount);
             currentUser = user;
             clientUserId = user.id;
             checkPremiumSelf(oldUser, user);
@@ -573,6 +574,9 @@ public class UserConfig extends BaseController {
     }
 
     public boolean isPremium() {
+        if (desu.inugram.InuConfig.LOCAL_PREMIUM.getValue()) {
+            return true;
+        }
         TLRPC.User user = currentUser;
         if (user == null) {
             return false;

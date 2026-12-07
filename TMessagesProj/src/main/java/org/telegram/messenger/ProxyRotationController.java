@@ -19,8 +19,15 @@ public class ProxyRotationController implements NotificationCenter.NotificationC
     );
 
     private boolean isCurrentlyChecking;
+    private long checkingStartedAt;
     private Runnable checkProxyAndSwitchRunnable = () -> {
+        if (isCurrentlyChecking && SystemClock.elapsedRealtime() - checkingStartedAt > Math.max(ROTATION_TIMEOUTS.get(SharedConfig.proxyRotationTimeout) * 3000L, 15000L)) {
+            for (SharedConfig.ProxyInfo info : SharedConfig.proxyList) {
+                info.checking = false;
+            }
+        }
         isCurrentlyChecking = true;
+        checkingStartedAt = SystemClock.elapsedRealtime();
 
         int currentAccount = UserConfig.selectedAccount;
         boolean startedCheck = false;
@@ -48,11 +55,21 @@ public class ProxyRotationController implements NotificationCenter.NotificationC
         if (!startedCheck) {
             isCurrentlyChecking = false;
             switchToAvailable();
+        } else {
+            rescheduleIfStillConnecting();
         }
     };
 
     public static void init() {
         INSTANCE.initInternal();
+    }
+
+    public static void inu_reset() {
+        AndroidUtilities.cancelRunOnUIThread(INSTANCE.checkProxyAndSwitchRunnable);
+        INSTANCE.isCurrentlyChecking = false;
+        if (!desu.inugram.InuConfig.PROXY_AGGRESSIVE_ROTATION.getValue()) {
+            INSTANCE.rescheduleIfStillConnecting();
+        }
     }
 
     @SuppressWarnings("ComparatorCombinators")
@@ -79,7 +96,19 @@ public class ProxyRotationController implements NotificationCenter.NotificationC
             NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.proxySettingsChanged);
             NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.proxyChangedByRotation);
             ConnectionsManager.setProxySettings(true, SharedConfig.currentProxy.settings);
-            break;
+            return;
+        }
+        rescheduleIfStillConnecting();
+    }
+
+    private void rescheduleIfStillConnecting() {
+        if (!SharedConfig.proxyRotationEnabled || SharedConfig.proxyList.size() <= 1) {
+            return;
+        }
+        int account = UserConfig.selectedAccount;
+        if (ConnectionsManager.getInstance(account).getConnectionState() == ConnectionsManager.ConnectionStateConnectingToProxy) {
+            AndroidUtilities.cancelRunOnUIThread(checkProxyAndSwitchRunnable);
+            AndroidUtilities.runOnUIThread(checkProxyAndSwitchRunnable, ROTATION_TIMEOUTS.get(SharedConfig.proxyRotationTimeout) * 1000L);
         }
     }
 
@@ -93,6 +122,7 @@ public class ProxyRotationController implements NotificationCenter.NotificationC
 
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
+        if (desu.inugram.helpers.proxy.ProxyRotationHelper.handle(id, account)) return;
         if (id == NotificationCenter.proxyCheckDone) {
             if (!SharedConfig.isProxyEnabled() || !SharedConfig.proxyRotationEnabled || SharedConfig.proxyList.size() <= 1 || !isCurrentlyChecking) {
                 return;
@@ -102,14 +132,14 @@ public class ProxyRotationController implements NotificationCenter.NotificationC
         } else if (id == NotificationCenter.proxySettingsChanged) {
             AndroidUtilities.cancelRunOnUIThread(checkProxyAndSwitchRunnable);
         } else if (id == NotificationCenter.didUpdateConnectionState && account == UserConfig.selectedAccount) {
-            if (!SharedConfig.isProxyEnabled() && !SharedConfig.proxyRotationEnabled || SharedConfig.proxyList.size() <= 1) {
+            if (!SharedConfig.isProxyEnabled() || !SharedConfig.proxyRotationEnabled || SharedConfig.proxyList.size() <= 1) {
                 return;
             }
 
             int state = ConnectionsManager.getInstance(account).getConnectionState();
 
             if (state == ConnectionsManager.ConnectionStateConnectingToProxy) {
-                if (!isCurrentlyChecking) {
+                if (!isCurrentlyChecking || SystemClock.elapsedRealtime() - checkingStartedAt > 30000L) {
                     AndroidUtilities.runOnUIThread(checkProxyAndSwitchRunnable, ROTATION_TIMEOUTS.get(SharedConfig.proxyRotationTimeout) * 1000L);
                 }
             } else {

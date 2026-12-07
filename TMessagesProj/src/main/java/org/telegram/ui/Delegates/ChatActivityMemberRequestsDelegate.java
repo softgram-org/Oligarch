@@ -28,6 +28,7 @@ import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.AvatarsImageView;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.MemberRequestsBottomSheet;
+import org.telegram.ui.MemberRequestsActivity;
 
 import java.util.List;
 
@@ -70,6 +71,10 @@ public class ChatActivityMemberRequestsDelegate {
             root = new FrameLayout(fragment.getParentActivity());
             root.setBackground(Theme.getSelectorDrawable(false));
             root.setOnClickListener((v) -> showBottomSheet());
+            root.setOnLongClickListener((v) -> {
+                fragment.presentFragment(new MemberRequestsActivity(currentChat.id));
+                return true;
+            });
             requestsDataLayout = new LinearLayout(fragment.getParentActivity());
             requestsDataLayout.setOrientation(LinearLayout.HORIZONTAL);
             root.addView(requestsDataLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.TOP, 0, 0, 36 + 64, 0));

@@ -162,7 +162,7 @@ public class MessagesController extends BaseController implements NotificationCe
     public ArrayList<TLRPC.RecentMeUrl> hintDialogs = new ArrayList<>();
     public final SparseArray<ArrayList<TLRPC.Dialog>> dialogsByFolder = new SparseArray<>();
     private final LongSparseArray<ArrayList<TLRPC.Dialog>> dialogsByCommunity = new LongSparseArray<>();
-    protected final ArrayList<TLRPC.Dialog> allDialogs = new ArrayList<>();
+    public final ArrayList<TLRPC.Dialog> allDialogs = new ArrayList<>();
     public ArrayList<TLRPC.Dialog> dialogsForward = new ArrayList<>();
     public ArrayList<TLRPC.Dialog> dialogsServerOnly = new ArrayList<>();
     public ArrayList<TLRPC.Dialog> dialogsCanAddUsers = new ArrayList<>();
@@ -288,6 +288,7 @@ public class MessagesController extends BaseController implements NotificationCe
 
     private LongSparseArray<Boolean> gettingUnknownChannels = new LongSparseArray<>();
     private LongSparseArray<Boolean> gettingUnknownDialogs = new LongSparseArray<>();
+    private final LongSparseArray<Boolean> inu_loadingDialogs = new LongSparseArray<>();
     private LongSparseArray<Boolean> checkingLastMessagesDialogs = new LongSparseArray<>();
 
     private ArrayList<TLRPC.Updates> updatesQueueSeq = new ArrayList<>();
@@ -641,11 +642,11 @@ public class MessagesController extends BaseController implements NotificationCe
                 }
                 cursor.dispose();
                 if (messageId != 0) {
-                    if (isReactions) {
-                        getMessagesStorage().markMessageReactionsAsRead(dialogId, topicId, messageId);
-                    }
                     if (isVotes) {
                         getMessagesStorage().markMessagePollVotesAsRead(dialogId, topicId, messageId);
+                    }
+                    if (desu.inugram.helpers.chat.ReactionDebugHelper.isEnabled()) {
+                        FileLog.d("InuRx next mention local did=" + dialogId + " topic=" + topicId + " isReactions=" + isReactions + " mid=" + messageId);
                     }
                     int finalMessageId = messageId;
                     AndroidUtilities.runOnUIThread(() -> callback.accept(finalMessageId));
@@ -677,6 +678,16 @@ public class MessagesController extends BaseController implements NotificationCe
                     int messageId = 0;
                     if (error == null && res != null && res.messages != null && !res.messages.isEmpty()) {
                         messageId = res.messages.get(0).id;
+                    }
+                    if (desu.inugram.helpers.chat.ReactionDebugHelper.isEnabled()) {
+                        FileLog.d("InuRx next mention server did=" + dialogId + " topic=" + topicId + " isReactions=" + isReactions + " addOffset=" + (count - 1) + " serverCount=" + (res == null ? -1 : res.count) + " mid=" + messageId + " error=" + (error == null ? null : error.text));
+                    }
+                    if (error != null) {
+                        return;
+                    }
+                    if (messageId == 0 && res != null && res.count > 0 && res.count < count) {
+                        getNextReactionMentionInternal(dialogId, topicId, res.count, isReactions, callback);
+                        return;
                     }
                     int finalMessageId = messageId;
                     AndroidUtilities.runOnUIThread(() -> callback.accept(finalMessageId));
@@ -713,7 +724,7 @@ public class MessagesController extends BaseController implements NotificationCe
 
     public void lockFiltersInternal() {
         boolean changed = false;
-        if (!getUserConfig().isPremium() && dialogFilters.size() - 1 > config.dialogFiltersLimitDefault.get()) {
+        if (!desu.inugram.InuConfig.LOCAL_FOLDERS.getValue() && !desu.inugram.helpers.dialogs.LocalFoldersHelper.hasLocalFolders() && !getUserConfig().isPremium() && dialogFilters.size() - 1 > config.dialogFiltersLimitDefault.get()) {
             int n = dialogFilters.size() - 1 - config.dialogFiltersLimitDefault.get();
             ArrayList<DialogFilter> filtersSortedById = new ArrayList<>(dialogFilters);
             Collections.reverse(filtersSortedById);
@@ -745,7 +756,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public int getMaxUserReactionsCount() {
-        return getUserConfig().isPremium() ? config.reactionsUserMaxPremium.get() : config.reactionsUserMaxDefault.get();
+        return desu.inugram.helpers.chat.LocalReactionsHelper.maxCount(this, currentAccount);
     }
 
     public int getChatReactionsCount() {
@@ -761,10 +772,13 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public boolean isPremiumUser(TLRPC.User currentUser) {
-        return currentUser != null && currentUser.premium && !isSupportUser(currentUser);
+        return currentUser != null && (currentUser.premium || (currentUser.self && desu.inugram.InuConfig.LOCAL_PREMIUM.getValue())) && !isSupportUser(currentUser);
     }
 
     public boolean didPressTranscribeButtonEnough() {
+        if (desu.inugram.InuConfig.LOCAL_PREMIUM.getValue()) {
+            return true;
+        }
         return transcribeButtonPressed >= 2;
     }
 
@@ -1126,6 +1140,7 @@ public class MessagesController extends BaseController implements NotificationCe
         public ArrayList<TLRPC.Dialog> dialogsForward = new ArrayList<>();
         public int color;
         public boolean title_noanimate;
+        public String inu_emoticon;
 
         public ArrayList<TL_chatlists.TL_exportedChatlistInvite> invites = null;
 
@@ -1152,7 +1167,7 @@ public class MessagesController extends BaseController implements NotificationCe
          */
         private static boolean isReadForFilter(MessagesController messagesController, TLRPC.Dialog d) {
             if (d instanceof TLRPC.TL_dialogCommunity) {
-                return messagesController.getDialogUnreadCount(d) == 0 && !d.unread_mark && d.unread_mentions_count == 0;
+                return messagesController.getDialogUnreadCount(d) == 0 && !d.unread_mark && desu.inugram.helpers.security.GhostHelper.effectiveMentions(d) == 0;
             }
             return !messagesController.isDialogUnreadForList(d);
         }
@@ -1166,6 +1181,12 @@ public class MessagesController extends BaseController implements NotificationCe
             if (alwaysShow.contains(dialogId)) {
                 return true;
             }
+            if (desu.inugram.helpers.dialogs.FolderMembershipHelper.isLocallyIncluded(accountInstance.getCurrentAccount(), id, dialogId)) {
+                return true;
+            }
+            if (desu.inugram.helpers.dialogs.SystemFoldersHelper.isAdministratorFolder(id)) {
+                return desu.inugram.helpers.dialogs.SystemFoldersHelper.matchesAdministrator(accountInstance.getCurrentAccount(), dialogId);
+            }
             if (d.folder_id != 0 && (flags & DIALOG_FILTER_FLAG_EXCLUDE_ARCHIVED) != 0) {
                 return false;
             }
@@ -1173,7 +1194,7 @@ public class MessagesController extends BaseController implements NotificationCe
             ContactsController contactsController = accountInstance.getContactsController();
             boolean skip = false;
 
-            if ((flags & DIALOG_FILTER_FLAG_EXCLUDE_MUTED) != 0 && messagesController.isDialogMuted(d.id, 0) && d.unread_mentions_count == 0 ||
+            if ((flags & DIALOG_FILTER_FLAG_EXCLUDE_MUTED) != 0 && messagesController.isDialogMuted(d.id, 0) && desu.inugram.helpers.security.GhostHelper.effectiveMentions(d) == 0 ||
                     !ignoreRead && (flags & DIALOG_FILTER_FLAG_EXCLUDE_READ) != 0 && isReadForFilter(messagesController, d)) {
                 return false;
             }
@@ -1358,12 +1379,12 @@ public class MessagesController extends BaseController implements NotificationCe
             // like DialogCell: the forum's badge comes from its topics; until they load only the dialog's counter tells
             // (the lists are resorted once topics load, see DialogsActivity topicsDidLoaded)
             if (topicsController.getTopics(chat.id) == null) {
-                return d.unread_count > 0 || d.unread_mentions_count > 0 && !chat.monoforum;
+                return d.unread_count > 0 || desu.inugram.helpers.security.GhostHelper.effectiveMentions(d) > 0 && !chat.monoforum;
             }
             final int[] counts = topicsController.getForumUnreadCount(chat.id);
             return counts[0] > 0 || counts[1] > 0 && !chat.monoforum;
         }
-        return d.unread_count > 0 || d.unread_mentions_count > 0 && !ChatObject.isMonoForum(chat);
+        return d.unread_count > 0 || desu.inugram.helpers.security.GhostHelper.effectiveMentions(d) > 0 && !ChatObject.isMonoForum(chat);
     }
 
     /**
@@ -1468,6 +1489,8 @@ public class MessagesController extends BaseController implements NotificationCe
                 return 0;
             }
         }
+        int inu_unread = desu.inugram.helpers.dialogs.UnreadFirstHelper.compare(this, dialog1, dialog2);
+        if (inu_unread != 0) return inu_unread;
         MediaDataController mediaDataController = getMediaDataController();
         long date1 = DialogObject.getLastMessageOrDraftDate(dialog1, mediaDataController.getDraft(dialog1.id, 0));
         long date2 = DialogObject.getLastMessageOrDraftDate(dialog2, mediaDataController.getDraft(dialog2.id, 0));
@@ -1504,6 +1527,8 @@ public class MessagesController extends BaseController implements NotificationCe
                 return 0;
             }
         }
+        int inu_unread = desu.inugram.helpers.dialogs.UnreadFirstHelper.compare(this, dialog1, dialog2);
+        if (inu_unread != 0) return inu_unread;
         MediaDataController mediaDataController = getMediaDataController();
         long date1 = DialogObject.getLastMessageOrDraftDate(dialog1, mediaDataController.getDraft(dialog1.id, 0));
         long date2 = DialogObject.getLastMessageOrDraftDate(dialog2, mediaDataController.getDraft(dialog2.id, 0));
@@ -1564,6 +1589,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 localInstance = Instance[num];
                 if (localInstance == null) {
                     Instance[num] = localInstance = new MessagesController(num);
+                    desu.inugram.InuHooks.onMessagesControllerCreated(localInstance, num);
                 }
             }
         }
@@ -1725,7 +1751,6 @@ public class MessagesController extends BaseController implements NotificationCe
             }
         }
         scheduleTranscriptionUpdate();
-        BuildVars.GOOGLE_AUTH_CLIENT_ID = mainPreferences.getString("googleAuthClientId", BuildVars.GOOGLE_AUTH_CLIENT_ID);
         if (mainPreferences.contains("dcDomainName2")) {
             dcDomainName = mainPreferences.getString("dcDomainName2", "apv3.stel.com");
         } else {
@@ -1993,6 +2018,7 @@ public class MessagesController extends BaseController implements NotificationCe
             for (int a = 0; a < pinnedDialogs.dialogs.size(); a++) {
                 TLRPC.Dialog d = pinnedDialogs.dialogs.get(a);
                 DialogObject.initDialog(d);
+                desu.inugram.helpers.security.GhostHelper.preserveDialogRead(currentAccount, d);
                 if (d.id == 0) {
                     continue;
                 }
@@ -2096,6 +2122,7 @@ public class MessagesController extends BaseController implements NotificationCe
                     putUsers(users, true);
                     putChats(chats, true);
                     dialogFiltersLoaded = true;
+                    desu.inugram.helpers.dialogs.SystemFoldersHelper.sync(currentAccount);
                     getNotificationCenter().postNotificationName(NotificationCenter.dialogFiltersUpdated);
                     if (remote == 0) {
                         loadRemoteFilters(false);
@@ -2246,6 +2273,17 @@ public class MessagesController extends BaseController implements NotificationCe
                     }
                     sortDialogs(null);
                     getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload);
+
+                    for (int a = 0, N = dialogFilters.size(); a < N; a++) {
+                        DialogFilter filter = dialogFilters.get(a);
+                        for (int b = 0, N2 = filter.pinnedDialogs.size(); b < N2; b++) {
+                            long did = filter.pinnedDialogs.keyAt(b);
+                            if (DialogObject.isEncryptedDialog(did) || dialogs_dict.indexOfKey(did) >= 0) {
+                                continue;
+                            }
+                            loadUnknownDialog(getInputPeer(did), 0);
+                        }
+                    }
                 }
                 if (remote != 0) {
                     getUserConfig().filtersLoaded = true;
@@ -2313,7 +2351,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 });
             } else if (response instanceof TLRPC.TL_messages_dialogFilters) {
                 TLRPC.TL_messages_dialogFilters res = (TLRPC.TL_messages_dialogFilters) response;
-                if (folderTags != res.tags_enabled) {
+                if (folderTags != res.tags_enabled && !desu.inugram.helpers.dialogs.FolderTagsHelper.isLocalOnly(currentAccount)) {
                     setFolderTags(res.tags_enabled);
                     AndroidUtilities.runOnUIThread(() -> {
                         getNotificationCenter().postNotificationName(NotificationCenter.dialogFiltersUpdated);
@@ -2341,6 +2379,7 @@ public class MessagesController extends BaseController implements NotificationCe
         if (selectedDialogFilter[index] == filter) {
             return;
         }
+        desu.inugram.helpers.dialogs.DialogsListDebugHelper.onSelectDialogFilter(currentAccount, filter, index);
         DialogFilter prevFilter = selectedDialogFilter[index];
         selectedDialogFilter[index] = filter;
         if (selectedDialogFilter[index == 0 ? 1 : 0] == filter) {
@@ -2444,6 +2483,8 @@ public class MessagesController extends BaseController implements NotificationCe
             TLRPC.User user = getUserConfig().getCurrentUser();
             if (user != null) {
                 user.emoji_status = new_emoji_status;
+                desu.inugram.helpers.LocalPremiumHelper.persistEmojiStatus(new_emoji_status, currentAccount);
+                getUserConfig().saveConfig(true);
                 getNotificationCenter().postNotificationName(NotificationCenter.userEmojiStatusUpdated, user);
             }
         } else {
@@ -2467,6 +2508,7 @@ public class MessagesController extends BaseController implements NotificationCe
     public void removeFilter(DialogFilter filter) {
         dialogFilters.remove(filter);
         dialogFiltersById.remove(filter.id);
+        desu.inugram.helpers.dialogs.SystemFoldersHelper.onRemovedByUser(filter.id);
         if (unreadOnlyFilterIds.remove(filter.id)) {
             saveUnreadOnlyFilters();
         }
@@ -2526,17 +2568,6 @@ public class MessagesController extends BaseController implements NotificationCe
                         int performanceClass = (int) ((TLRPC.TL_jsonNumber) value.value).value;
                         if (performanceClass > 0) {
                             SharedConfig.overrideDevicePerformanceClass(performanceClass - 1);
-                        }
-                    }
-                    break;
-                }
-                case "login_google_oauth_client_id": {
-                    if (value.value instanceof TLRPC.TL_jsonString) {
-                        String str = ((TLRPC.TL_jsonString) value.value).value;
-                        if (!Objects.equals(BuildVars.GOOGLE_AUTH_CLIENT_ID, str)) {
-                            BuildVars.GOOGLE_AUTH_CLIENT_ID = str;
-                            editor.putString("googleAuthClientId", BuildVars.GOOGLE_AUTH_CLIENT_ID);
-                            changed = true;
                         }
                     }
                     break;
@@ -3211,43 +3242,43 @@ public class MessagesController extends BaseController implements NotificationCe
                 return Theme.getColor(Theme.keys_avatar_nameInMessage[id], resourcesProvider);
             }
             final boolean isDark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
-            return (isDark ? darkColors : colors)[i];
+            return desu.inugram.helpers.theme.MonetHelper.maybeHarmonizePeerColor((isDark ? darkColors : colors)[i]);
         }
         public int getLvl(boolean isGroup) {
             return isGroup ? groupLvl : channelLvl;
         }
         public int getColor1(boolean isDark) {
-            return (isDark ? darkColors : colors)[0];
+            return desu.inugram.helpers.theme.MonetHelper.maybeHarmonizePeerColor((isDark ? darkColors : colors)[0]);
         }
         public int getColor2(boolean isDark) {
-            return (isDark ? darkColors : colors)[1];
+            return desu.inugram.helpers.theme.MonetHelper.maybeHarmonizePeerColor((isDark ? darkColors : colors)[1]);
         }
         public int getColor3(boolean isDark) {
-            return (isDark ? darkColors : colors)[2];
+            return desu.inugram.helpers.theme.MonetHelper.maybeHarmonizePeerColor((isDark ? darkColors : colors)[2]);
         }
         public int getColor4(boolean isDark) {
-            return (isDark ? darkColors : colors)[3];
+            return desu.inugram.helpers.theme.MonetHelper.maybeHarmonizePeerColor((isDark ? darkColors : colors)[3]);
         }
         public int getColor5(boolean isDark) {
-            return (isDark ? darkColors : colors)[4];
+            return desu.inugram.helpers.theme.MonetHelper.maybeHarmonizePeerColor((isDark ? darkColors : colors)[4]);
         }
         public int getColor6(boolean isDark) {
-            return (isDark ? darkColors : colors)[5];
+            return desu.inugram.helpers.theme.MonetHelper.maybeHarmonizePeerColor((isDark ? darkColors : colors)[5]);
         }
         public int getColor1() {
-            return (Theme.isCurrentThemeDark() ? darkColors : colors)[0];
+            return desu.inugram.helpers.theme.MonetHelper.maybeHarmonizePeerColor((Theme.isCurrentThemeDark() ? darkColors : colors)[0]);
         }
         public int getColor2() {
-            return (Theme.isCurrentThemeDark() ? darkColors : colors)[1];
+            return desu.inugram.helpers.theme.MonetHelper.maybeHarmonizePeerColor((Theme.isCurrentThemeDark() ? darkColors : colors)[1]);
         }
         public int getColor3() {
-            return (Theme.isCurrentThemeDark() ? darkColors : colors)[2];
+            return desu.inugram.helpers.theme.MonetHelper.maybeHarmonizePeerColor((Theme.isCurrentThemeDark() ? darkColors : colors)[2]);
         }
         public int getColor4() {
-            return (Theme.isCurrentThemeDark() ? darkColors : colors)[3];
+            return desu.inugram.helpers.theme.MonetHelper.maybeHarmonizePeerColor((Theme.isCurrentThemeDark() ? darkColors : colors)[3]);
         }
         public int getColor5() {
-            return (Theme.isCurrentThemeDark() ? darkColors : colors)[4];
+            return desu.inugram.helpers.theme.MonetHelper.maybeHarmonizePeerColor((Theme.isCurrentThemeDark() ? darkColors : colors)[4]);
         }
         public boolean hasColor2() {
             return getColor2() != getColor1();
@@ -3355,6 +3386,15 @@ public class MessagesController extends BaseController implements NotificationCe
             System.arraycopy(peerColor.colors, 0, peerColor.darkColors, 0, 6);
             peerColor.patternColor = s.pattern_color | 0xFF000000;
             peerColor.textColor = s.text_color | 0xFF000000;
+            return peerColor;
+        }
+
+        public static PeerColor inu_fromColors(int[] colors, int[] darkColors) {
+            final PeerColor peerColor = new PeerColor();
+            peerColor.id = -1;
+            peerColor.hidden = true;
+            System.arraycopy(colors, 0, peerColor.colors, 0, 6);
+            System.arraycopy(darkColors, 0, peerColor.darkColors, 0, 6);
             return peerColor;
         }
 
@@ -4573,6 +4613,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public boolean isChatNoForwards(TLRPC.Chat chat) {
+        if (desu.inugram.InuConfig.ALLOW_FORWARD_RESTRICTED.getValue()) return false;
         if (chat == null) {
             return false;
         }
@@ -4598,6 +4639,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public boolean isUserNoForwards(TLRPC.UserFull userFull) {
+        if (desu.inugram.InuConfig.ALLOW_FORWARD_RESTRICTED.getValue()) return false;
         if (userFull == null) {
             return false;
         }
@@ -4733,8 +4775,12 @@ public class MessagesController extends BaseController implements NotificationCe
         if (user == null) {
             return false;
         }
+        desu.inugram.helpers.LocalPremiumHelper.applyToSelfUser(user, currentAccount, fromCache);
+        desu.inugram.helpers.badges.BadgeRegistry.applyTo(user);
+        desu.inugram.helpers.profile.LocalNameHelper.applyTo(user, currentAccount);
         fromCache = fromCache && user.id / 1000 != 333 && user.id != 777000;
         TLRPC.User oldUser = users.get(user.id);
+        if (!fromCache) desu.inugram.helpers.profile.ContactChangesHelper.onUserChanged(currentAccount, oldUser, user);
         if (oldUser == user && !force) {
             return false;
         }
@@ -4888,6 +4934,8 @@ public class MessagesController extends BaseController implements NotificationCe
         if (chat == null) {
             return;
         }
+        desu.inugram.helpers.badges.BadgeRegistry.applyTo(chat);
+        desu.inugram.helpers.profile.LocalNameHelper.applyTo(chat, currentAccount);
         TLRPC.Chat oldChat = chats.get(chat.id);
         if (oldChat == chat) {
             return;
@@ -5472,6 +5520,7 @@ public class MessagesController extends BaseController implements NotificationCe
                     }
                 }
             }
+            return false;
         }
         final TLRPC.ChannelParticipant participant = array.get(uid);
         return participant instanceof TLRPC.TL_channelParticipantAdmin || participant instanceof TLRPC.TL_channelParticipantCreator;
@@ -5492,6 +5541,7 @@ public class MessagesController extends BaseController implements NotificationCe
                     }
                 }
             }
+            return false;
         }
         final TLRPC.ChannelParticipant participant = array.get(uid);
         return participant instanceof TLRPC.TL_channelParticipantCreator;
@@ -5502,6 +5552,11 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public void loadChannelAdmins(long chatId, boolean cache) {
+        // server rejects channelParticipantsAdmins with COMMUNITY_FILTER_INVALID for non-admins of a community
+        final TLRPC.Chat adminsChat = getChat(chatId);
+        if (ChatObject.isCommunity(adminsChat) && !ChatObject.hasAdminRights(adminsChat)) {
+            return;
+        }
         int loadTime = loadingChannelAdmins.get(chatId);
         if ((SystemClock.elapsedRealtime() / 1000) - loadTime < 60) {
             return;
@@ -5612,6 +5667,7 @@ public class MessagesController extends BaseController implements NotificationCe
                     if (old != null) {
                         res.full_chat.inviterId = old.inviterId;
                     }
+                    desu.inugram.helpers.profile.LocalNameHelper.applyTo(res.full_chat, currentAccount);
                     fullChats.put(chatId, res.full_chat);
                     getTranslateController().updateDialogFull(-chatId);
 
@@ -5663,6 +5719,8 @@ public class MessagesController extends BaseController implements NotificationCe
                             dialog.view_forum_as_messages = res.full_chat.view_forum_as_messages;
                             getMessagesStorage().setDialogViewThreadAsMessages(dialogId, res.full_chat.view_forum_as_messages);
                         }
+                    } else {
+                        inu_loadMissingJoinedChannelDialog(chatId);
                     }
                 });
             } else {
@@ -5725,7 +5783,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         getMediaDataController().putBotInfo(user.id, userFull.bot_info);
                     }
                     int index = blockePeers.indexOfKey(user.id);
-                    if (userFull.blocked) {
+                    if (userFull.blocked && !desu.inugram.helpers.security.ParanoiaHelper.isHidden(currentAccount, user.id)) {
                         if (index < 0) {
                             blockePeers.put(user.id, 1);
                             getNotificationCenter().postNotificationName(NotificationCenter.blockedUsersDidLoad);
@@ -5736,6 +5794,8 @@ public class MessagesController extends BaseController implements NotificationCe
                             getNotificationCenter().postNotificationName(NotificationCenter.blockedUsersDidLoad);
                         }
                     }
+                    desu.inugram.helpers.profile.LocalNameHelper.applyTo(userFull, currentAccount);
+                    desu.inugram.helpers.profile.ContactChangesHelper.onFullUserChanged(currentAccount, user.id, fullUsers.get(user.id), userFull);
                     fullUsers.put(user.id, userFull);
                     final boolean contactBlockedChanged = syncUserContactBlocked(user.id, userFull);
                     getTranslateController().updateDialogFull(user.id);
@@ -6021,6 +6081,7 @@ public class MessagesController extends BaseController implements NotificationCe
             settings.business_bot_manage_url = "https://telegram.org/";
         }
         editor.apply();
+        desu.inugram.helpers.chat.UserInfoSaverHelper.onSavePeerSettings(currentAccount, dialogId, settings);
         userPeerSettings.put(dialogId, settings);
         if (spamChanged) {
             getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload);
@@ -6160,9 +6221,9 @@ public class MessagesController extends BaseController implements NotificationCe
     public TLRPC.PeerSettings getPeerSettings(long dialogId) {
         TLRPC.UserFull userFull = getUserFull(dialogId);
         if (userFull != null && userFull.settings != null) {
-            return userFull.settings;
+            return desu.inugram.helpers.chat.UserInfoSaverHelper.onGetPeerSettings(currentAccount, dialogId, userFull.settings);
         }
-        return userPeerSettings.get(dialogId);
+        return desu.inugram.helpers.chat.UserInfoSaverHelper.onGetPeerSettings(currentAccount, dialogId, userPeerSettings.get(dialogId));
     }
 
     public void loadPeerSettings(TLRPC.User currentUser, TLRPC.Chat currentChat) {
@@ -6344,6 +6405,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 if (task != null) {
                     for (int a = 0, N = task.size(); a < N; a++) {
                         ArrayList<Integer> mids = task.valueAt(a);
+                        desu.inugram.helpers.security.SelfDestructHelper.preserveTimedDeletions(currentAccount, task.keyAt(a), mids);
                         deleteMessages(mids, null, null, task.keyAt(a), 0, true, 0, !mids.isEmpty() && mids.get(0) > 0);
                     }
                 }
@@ -6353,7 +6415,7 @@ public class MessagesController extends BaseController implements NotificationCe
                     for (int a = 0, N = taskMedia.size(); a < N; a++) {
                         long dialogId = taskMedia.keyAt(a);
                         ArrayList<Integer> mids = taskMedia.valueAt(a);
-                        if (checkViewer && viewerObject != null && viewerObject.currentAccount == currentAccount && viewerObject.getDialogId() == dialogId && mids.contains(viewerObject.getId())) {
+                        if (checkViewer && viewerObject != null && viewerObject.currentAccount == currentAccount && viewerObject.getDialogId() == dialogId && mids.contains(viewerObject.getId()) && !desu.inugram.helpers.security.SelfDestructHelper.shouldPreserveMedia(dialogId)) {
                             final int id = viewerObject.getId();
                             mids.remove((Integer) id);
                             viewerObject.forceExpired = true;
@@ -6774,7 +6836,10 @@ public class MessagesController extends BaseController implements NotificationCe
         if (blockePeers.indexOfKey(id) >= 0) {
             return;
         }
-        blockePeers.put(id, 1);
+        final boolean hiddenFromBlockList = desu.inugram.helpers.security.ParanoiaHelper.skipBlockedPeer(currentAccount, id);
+        if (!hiddenFromBlockList) {
+            blockePeers.put(id, 1);
+        }
         if (user != null) {
             if (user.bot) {
                 getMediaDataController().removeInline(id);
@@ -6782,7 +6847,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 getMediaDataController().removePeer(id);
             }
         }
-        if (totalBlockedCount >= 0) {
+        if (!hiddenFromBlockList && totalBlockedCount >= 0) {
             totalBlockedCount++;
         }
         getNotificationCenter().postNotificationName(NotificationCenter.blockedUsersDidLoad);
@@ -6967,8 +7032,10 @@ public class MessagesController extends BaseController implements NotificationCe
                 return;
             }
         }
-        totalBlockedCount--;
-        blockePeers.delete(id);
+        if (!desu.inugram.helpers.security.ParanoiaHelper.unskipBlockedPeer(currentAccount, id)) {
+            totalBlockedCount--;
+            blockePeers.delete(id);
+        }
         if (user != null) {
             req.id = getInputPeer(user);
         } else {
@@ -6988,7 +7055,7 @@ public class MessagesController extends BaseController implements NotificationCe
         }
         loadingBlockedPeers = true;
         TLRPC.TL_contacts_getBlocked req = new TLRPC.TL_contacts_getBlocked();
-        req.offset = reset ? 0 : blockePeers.size();
+        req.offset = reset ? 0 : blockePeers.size() + desu.inugram.helpers.security.ParanoiaHelper.getSkippedBlocked(currentAccount);
         req.limit = reset ? 20 : 100;
         getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (response != null) {
@@ -6998,15 +7065,21 @@ public class MessagesController extends BaseController implements NotificationCe
                 getMessagesStorage().putUsersAndChats(res.users, res.chats, true, true);
                 if (reset) {
                     blockePeers.clear();
+                    desu.inugram.helpers.security.ParanoiaHelper.resetSkippedBlocked(currentAccount);
                 }
                 totalBlockedCount = Math.max(res.count, res.blocked.size());
                 blockedEndReached = res.blocked.size() < req.limit;
                 for (int a = 0, N = res.blocked.size(); a < N; a++) {
                     TLRPC.TL_peerBlocked blocked = res.blocked.get(a);
+                    if (desu.inugram.helpers.security.ParanoiaHelper.skipBlockedPeer(currentAccount, MessageObject.getPeerId(blocked.peer_id))) continue;
                     blockePeers.put(MessageObject.getPeerId(blocked.peer_id), 1);
                 }
+                totalBlockedCount = desu.inugram.helpers.security.ParanoiaHelper.adjustBlockedTotal(currentAccount, totalBlockedCount);
                 loadingBlockedPeers = false;
                 getNotificationCenter().postNotificationName(NotificationCenter.blockedUsersDidLoad);
+                if (!blockedEndReached && desu.inugram.helpers.chat.BlockedMessagesHelper.isEnabled()) {
+                    getBlockedPeers(false);
+                }
             }
         }));
     }
@@ -7371,7 +7444,24 @@ public class MessagesController extends BaseController implements NotificationCe
         deleteMessages(messages, randoms, encryptedChat, dialogId, forAll, mode, cacheOnly, taskId, taskRequest, topicId, false, 0);
     }
 
+    public void deleteMessagesFromUser(ArrayList<Integer> messages, ArrayList<Long> randoms, TLRPC.EncryptedChat encryptedChat, long dialogId, int topicId, boolean forAll, int mode) {
+        deleteMessages(messages, randoms, encryptedChat, dialogId, forAll, mode, false, 0, null, topicId, false, 0, true);
+    }
+
     public void deleteMessages(ArrayList<Integer> messages, ArrayList<Long> randoms, TLRPC.EncryptedChat encryptedChat, long dialogId, boolean forAll, int mode, boolean cacheOnly, long taskId, TLObject taskRequest, int topicId, boolean movedToScheduled, int movedToScheduledMessageId) {
+        deleteMessages(messages, randoms, encryptedChat, dialogId, forAll, mode, cacheOnly, taskId, taskRequest, topicId, movedToScheduled, movedToScheduledMessageId, false);
+    }
+
+    public void deleteMessages(ArrayList<Integer> messages, ArrayList<Long> randoms, TLRPC.EncryptedChat encryptedChat, long dialogId, boolean forAll, int mode, boolean cacheOnly, long taskId, TLObject taskRequest, int topicId, boolean movedToScheduled, int movedToScheduledMessageId, boolean userInitiated) {
+        // inu_ chunk to dodge server 100-id limit on TL_*_deleteMessages; secret-chat randoms only travel with first chunk
+        if (taskId == 0 && taskRequest == null && !cacheOnly && messages != null && messages.size() > 100) {
+            int total = messages.size();
+            for (int i = 100; i < total; i += 100) {
+                ArrayList<Integer> chunk = new ArrayList<>(messages.subList(i, Math.min(i + 100, total)));
+                deleteMessages(chunk, null, null, dialogId, forAll, mode, false, 0, null, topicId, false, 0, userInitiated);
+            }
+            messages = new ArrayList<>(messages.subList(0, 100));
+        }
         final boolean scheduled = mode == ChatActivity.MODE_SCHEDULED;
         final boolean quickReplies = mode == ChatActivity.MODE_QUICK_REPLIES;
         final boolean welcomeMessages = mode == ChatActivity.MODE_WELCOME_MESSAGES;
@@ -7417,10 +7507,10 @@ public class MessagesController extends BaseController implements NotificationCe
                 } else {
                     markDialogMessageAsDeleted(dialogId, messages);
                 }
-                getMessagesStorage().markMessagesAsDeleted(dialogId, messages, true, forAll, 0, topicId);
+                getMessagesStorage().markMessagesAsDeleted(dialogId, messages, true, forAll, 0, topicId, userInitiated);
                 getMessagesStorage().updateDialogsWithDeletedMessages(dialogId, channelId, messages, null);
             }
-            getNotificationCenter().postNotificationName(NotificationCenter.messagesDeleted, messages, channelId, scheduled, false, movedToScheduled, movedToScheduledMessageId);
+            getNotificationCenter().postNotificationName(NotificationCenter.messagesDeleted, messages, channelId, scheduled, false, movedToScheduled, movedToScheduledMessageId, null, userInitiated);
         } else {
             if (taskRequest instanceof TLRPC.TL_channels_deleteMessages) {
                 channelId = ((TLRPC.TL_channels_deleteMessages) taskRequest).channel.channel_id;
@@ -7710,7 +7800,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public ArrayList<TLRPC.Dialog> getAllDialogs() {
-        return allDialogs;
+        return desu.inugram.helpers.security.ParanoiaHelper.filterDialogs(currentAccount, allDialogs);
     }
 
     public void putDialogsEndReachedAfterRegistration() {
@@ -7731,7 +7821,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public boolean hasHiddenArchive() {
-        return SharedConfig.archiveHidden && dialogs_dict.get(DialogObject.makeFolderDialogId(1)) != null;
+        return SharedConfig.archiveHidden && dialogs_dict.get(DialogObject.makeFolderDialogId(1)) != null && !desu.inugram.helpers.security.ParanoiaHelper.hidesArchiveFolder(currentAccount, hasArchivedChats);
     }
 
 
@@ -7867,7 +7957,7 @@ public class MessagesController extends BaseController implements NotificationCe
             }
 
             unreadCounts.unreadCount += dialog.unread_count;
-            unreadCounts.mentionCount += dialog.unread_mentions_count;
+            unreadCounts.mentionCount += desu.inugram.helpers.security.GhostHelper.effectiveMentions(dialog);
             unreadCounts.reactionMentionCount += dialog.unread_reactions_count;
             unreadCounts.pollVotesMentionCount += dialog.unread_poll_votes_count;
             if (!unreadCounts.hasUnmutedUnreadDialogs && dialog.unread_count > 0) {
@@ -7902,6 +7992,9 @@ public class MessagesController extends BaseController implements NotificationCe
         ArrayList<TLRPC.Dialog> dialogs = dialogsByFolder.get(folderId);
         if (dialogs == null) {
             return new ArrayList<>();
+        }
+        if (desu.inugram.InuConfig.HIDE_ARCHIVE_FROM_CHAT_LIST.getValue() && folderId != 1) {
+            removeFolder(1);
         }
         return dialogs;
     }
@@ -8107,6 +8200,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     protected void deleteDialog(long did, int first, int onlyHistory, int max_id, boolean revoke, TLRPC.InputPeer peer, long taskId) {
+        desu.inugram.helpers.archive.KeepRemovedChats.forget(currentAccount, did, onlyHistory);
         if (onlyHistory == 2) {
             if (did == getUserConfig().getClientUserId()) {
                 getSavedMessagesController().deleteAllDialogs();
@@ -8345,6 +8439,9 @@ public class MessagesController extends BaseController implements NotificationCe
                     if (newTaskId != 0) {
                         getMessagesStorage().removePendingTask(newTaskId);
                     }
+                    if (error != null && error.code == 400 && onlyHistory == 0) {
+                        desu.inugram.helpers.dialogs.HiddenDialogsHelper.hide(currentAccount, did);
+                    }
                     if (error == null) {
                         TLRPC.TL_messages_affectedHistory res = (TLRPC.TL_messages_affectedHistory) response;
                         if (res.offset > 0) {
@@ -8491,6 +8588,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public void putChatFull(TLRPC.ChatFull chatFull) {
+        desu.inugram.helpers.profile.LocalNameHelper.applyTo(chatFull, currentAccount);
         fullChats.put(chatFull.id, chatFull);
         getTranslateController().updateDialogFull(-chatFull.id);
     }
@@ -8504,6 +8602,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 }
             }
             if (info != null) {
+                desu.inugram.helpers.profile.LocalNameHelper.applyTo(info, currentAccount);
                 if (fullChats.get(chatId) == null) {
                     fullChats.put(chatId, info);
                     getTranslateController().updateDialogFull(-chatId);
@@ -8552,13 +8651,14 @@ public class MessagesController extends BaseController implements NotificationCe
                 }
             }
             if (info != null) {
+                desu.inugram.helpers.profile.LocalNameHelper.applyTo(info, currentAccount);
                 if (fullUsers.get(user.id) == null) {
                     fullUsers.put(user.id, info);
                     getTranslateController().updateDialogFull(user.id);
                     StarsController.getInstance(currentAccount).invalidateProfileGifts(info);
 
                     int index = blockePeers.indexOfKey(user.id);
-                    if (info.blocked) {
+                    if (info.blocked && !desu.inugram.helpers.security.ParanoiaHelper.isHidden(currentAccount, user.id)) {
                         if (index < 0) {
                             blockePeers.put(user.id, 1);
                             getNotificationCenter().postNotificationName(NotificationCenter.blockedUsersDidLoad);
@@ -8956,6 +9056,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 AndroidUtilities.runOnUIThread(() -> applyServerSuggestions(null, null, null));
             } else if (response instanceof TLRPC.TL_help_promoData) {
                 TLRPC.TL_help_promoData res = (TLRPC.TL_help_promoData) response;
+                desu.inugram.helpers.dialogs.SuggestionFilter.filterPromoData(res);
 
                 long did;
                 if (res.peer == null) {
@@ -9813,13 +9914,15 @@ public class MessagesController extends BaseController implements NotificationCe
                             if (!res.dialogs.isEmpty()) {
                                 TLRPC.Dialog dialog = res.dialogs.get(0);
 
-                                if (dialog.top_message != 0) {
+                                if (dialog.top_message != 0 && (chat == null || !ChatObject.isNotInChat(chat))) {
                                     TLRPC.TL_messages_dialogs dialogs = new TLRPC.TL_messages_dialogs();
                                     dialogs.chats = res.chats;
                                     dialogs.users = res.users;
                                     dialogs.dialogs = res.dialogs;
                                     dialogs.messages = res.messages;
                                     getMessagesStorage().putDialogs(dialogs, 2);
+                                } else if (dialog.top_message != 0) {
+                                    getMessagesStorage().inu_createFirstHoles(dialogId, dialog.top_message);
                                 }
 
                                 loadMessagesInternal(dialogId, mergeDialogId, loadInfo, count, max_id, offset_date, false, minDate, classGuid, load_type, dialog.top_message, 0, threadMessageId, loadIndex, first_unread, dialog.unread_count, last_date, queryFromServer, dialog.unread_mentions_count, false, processMessages, isTopic, null, 0L);
@@ -9860,6 +9963,9 @@ public class MessagesController extends BaseController implements NotificationCe
                         removeDeletedMessagesFromArray(dialogId, res.messages);
                         if (res.messages.size() > count) {
                             res.messages.remove(0);
+                        }
+                        if (mode == 0 && dialogId < 0 && ChatObject.isChannel(getChat(-dialogId))) {
+                            getMessagesStorage().inu_deleteMessagesMissingFromHistory(dialogId, res.messages);
                         }
                         int mid = max_id;
                         if (offset_date != 0 && !res.messages.isEmpty()) {
@@ -10045,6 +10151,22 @@ public class MessagesController extends BaseController implements NotificationCe
         }
         final boolean isInitialLoading = offset_date == 0 && max_id == 0;
         final boolean reload;
+        // a non-member channel (link/preview) opened at an old read position has a stale dialog top, and
+        // getChannelDifference returns empty for non-members, so newer messages never sync. two fixes:
+        final TLRPC.Chat nonMemberChat = dialogId < 0 ? getChat(-dialogId) : null;
+        final boolean nonMemberChannel = ChatObject.isChannel(nonMemberChat) && ChatObject.isNotInChat(nonMemberChat);
+        // 1. the stale dialog top must not reach ChatActivity as last_message_id on the cache around/unread
+        //    load: it latches forwardEndReached (a delivered message id == last_message_id) and kills forward
+        //    loading for good. hand it 0 (unknown) so forward pagination runs until the server runs dry.
+        final boolean nonMemberChannelStaleTop = isCache && nonMemberChannel && (load_type == LOAD_AROUND_MESSAGE || load_type == LOAD_FROM_UNREAD);
+        // 2. no hole exists above the cache edge for non-members (putDialogs is skipped), so a short forward
+        //    cache page never falls back to the server; treat it as a cache miss so the server keeps filling.
+        final boolean nonMemberChannelForward = isCache && nonMemberChannel && load_type == LOAD_FORWARD && resCount < count;
+        // 3. "load latest" (go-to-bottom / open-at-bottom) trusts the cache's newest page as the channel top,
+        //    but for a non-member that's just the cache edge — it latches forwardEndReached. force a server
+        //    fetch for the real newest and suppress the stale cache delivery so only the server result lands.
+        final boolean nonMemberChannelLatest = isCache && nonMemberChannel && load_type == LOAD_BACKWARD && isInitialLoading;
+        final int deliveredLastMessageId = nonMemberChannelStaleTop || nonMemberChannelLatest ? 0 : last_message_id;
         final LongSparseArray<TLRPC.User> usersDict = new LongSparseArray<>();
         final LongSparseArray<TLRPC.Chat> chatsDict = new LongSparseArray<>();
         for (int a = 0; a < messagesRes.users.size(); a++) {
@@ -10066,7 +10188,7 @@ public class MessagesController extends BaseController implements NotificationCe
         } else if (mode == ChatActivity.MODE_SAVED) {
             reload = resCount == 0 && (!isInitialLoading || (SystemClock.elapsedRealtime() - lastSavedServerQueryTime.get(threadMessageId, 0L)) > 60 * 1000 || isCache);
         } else {
-            reload = resCount == 0 && (!isInitialLoading || (SystemClock.elapsedRealtime() - lastServerQueryTime.get(dialogId, 0L)) > 60 * 1000 || (isCache && isTopic));
+            reload = (resCount == 0 || nonMemberChannelForward || nonMemberChannelLatest) && (!isInitialLoading || nonMemberChannelLatest || (SystemClock.elapsedRealtime() - lastServerQueryTime.get(dialogId, 0L)) > 60 * 1000 || (isCache && isTopic));
         }
         if (!DialogObject.isEncryptedDialog(dialogId) && isCache && reload) {
             if (mode == ChatActivity.MODE_SCHEDULED) {
@@ -10126,8 +10248,10 @@ public class MessagesController extends BaseController implements NotificationCe
                 }
             }
             final long finalHash = hash;
-            AndroidUtilities.runOnUIThread(() -> loadMessagesInternal(dialogId, mergeDialogId, false, count, load_type == LOAD_FROM_UNREAD && queryFromServer ? first_unread : max_id, offset_date, false, 0, classGuid, load_type, last_message_id, mode, threadMessageId, loadIndex, first_unread, unread_count, last_date, queryFromServer, mentionsCount, true, needProcess, isTopic, loaderLogger, finalHash));
-            if (messagesRes.messages.isEmpty()) {
+            AndroidUtilities.runOnUIThread(() -> loadMessagesInternal(dialogId, mergeDialogId, false, count, load_type == LOAD_FROM_UNREAD && queryFromServer ? first_unread : max_id, offset_date, false, 0, classGuid, load_type, deliveredLastMessageId, mode, threadMessageId, loadIndex, first_unread, unread_count, last_date, queryFromServer, mentionsCount, true, needProcess, isTopic, loaderLogger, finalHash));
+            // don't deliver the stale cache "latest" page: it would make the chat treat the cache edge as the
+            // channel bottom (clearChatData → forwardEndReached). let the server reload above land instead.
+            if (messagesRes.messages.isEmpty() || nonMemberChannelLatest) {
                 return;
             }
         }
@@ -10308,11 +10432,11 @@ public class MessagesController extends BaseController implements NotificationCe
                     if (!needProcess) {
                         getNotificationCenter().postNotificationName(NotificationCenter.messagesDidLoadWithoutProcess, classGuid, resCount, isCache, isEnd, last_message_id);
                     } else {
-                        getNotificationCenter().postNotificationName(NotificationCenter.messagesDidLoad, dialogId, count, objects, isCache, finalFirst_unread_final, last_message_id, unread_count, last_date, load_type, isEnd, classGuid, loadIndex, max_id, mentionsCount, mode);
+                        getNotificationCenter().postNotificationName(NotificationCenter.messagesDidLoad, dialogId, count, objects, isCache, finalFirst_unread_final, deliveredLastMessageId, unread_count, last_date, load_type, isEnd, classGuid, loadIndex, max_id, mentionsCount, mode);
                     }
                 }, classGuid, loaderLogger);
             } else {
-                getNotificationCenter().postNotificationName(NotificationCenter.messagesDidLoad, dialogId, count, objects, isCache, first_unread_final, last_message_id, unread_count, last_date, load_type, isEnd, classGuid, loadIndex, max_id, mentionsCount, mode);
+                getNotificationCenter().postNotificationName(NotificationCenter.messagesDidLoad, dialogId, count, objects, isCache, first_unread_final, deliveredLastMessageId, unread_count, last_date, load_type, isEnd, classGuid, loadIndex, max_id, mentionsCount, mode);
             }
 
             if (!messagesToReload.isEmpty()) {
@@ -10828,6 +10952,14 @@ public class MessagesController extends BaseController implements NotificationCe
         getNotificationsController().deleteAllNotificationChannels();
     }
 
+    public void inu_loadMissingJoinedChannelDialog(long channelId) {
+        TLRPC.Chat chat = getChat(channelId);
+        if (dialogs_dict.get(-channelId) == null && chat instanceof TLRPC.TL_channel &&
+                !chat.min && chat.access_hash != 0 && !ChatObject.isNotInChat(chat) && !ChatObject.isMonoForum(chat)) {
+            loadUnknownDialog(getInputPeer(-channelId), 0);
+        }
+    }
+
     protected void loadUnknownDialog(final TLRPC.InputPeer peer, long taskId) {
         if (peer == null) {
             return;
@@ -10877,6 +11009,85 @@ public class MessagesController extends BaseController implements NotificationCe
                 getMessagesStorage().removePendingTask(newTaskId);
             }
             gettingUnknownDialogs.delete(dialogId);
+        });
+    }
+
+    public boolean inu_putStubDialog(long dialogId, int folderId) {
+        if (dialogs_dict.indexOfKey(dialogId) >= 0) {
+            return false;
+        }
+        TLRPC.Dialog dialog = new TLRPC.TL_dialog();
+        dialog.id = dialogId;
+        dialog.folder_id = folderId;
+        dialog.flags = ChatObject.isChannel(getChat(-dialogId)) ? 1 : 0;
+        dialogs_dict.put(dialogId, dialog);
+        allDialogs.add(dialog);
+        sortDialogs(null);
+        return true;
+    }
+
+    public void inu_loadDialog(long dialogId, Runnable onLoaded) {
+        if (dialogs_dict.indexOfKey(dialogId) >= 0 || inu_loadingDialogs.indexOfKey(dialogId) >= 0) {
+            return;
+        }
+        inu_loadingDialogs.put(dialogId, true);
+        getMessagesStorage().getDialogFolderId(dialogId, folderId -> {
+            if (folderId != -1) {
+                inu_loadingDialogs.delete(dialogId);
+                if (inu_putStubDialog(dialogId, folderId)) {
+                    getMessagesStorage().inu_loadDialogFromCache(dialogId);
+                    onLoaded.run();
+                }
+                return;
+            }
+            TLRPC.InputPeer peer = DialogObject.isEncryptedDialog(dialogId) ? null : getInputPeer(dialogId);
+            if (peer == null || peer instanceof TLRPC.TL_inputPeerEmpty) {
+                inu_loadingDialogs.delete(dialogId);
+                return;
+            }
+            TLRPC.TL_messages_getPeerDialogs req = new TLRPC.TL_messages_getPeerDialogs();
+            TLRPC.TL_inputDialogPeer inputDialogPeer = new TLRPC.TL_inputDialogPeer();
+            inputDialogPeer.peer = peer;
+            req.peers.add(inputDialogPeer);
+            getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+                inu_loadingDialogs.delete(dialogId);
+                if (!(response instanceof TLRPC.TL_messages_peerDialogs)) {
+                    return;
+                }
+                TLRPC.TL_messages_peerDialogs res = (TLRPC.TL_messages_peerDialogs) response;
+                if (res.dialogs.size() != 1) {
+                    return;
+                }
+                TLRPC.Dialog dialog = res.dialogs.get(0);
+                DialogObject.initDialog(dialog);
+                if (dialog.id != dialogId || dialog.top_message == 0) {
+                    return;
+                }
+                if (dialogId < 0) {
+                    TLRPC.Chat chat = null;
+                    for (TLRPC.Chat c : res.chats) {
+                        if (c.id == -dialogId) {
+                            chat = c;
+                            break;
+                        }
+                    }
+                    if (ChatObject.isNotInChat(chat) || chat.migrated_to != null) {
+                        return;
+                    }
+                }
+                if (!inu_putStubDialog(dialogId, dialog.folder_id)) {
+                    return;
+                }
+                TLRPC.TL_messages_dialogs dialogs = new TLRPC.TL_messages_dialogs();
+                dialogs.dialogs.addAll(res.dialogs);
+                dialogs.messages.addAll(res.messages);
+                dialogs.users.addAll(res.users);
+                dialogs.chats.addAll(res.chats);
+                getMessagesStorage().putDialogs(dialogs, 3);
+                applyDialogsNotificationsSettings(dialogs.dialogs);
+                processDialogsUpdate(dialogs, null, false);
+                onLoaded.run();
+            }));
         });
     }
 
@@ -11565,6 +11776,7 @@ public class MessagesController extends BaseController implements NotificationCe
             for (int a = 0; a < dialogsRes.dialogs.size(); a++) {
                 TLRPC.Dialog d = dialogsRes.dialogs.get(a);
                 DialogObject.initDialog(d);
+                desu.inugram.helpers.security.GhostHelper.preserveDialogRead(currentAccount, d);
                 if (d.id == 0) {
                     continue;
                 }
@@ -11599,14 +11811,14 @@ public class MessagesController extends BaseController implements NotificationCe
                         if (!chat.megagroup) {
                             allowCheck = false;
                         }
-                        if (ChatObject.isNotInChat(chat) && (promoDialogId == 0 || promoDialogId != d.id)) {
+                        if (desu.inugram.helpers.archive.KeepRemovedChats.notInChat(currentAccount, chat) && (promoDialogId == 0 || promoDialogId != d.id)) {
                             continue;
                         }
                     }
                     channelsPts.put(-d.id, d.pts);
                 } else if (DialogObject.isChatDialog(d.id)) {
                     TLRPC.Chat chat = chatsDict.get(-d.id);
-                    if (chat != null && (chat.migrated_to != null || ChatObject.isNotInChat(chat))) {
+                    if (chat != null && (chat.migrated_to != null || desu.inugram.helpers.archive.KeepRemovedChats.notInChat(currentAccount, chat))) {
                         continue;
                     }
                 }
@@ -12010,6 +12222,9 @@ public class MessagesController extends BaseController implements NotificationCe
                     long dialogId = dialogsMentionsToUpdate.keyAt(a);
                     TLRPC.Dialog currentDialog = dialogs_dict.get(dialogId);
                     if (currentDialog != null) {
+                        if (desu.inugram.helpers.DebugLogUtils.isEnabled()) {
+                            FileLog.d("InuMn dialog read update did=" + dialogId + " " + currentDialog.unread_mentions_count + " -> " + dialogsMentionsToUpdate.valueAt(a));
+                        }
                         currentDialog.unread_mentions_count = dialogsMentionsToUpdate.valueAt(a);
                         if (createdDialogMainThreadIds.contains(currentDialog.id)) {
                             getNotificationCenter().postNotificationName(NotificationCenter.updateMentionsCount, currentDialog.id, 0L, currentDialog.unread_mentions_count);
@@ -12028,6 +12243,7 @@ public class MessagesController extends BaseController implements NotificationCe
                     }
                 }
             }
+            filterDialogsChanged |= desu.inugram.helpers.dialogs.UnreadFirstHelper.resortOnRead();
             if (filterDialogsChanged) {
                 sortDialogs(null);
                 getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload);
@@ -12174,12 +12390,12 @@ public class MessagesController extends BaseController implements NotificationCe
                 if (promoDialogId == 0 || promoDialogId != message.dialog_id) {
                     if (message.peer_id != null && message.peer_id.channel_id != 0) {
                         TLRPC.Chat chat = chatsDict.get(message.peer_id.channel_id);
-                        if (chat != null && ChatObject.isNotInChat(chat)) {
+                        if (chat != null && desu.inugram.helpers.archive.KeepRemovedChats.notInChat(currentAccount, chat)) {
                             continue;
                         }
                     } else if (message.peer_id != null && message.peer_id.chat_id != 0) {
                         TLRPC.Chat chat = chatsDict.get(message.peer_id.chat_id);
-                        if (chat != null && (chat.migrated_to != null || ChatObject.isNotInChat(chat))) {
+                        if (chat != null && (chat.migrated_to != null || desu.inugram.helpers.archive.KeepRemovedChats.notInChat(currentAccount, chat))) {
                             continue;
                         }
                     }
@@ -12199,15 +12415,16 @@ public class MessagesController extends BaseController implements NotificationCe
             for (int a = 0; a < dialogsRes.dialogs.size(); a++) {
                 TLRPC.Dialog d = dialogsRes.dialogs.get(a);
                 DialogObject.initDialog(d);
+                desu.inugram.helpers.security.GhostHelper.preserveDialogRead(currentAccount, d);
                 if (promoDialogId == 0 || promoDialogId != d.id) {
                     if (DialogObject.isChannel(d)) {
                         TLRPC.Chat chat = chatsDict.get(-d.id);
-                        if (chat != null && ChatObject.isNotInChat(chat)) {
+                        if (chat != null && desu.inugram.helpers.archive.KeepRemovedChats.notInChat(currentAccount, chat)) {
                             continue;
                         }
                     } else if (DialogObject.isChatDialog(d.id)) {
                         TLRPC.Chat chat = chatsDict.get(-d.id);
-                        if (chat != null && (chat.migrated_to != null || ChatObject.isNotInChat(chat))) {
+                        if (chat != null && (chat.migrated_to != null || desu.inugram.helpers.archive.KeepRemovedChats.notInChat(currentAccount, chat))) {
                             continue;
                         }
                     }
@@ -12300,12 +12517,18 @@ public class MessagesController extends BaseController implements NotificationCe
                         }
                         currentDialog.unread_count = value.unread_count;
                         if (currentDialog.unread_mentions_count != value.unread_mentions_count) {
+                            if (desu.inugram.helpers.DebugLogUtils.isEnabled()) {
+                                FileLog.d("InuMn dialogs update did=" + currentDialog.id + " " + currentDialog.unread_mentions_count + " -> " + value.unread_mentions_count + " fromCache=" + fromCache);
+                            }
                             currentDialog.unread_mentions_count = value.unread_mentions_count;
                             if (createdDialogMainThreadIds.contains(currentDialog.id)) {
                                 getNotificationCenter().postNotificationName(NotificationCenter.updateMentionsCount, currentDialog.id, 0L, currentDialog.unread_mentions_count);
                             }
                         }
-                        if (currentDialog.unread_reactions_count != value.unread_reactions_count) {
+                        if (currentDialog.unread_reactions_count != value.unread_reactions_count && desu.inugram.helpers.chat.ReactionDebugHelper.isEnabled()) {
+                            FileLog.d("InuRx dialogs update did=" + currentDialog.id + " " + currentDialog.unread_reactions_count + " -> " + value.unread_reactions_count + " fromCache=" + fromCache + (fromCache ? " ignored" : ""));
+                        }
+                        if (!fromCache && currentDialog.unread_reactions_count != value.unread_reactions_count) {
                             currentDialog.unread_reactions_count = value.unread_reactions_count;
                             getNotificationCenter().postNotificationName(NotificationCenter.dialogsUnreadReactionsCounterChanged, currentDialog.id, 0L, currentDialog.unread_reactions_count, null);
                         }
@@ -12502,7 +12725,13 @@ public class MessagesController extends BaseController implements NotificationCe
         if (messageObject.scheduled) {
             return;
         }
+        if (desu.inugram.helpers.security.SelfDestructHelper.shouldSkipViewed(messageObject)) {
+            return;
+        }
         ArrayList<Integer> arrayList = new ArrayList<>();
+        if (desu.inugram.helpers.DebugLogUtils.isEnabled()) {
+            FileLog.d("InuMn mark content read did=" + messageObject.getDialogId() + " mid=" + messageObject.getId() + " mentioned=" + messageObject.messageOwner.mentioned + " from " + desu.inugram.helpers.DebugLogUtils.getCaller());
+        }
         if (messageObject.messageOwner.mentioned) {
             getMessagesStorage().markMentionMessageAsRead(-messageObject.messageOwner.peer_id.channel_id, messageObject.getId(), messageObject.getDialogId());
         }
@@ -12537,6 +12766,9 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public void markMentionMessageAsRead(int mid, long channelId, long did) {
+        if (desu.inugram.helpers.DebugLogUtils.isEnabled()) {
+            FileLog.d("InuMn mark read did=" + did + " mid=" + mid + " channel=" + channelId + " from " + desu.inugram.helpers.DebugLogUtils.getCaller());
+        }
         getMessagesStorage().markMentionMessageAsRead(-channelId, mid, did);
         if (channelId != 0) {
             TLRPC.TL_channels_readMessageContents req = new TLRPC.TL_channels_readMessageContents();
@@ -12557,6 +12789,415 @@ public class MessagesController extends BaseController implements NotificationCe
                     processNewDifferenceParams(-1, res.pts, -1, res.pts_count);
                 }
             });
+        }
+    }
+
+    private final ConcurrentHashMap<String, Integer> inu_pendingReactionReads = new ConcurrentHashMap<>();
+    private final Set<String> inu_newUnreadReactions = ConcurrentHashMap.newKeySet();
+    private final ConcurrentHashMap<Long, Integer> inu_reactionReadSeq = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Integer> inu_reactionReadTimes = new ConcurrentHashMap<>();
+
+    private void inu_rememberReactionsRead(long dialogId, int messageId) {
+        inu_reactionReadTimes.merge(dialogId + "_" + messageId, getConnectionsManager().getCurrentTime(), Math::max);
+    }
+
+    public void inu_keepReadReactions(long dialogId, int messageId, TLRPC.MessageReactions reactions) {
+        if (reactions == null || reactions.recent_reactions == null) {
+            return;
+        }
+        final int readTime = Math.max(inu_reactionReadTimes.getOrDefault(dialogId + "_" + messageId, 0), inu_reactionReadTimes.getOrDefault(dialogId + "_0", 0));
+        boolean changed = false;
+        for (int i = 0; i < reactions.recent_reactions.size(); i++) {
+            TLRPC.MessagePeerReaction reaction = reactions.recent_reactions.get(i);
+            if (reaction.unread && reaction.date < readTime) {
+                reaction.unread = false;
+                changed = true;
+            }
+        }
+        if (changed && desu.inugram.helpers.chat.ReactionDebugHelper.isEnabled()) {
+            FileLog.d("InuRx kept read reactions did=" + dialogId + " mid=" + messageId + " readTime=" + readTime + " from " + desu.inugram.helpers.chat.ReactionDebugHelper.caller());
+        }
+    }
+
+    private void inu_bumpReactionReadSeq(long dialogId) {
+        inu_reactionReadSeq.merge(dialogId, 1, Integer::sum);
+    }
+
+    private int inu_getReactionReadSeq(long dialogId) {
+        return inu_reactionReadSeq.getOrDefault(dialogId, 0);
+    }
+
+    private boolean inu_retryReactionsReloadIfStale(long dialogId, long topicId, int readSeq, ArrayList<Integer> newUnreadMessages) {
+        if (readSeq == inu_getReactionReadSeq(dialogId)) {
+            return false;
+        }
+        if (desu.inugram.helpers.chat.ReactionDebugHelper.isEnabled()) {
+            FileLog.d("InuRx reload raced with read, retrying did=" + dialogId + " topic=" + topicId);
+        }
+        checkUnreadReactionsInternal2(dialogId, topicId, true, false, 0, newUnreadMessages);
+        return true;
+    }
+
+    public void inu_markMessageReactionsAsRead(long dialogId, long topicId, int messageId, boolean hadUnread) {
+        final boolean debug = desu.inugram.helpers.chat.ReactionDebugHelper.isEnabled();
+        final boolean report = messageId > 0 && !DialogObject.isEncryptedDialog(dialogId);
+        final boolean[] needRepair = new boolean[1];
+        getMessagesStorage().inu_markMessageReactionsAsRead(dialogId, topicId, messageId, rowState -> {
+            final String action;
+            if (hadUnread && rowState == 1) {
+                action = "decrement";
+                checkUnreadReactionsInternal2(dialogId, topicId, false, true, -1, null);
+            } else if (!hadUnread || rowState == -1) {
+                action = "repair";
+                if (report) {
+                    needRepair[0] = true;
+                } else {
+                    inu_repairUnreadReactionsCount(dialogId, topicId);
+                }
+            } else {
+                action = "none";
+                inu_postUnreadReactionsCount(dialogId, topicId);
+            }
+            if (debug) {
+                FileLog.d("InuRx read accounting did=" + dialogId + " topic=" + topicId + " mid=" + messageId + " hadUnread=" + hadUnread + " rowState=" + rowState + " action=" + action);
+            }
+        });
+        if (!report) {
+            return;
+        }
+        if (debug) {
+            FileLog.d("InuRx report read did=" + dialogId + " topic=" + topicId + " mid=" + messageId + " from " + desu.inugram.helpers.chat.ReactionDebugHelper.caller());
+        }
+        final TLObject request;
+        TLRPC.Chat chat = DialogObject.isChatDialog(dialogId) ? getChat(-dialogId) : null;
+        if (ChatObject.isChannel(chat)) {
+            TLRPC.TL_channels_readMessageContents req = new TLRPC.TL_channels_readMessageContents();
+            req.channel = getInputChannel(chat);
+            req.id.add(messageId);
+            request = req;
+        } else {
+            TLRPC.TL_messages_readMessageContents req = new TLRPC.TL_messages_readMessageContents();
+            req.id.add(messageId);
+            request = req;
+        }
+        final String key = dialogId + "_" + messageId;
+        inu_rememberReactionsRead(dialogId, messageId);
+        inu_pendingReactionReads.merge(key, 1, Integer::sum);
+        inu_bumpReactionReadSeq(dialogId);
+        getConnectionsManager().sendRequest(request, (response, error) -> {
+            inu_pendingReactionReads.computeIfPresent(key, (k, v) -> v > 1 ? v - 1 : null);
+            inu_bumpReactionReadSeq(dialogId);
+            if (debug) {
+                FileLog.d("InuRx report read result did=" + dialogId + " mid=" + messageId + " error=" + (error == null ? null : error.text));
+            }
+            if (response instanceof TLRPC.TL_messages_affectedMessages) {
+                TLRPC.TL_messages_affectedMessages res = (TLRPC.TL_messages_affectedMessages) response;
+                processNewDifferenceParams(-1, res.pts, -1, res.pts_count);
+            }
+            getMessagesStorage().getStorageQueue().postRunnable(() -> {
+                if (needRepair[0]) {
+                    inu_repairUnreadReactionsCount(dialogId, topicId);
+                }
+            });
+        });
+    }
+
+    private void inu_repairUnreadReactionsCount(long dialogId, long topicId) {
+        int count = getMessagesStorage().inu_getUnreadReactionsCountSync(dialogId, topicId);
+        if (desu.inugram.helpers.chat.ReactionDebugHelper.isEnabled()) {
+            FileLog.d("InuRx repair did=" + dialogId + " topic=" + topicId + " localCount=" + count + " reload=" + (count != 0));
+        }
+        if (count != 0) {
+            checkUnreadReactionsInternal2(dialogId, topicId, true, false, 0, null);
+        } else {
+            inu_postUnreadReactionsCount(dialogId, topicId);
+        }
+    }
+
+    private final Set<String> inu_pendingEditReactionReloads = ConcurrentHashMap.newKeySet();
+
+    private void inu_checkEditedReactionsRead(long dialogId, ArrayList<MessageObject> edited) {
+        StringBuilder ids = null;
+        for (int i = 0; i < edited.size(); i++) {
+            TLRPC.Message message = edited.get(i).messageOwner;
+            if (message.reactions != null && message.reactions.min || MessageObject.hasUnreadReactions(message)) {
+                continue;
+            }
+            if (ids == null) {
+                ids = new StringBuilder();
+            } else {
+                ids.append(", ");
+            }
+            ids.append(message.id);
+        }
+        if (ids == null) {
+            return;
+        }
+        final String idsFinal = ids.toString();
+        getMessagesStorage().getStorageQueue().postRunnable(() -> {
+            final ArrayList<Long> topics = new ArrayList<>();
+            SQLiteCursor cursor = null;
+            try {
+                cursor = getMessagesStorage().getDatabase().queryFinalized(String.format(Locale.US, "SELECT message_id FROM reaction_mentions WHERE message_id IN (%s) AND dialog_id = %d AND state = 1 LIMIT 1", idsFinal, dialogId));
+                if (cursor.next()) {
+                    topics.add(0L);
+                }
+                cursor.dispose();
+                cursor = getMessagesStorage().getDatabase().queryFinalized(String.format(Locale.US, "SELECT DISTINCT topic_id FROM reaction_mentions_topics WHERE message_id IN (%s) AND dialog_id = %d AND state = 1", idsFinal, dialogId));
+                while (cursor.next()) {
+                    topics.add(cursor.longValue(0));
+                }
+            } catch (Exception e) {
+                FileLog.e(e);
+            } finally {
+                if (cursor != null) {
+                    cursor.dispose();
+                }
+            }
+            final boolean debug = desu.inugram.helpers.chat.ReactionDebugHelper.isEnabled();
+            if (debug) {
+                FileLog.d("InuRx edit without unread flags did=" + dialogId + " mids=[" + idsFinal + "] unreadRowTopics=" + topics);
+            }
+            for (int i = 0; i < topics.size(); i++) {
+                final long topicId = topics.get(i);
+                final String key = dialogId + "_" + topicId;
+                if (!inu_pendingEditReactionReloads.add(key)) {
+                    continue;
+                }
+                getMessagesStorage().getStorageQueue().postRunnable(() -> {
+                    inu_pendingEditReactionReloads.remove(key);
+                    if (debug) {
+                        FileLog.d("InuRx edit reload did=" + dialogId + " topic=" + topicId);
+                    }
+                    checkUnreadReactionsInternal2(dialogId, topicId, true, false, 0, null);
+                }, 1000);
+            }
+        });
+    }
+
+    private void inu_postUnreadReactionsCount(long dialogId, long topicId) {
+        AndroidUtilities.runOnUIThread(() -> {
+            final int count;
+            if (topicId == 0) {
+                TLRPC.Dialog dialog = dialogs_dict.get(dialogId);
+                if (dialog == null) {
+                    return;
+                }
+                count = dialog.unread_reactions_count;
+            } else {
+                TLRPC.TL_forumTopic topic = getTopicsController().findTopic(-dialogId, topicId);
+                if (topic == null) {
+                    return;
+                }
+                count = topic.unread_reactions_count;
+            }
+            getNotificationCenter().postNotificationName(NotificationCenter.dialogsUnreadReactionsCounterChanged, dialogId, topicId, count, null);
+        });
+    }
+
+    public static class inu_SentReactions {
+        final String key;
+        final ArrayList<TLRPC.ReactionCount> chosen = new ArrayList<>();
+        final ArrayList<TLRPC.MessagePeerReaction> own = new ArrayList<>();
+        volatile long until = SystemClock.elapsedRealtime() + 15000;
+
+        inu_SentReactions(String key) {
+            this.key = key;
+        }
+    }
+
+    private final ConcurrentHashMap<String, inu_SentReactions> inu_sentReactions = new ConcurrentHashMap<>();
+
+    public inu_SentReactions inu_trackSentReactions(long dialogId, int messageId, TLRPC.MessageReactions local) {
+        inu_SentReactions sent = new inu_SentReactions(dialogId + "_" + messageId);
+        if (local != null) {
+            final long selfId = getUserConfig().getClientUserId();
+            for (int i = 0; i < local.results.size(); i++) {
+                TLRPC.ReactionCount result = local.results.get(i);
+                if (result.chosen) {
+                    TLRPC.TL_reactionCount copy = new TLRPC.TL_reactionCount();
+                    copy.flags = 1;
+                    copy.chosen = true;
+                    copy.chosen_order = result.chosen_order;
+                    copy.reaction = result.reaction;
+                    copy.count = result.count;
+                    sent.chosen.add(copy);
+                }
+            }
+            for (int i = 0; i < local.recent_reactions.size(); i++) {
+                TLRPC.MessagePeerReaction reaction = local.recent_reactions.get(i);
+                if (MessageObject.getPeerId(reaction.peer_id) == selfId && inu_findReactionCount(sent.chosen, reaction.reaction) != null) {
+                    TLRPC.TL_messagePeerReaction copy = new TLRPC.TL_messagePeerReaction();
+                    copy.flags = reaction.flags & ~2;
+                    copy.big = reaction.big;
+                    copy.peer_id = reaction.peer_id;
+                    copy.reaction = reaction.reaction;
+                    copy.date = reaction.date;
+                    sent.own.add(copy);
+                }
+            }
+        }
+        inu_sentReactions.put(sent.key, sent);
+        return sent;
+    }
+
+    public void inu_finishSentReactions(inu_SentReactions sent, boolean ok) {
+        if (ok) {
+            sent.until = SystemClock.elapsedRealtime() + 10000;
+        } else {
+            inu_sentReactions.remove(sent.key, sent);
+        }
+    }
+
+    private static TLRPC.ReactionCount inu_findReactionCount(ArrayList<TLRPC.ReactionCount> results, TLRPC.Reaction reaction) {
+        for (int i = 0; i < results.size(); i++) {
+            if (ReactionsLayoutInBubble.equalsTLReaction(results.get(i).reaction, reaction)) {
+                return results.get(i);
+            }
+        }
+        return null;
+    }
+
+    public void inu_keepSentReactions(long dialogId, int messageId, TLRPC.TL_messageReactions reactions) {
+        final String key = dialogId + "_" + messageId;
+        inu_SentReactions sent = inu_sentReactions.get(key);
+        if (sent == null || reactions == null || reactions.min) {
+            return;
+        }
+        if (SystemClock.elapsedRealtime() > sent.until) {
+            inu_sentReactions.remove(key, sent);
+            return;
+        }
+        final boolean debug = desu.inugram.helpers.chat.ReactionDebugHelper.isEnabled();
+        final String before = debug ? desu.inugram.helpers.chat.ReactionDebugHelper.describe(reactions) : null;
+        boolean changed = false;
+        for (int i = reactions.results.size() - 1; i >= 0; i--) {
+            TLRPC.ReactionCount result = reactions.results.get(i);
+            if (result.chosen && inu_findReactionCount(sent.chosen, result.reaction) == null) {
+                result.chosen = false;
+                result.flags &= ~1;
+                result.count--;
+                if (result.count <= 0) {
+                    reactions.results.remove(i);
+                }
+                changed = true;
+            }
+        }
+        for (int i = 0; i < sent.chosen.size(); i++) {
+            TLRPC.ReactionCount expected = sent.chosen.get(i);
+            TLRPC.ReactionCount result = inu_findReactionCount(reactions.results, expected.reaction);
+            if (result == null) {
+                TLRPC.TL_reactionCount copy = new TLRPC.TL_reactionCount();
+                copy.flags = 1;
+                copy.chosen = true;
+                copy.chosen_order = expected.chosen_order;
+                copy.reaction = expected.reaction;
+                copy.count = expected.count;
+                reactions.results.add(copy);
+                changed = true;
+            } else if (!result.chosen || result.count < expected.count) {
+                result.flags |= 1;
+                result.chosen = true;
+                result.chosen_order = expected.chosen_order;
+                result.count = Math.max(result.count, expected.count);
+                changed = true;
+            }
+        }
+        final long selfId = getUserConfig().getClientUserId();
+        for (int i = reactions.recent_reactions.size() - 1; i >= 0; i--) {
+            TLRPC.MessagePeerReaction reaction = reactions.recent_reactions.get(i);
+            if (MessageObject.getPeerId(reaction.peer_id) == selfId && inu_findReactionCount(sent.chosen, reaction.reaction) == null) {
+                reactions.recent_reactions.remove(i);
+                changed = true;
+            }
+        }
+        for (int i = 0; i < sent.own.size(); i++) {
+            TLRPC.MessagePeerReaction own = sent.own.get(i);
+            boolean found = false;
+            for (int j = 0; j < reactions.recent_reactions.size() && !found; j++) {
+                TLRPC.MessagePeerReaction reaction = reactions.recent_reactions.get(j);
+                found = MessageObject.getPeerId(reaction.peer_id) == selfId && ReactionsLayoutInBubble.equalsTLReaction(reaction.reaction, own.reaction);
+            }
+            if (!found) {
+                TLRPC.TL_messagePeerReaction copy = new TLRPC.TL_messagePeerReaction();
+                copy.flags = own.flags;
+                copy.big = own.big;
+                copy.peer_id = own.peer_id;
+                copy.reaction = own.reaction;
+                copy.date = own.date;
+                reactions.recent_reactions.add(0, copy);
+                changed = true;
+            }
+        }
+        if (changed && debug) {
+            FileLog.d("InuRx kept sent reactions did=" + dialogId + " mid=" + messageId + " incoming=" + before + " result=" + desu.inugram.helpers.chat.ReactionDebugHelper.describe(reactions) + " from " + desu.inugram.helpers.chat.ReactionDebugHelper.caller());
+        }
+    }
+
+    private final ConcurrentHashMap<String, byte[]> inu_recentReactionUpdates = new ConcurrentHashMap<>();
+
+    private void inu_rememberReactionsUpdate(long dialogId, int messageId, TLRPC.TL_messageReactions reactions) {
+        if (reactions == null) {
+            return;
+        }
+        final String key = dialogId + "_" + messageId;
+        final SerializedData data = new SerializedData(reactions.getObjectSize());
+        reactions.serializeToStream(data);
+        final byte[] bytes = data.toByteArray();
+        data.cleanup();
+        inu_recentReactionUpdates.put(key, bytes);
+        Utilities.stageQueue.postRunnable(() -> inu_recentReactionUpdates.remove(key, bytes), 15000);
+    }
+
+    private TLRPC.TL_messageReactions inu_getRecentReactionsUpdate(long dialogId, int messageId) {
+        final byte[] bytes = inu_recentReactionUpdates.get(dialogId + "_" + messageId);
+        if (bytes == null) {
+            return null;
+        }
+        final SerializedData data = new SerializedData(bytes);
+        final TLRPC.TL_messageReactions reactions = TLRPC.MessageReactions.TLdeserialize(data, data.readInt32(false), false);
+        data.cleanup();
+        return reactions;
+    }
+
+    private boolean inu_hasUnreadReactionsAfterEdit(MessageObject messageObject) {
+        final TLRPC.TL_messageReactions reactions = inu_getRecentReactionsUpdate(messageObject.getDialogId(), messageObject.getId());
+        return reactions != null ? MessageObject.hasUnreadReactions(reactions) : MessageObject.hasUnreadReactions(messageObject.messageOwner);
+    }
+
+    private void inu_keepRecentReactionsOnEdit(TLRPC.Message message) {
+        final TLRPC.TL_messageReactions reactions = inu_getRecentReactionsUpdate(message.dialog_id, message.id);
+        if (reactions == null) {
+            return;
+        }
+        if (desu.inugram.helpers.chat.ReactionDebugHelper.isEnabled()) {
+            FileLog.d("InuRx edit kept recent reactions did=" + message.dialog_id + " mid=" + message.id + " edit=" + desu.inugram.helpers.chat.ReactionDebugHelper.describe(message.reactions) + " recent=" + desu.inugram.helpers.chat.ReactionDebugHelper.describe(reactions));
+        }
+        MessageObject.updateReactions(currentAccount, message, reactions);
+    }
+
+    public void inu_ignoreStaleUnreadReactions(long dialogId, int messageId, TLRPC.TL_messageReactions reactions, boolean willCheck) {
+        if (!MessageObject.hasUnreadReactions(reactions)) {
+            return;
+        }
+        if (inu_pendingReactionReads.containsKey(dialogId + "_" + messageId)) {
+            for (int i = 0; i < reactions.recent_reactions.size(); i++) {
+                reactions.recent_reactions.get(i).unread = false;
+            }
+            if (desu.inugram.helpers.chat.ReactionDebugHelper.isEnabled()) {
+                FileLog.d("InuRx ignored unread flags pending read did=" + dialogId + " mid=" + messageId + " from " + desu.inugram.helpers.chat.ReactionDebugHelper.caller());
+            }
+            return;
+        }
+        inu_keepReadReactions(dialogId, messageId, reactions);
+        TLRPC.Message stored = getMessagesStorage().getMessage(dialogId, messageId);
+        if (stored != null) {
+            if (willCheck && !MessageObject.hasUnreadReactions(stored) && MessageObject.hasUnreadReactions(reactions)) {
+                inu_newUnreadReactions.add(dialogId + "_" + messageId);
+            }
+        }
+        if (desu.inugram.helpers.chat.ReactionDebugHelper.isEnabled()) {
+            FileLog.d("InuRx stale unread check did=" + dialogId + " mid=" + messageId + " stored=" + (stored == null ? null : desu.inugram.helpers.chat.ReactionDebugHelper.describe(stored.reactions)) + " stillUnread=" + MessageObject.hasUnreadReactions(reactions));
         }
     }
 
@@ -12767,6 +13408,9 @@ public class MessagesController extends BaseController implements NotificationCe
         if (DialogObject.isEncryptedDialog(dialogId) || dialogId == getUserConfig().getClientUserId()) {
             return;
         }
+        if (desu.inugram.helpers.DebugLogUtils.isEnabled()) {
+            FileLog.d("InuMn mark all read did=" + dialogId + " topic=" + topicId + " from " + desu.inugram.helpers.DebugLogUtils.getCaller());
+        }
         getMessagesStorage().resetMentionsCount(dialogId, topicId, 0);
         TLRPC.TL_messages_readMentions req = new TLRPC.TL_messages_readMentions();
         req.peer = getInputPeer(dialogId);
@@ -12778,6 +13422,10 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public void markDialogAsRead(long dialogId, int maxPositiveId, int maxNegativeId, int maxDate, boolean popup, long threadId, int countDiff, boolean readNow, int scheduledCount) {
+        if (desu.inugram.helpers.security.GhostHelper.shouldSuppressLocalRead(dialogId)) {
+            return;
+        }
+        desu.inugram.helpers.security.GhostHelper.rememberLocalRead(currentAccount, dialogId, threadId, maxPositiveId, countDiff);
         boolean createReadTask;
 
         if (threadId != 0) {
@@ -12823,6 +13471,7 @@ public class MessagesController extends BaseController implements NotificationCe
                             }
                         }
                         getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, UPDATE_MASK_READ_DIALOG_MESSAGE);
+                        desu.inugram.helpers.security.GhostHelper.onLocalRead(currentAccount, dialog);
                     }
                     if (!popup) {
                         getNotificationsController().processReadMessages(null, dialogId, 0, maxPositiveId, false);
@@ -12874,6 +13523,7 @@ public class MessagesController extends BaseController implements NotificationCe
                             }
                         }
                         getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, UPDATE_MASK_READ_DIALOG_MESSAGE);
+                        desu.inugram.helpers.security.GhostHelper.onLocalRead(currentAccount, dialog);
                     }
                     LongSparseIntArray dialogsToUpdate = new LongSparseIntArray(1);
                     dialogsToUpdate.put(dialogId, 0);
@@ -13938,6 +14588,9 @@ public class MessagesController extends BaseController implements NotificationCe
                     getNotificationCenter().postNotificationName(NotificationCenter.joinedGroup, chatId);
                 });
             }
+            if (request instanceof TLRPC.TL_channels_joinChannel) {
+                AndroidUtilities.runOnUIThread(() -> desu.inugram.helpers.dialogs.FolderHelper.suggestJoinFolder(currentAccount, chatId, fragment));
+            }
         });
     }
 
@@ -14284,10 +14937,13 @@ public class MessagesController extends BaseController implements NotificationCe
             if (UserConfig.selectedAccount == currentAccount) {
                 int account = -1;
                 for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
-                    if (UserConfig.getInstance(a).isClientActivated()) {
+                    if (UserConfig.getInstance(a).isClientActivated() && !desu.inugram.helpers.security.PasscodeHelper.isAccountHiddenByPasscode(a)) {
                         account = a;
                         break;
                     }
+                }
+                if (account == -1) {
+                    desu.inugram.helpers.security.PasscodeHelper.lockIfHiddenAccountsLeft();
                 }
                 if (account != -1) {
                     UserConfig.selectedAccount = account;
@@ -14459,6 +15115,7 @@ public class MessagesController extends BaseController implements NotificationCe
             }
             if (updateState == 0) {
                 processUpdates(updates, true);
+                channelPts = channelsPts.get(channelId);
                 anyProceed = true;
                 if (a >= updatesQueue.size()) break;
                 updatesQueue.remove(a);
@@ -14471,6 +15128,10 @@ public class MessagesController extends BaseController implements NotificationCe
                     }
                     if (anyProceed) {
                         updatesStartWaitTimeChannels.put(channelId, System.currentTimeMillis());
+                    }
+                } else if (gettingDifferenceChannels.get(channelId, false)) {
+                    if (BuildVars.LOGS_ENABLED) {
+                        FileLog.d("HOLE IN CHANNEL " + channelId + " UPDATES QUEUE - wait for difference");
                     }
                 } else {
                     if (BuildVars.LOGS_ENABLED) {
@@ -14712,6 +15373,7 @@ public class MessagesController extends BaseController implements NotificationCe
             channelPts = channelsPts.get(channelId);
             if (channelPts != 0) {
                 AndroidUtilities.runOnUIThread(() -> {
+                    inu_loadMissingJoinedChannelDialog(channelId);
                     NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.onReceivedChannelDifference, channelId);
                 });
                 return;
@@ -14908,7 +15570,6 @@ public class MessagesController extends BaseController implements NotificationCe
                             if (!res.other_updates.isEmpty()) {
                                 processUpdateArray(res.other_updates, res.users, res.chats, true, 0);
                             }
-                            processChannelsUpdatesQueue(channelId, 1);
                             getMessagesStorage().saveChannelPts(channelId, res.pts);
                         } else if (res instanceof TLRPC.TL_updates_channelDifferenceTooLong) {
                             long dialogId = -channelId;
@@ -14936,7 +15597,8 @@ public class MessagesController extends BaseController implements NotificationCe
                             notifyAbountDifference = false;
                         }
                         gettingDifferenceChannels.delete(channelId);
-                        channelsPts.put(channelId, res.pts);
+                        channelsPts.put(channelId, res instanceof TLRPC.TL_updates_channelDifferenceTooLong ? ((TLRPC.TL_updates_channelDifferenceTooLong) res).dialog.pts : res.pts);
+                        processChannelsUpdatesQueue(channelId, 1);
 
                         if ((res.flags & 2) != 0) {
                             shortPollChannels.put(channelId, (int) (System.currentTimeMillis() / 1000) + res.timeout);
@@ -15026,6 +15688,11 @@ public class MessagesController extends BaseController implements NotificationCe
                 TLRPC.updates_Difference res = (TLRPC.updates_Difference) response;
                 if (res instanceof TLRPC.TL_updates_differenceTooLong) {
                     AndroidUtilities.runOnUIThread(() -> {
+                        if (desu.inugram.helpers.accounts.BotAccountHelper.applyDifferenceTooLong(currentAccount, res.pts, date, qts)) {
+                            gettingDifference = false;
+                            getDifference();
+                            return;
+                        }
                         loadedFullUsers.clear();
                         loadedFullChats.clear();
                         resetDialogs(true, getMessagesStorage().getLastSeqValue(), res.pts, date, qts);
@@ -15465,6 +16132,9 @@ public class MessagesController extends BaseController implements NotificationCe
             }
         }
         getMessagesStorage().setDialogPinned(dialogId, dialog.pinnedNum);
+        if (pin && dialogMessage.get(dialogId) == null) {
+            getMessagesStorage().inu_loadDialogFromCache(dialogId);
+        }
         return true;
     }
 
@@ -15530,6 +16200,7 @@ public class MessagesController extends BaseController implements NotificationCe
                     TLRPC.Dialog d = newPinnedDialogs.get(a);
                     d.pinned = true;
                     DialogObject.initDialog(d);
+                    desu.inugram.helpers.security.GhostHelper.preserveDialogRead(currentAccount, d);
                     if (DialogObject.isChannel(d)) {
                         TLRPC.Chat chat = chatsDict.get(-d.id);
                         if (chat != null && chat.left) {
@@ -15706,6 +16377,7 @@ public class MessagesController extends BaseController implements NotificationCe
         pushMessages.add(obj);
 
         getMessagesStorage().putMessages(messagesArr, true, true, false, 0, 0, 0);
+        getMessagesStorage().inu_listJoinedChannelDialog(-chatId);
 
         AndroidUtilities.runOnUIThread(() -> {
             updateInterfaceWithMessages(-chatId, pushMessages, 0);
@@ -15923,6 +16595,32 @@ public class MessagesController extends BaseController implements NotificationCe
             return ((TL_update.TL_updateNewEncryptedMessage) update).qts;
         } else {
             return 0;
+        }
+    }
+
+    private static void mergeMessageReactionUpdates(ArrayList<TLRPC.Update> updates) {
+        for (int a = 0, size = updates.size(); a < size; a++) {
+            TLRPC.Update baseUpdate = updates.get(a);
+            TLRPC.Message message;
+            if (baseUpdate instanceof TL_update.TL_updateEditChannelMessage) {
+                message = ((TL_update.TL_updateEditChannelMessage) baseUpdate).message;
+            } else if (baseUpdate instanceof TL_update.TL_updateEditMessage) {
+                message = ((TL_update.TL_updateEditMessage) baseUpdate).message;
+            } else {
+                continue;
+            }
+            long dialogId = MessageObject.getDialogId(message);
+            for (int b = 0; b < size; b++) {
+                if (updates.get(b) instanceof TL_update.TL_updateMessageReactions) {
+                    TL_update.TL_updateMessageReactions update = (TL_update.TL_updateMessageReactions) updates.get(b);
+                    if (message.id == update.msg_id && dialogId == MessageObject.getPeerId(update.peer)) {
+                        if (desu.inugram.helpers.chat.ReactionDebugHelper.isEnabled()) {
+                            FileLog.d("InuRx merge edit reactions did=" + dialogId + " mid=" + message.id + " edit=" + desu.inugram.helpers.chat.ReactionDebugHelper.describe(message.reactions) + " update=" + desu.inugram.helpers.chat.ReactionDebugHelper.describe(update.reactions));
+                        }
+                        MessageObject.updateReactions(message, update.reactions);
+                    }
+                }
+            }
         }
     }
 
@@ -16266,6 +16964,7 @@ public class MessagesController extends BaseController implements NotificationCe
             }
             if (!needGetDiff) {
                 getMessagesStorage().putUsersAndChats(updates.users, updates.chats, true, true);
+                mergeMessageReactionUpdates(updates.updates);
                 Collections.sort(updates.updates, updatesComparator);
                 for (int a = 0; a < updates.updates.size(); a++) {
                     TLRPC.Update update = updates.updates.get(a);
@@ -16561,6 +17260,7 @@ public class MessagesController extends BaseController implements NotificationCe
             }
             return true;
         }
+        mergeMessageReactionUpdates(updates);
         long currentTime = System.currentTimeMillis();
         boolean printChanged = false;
 
@@ -16639,6 +17339,7 @@ public class MessagesController extends BaseController implements NotificationCe
             if (BuildVars.LOGS_ENABLED && baseUpdate != null) {
                 FileLog.d("process update " + baseUpdate.getClass().getSimpleName());
             }
+            desu.inugram.InuHooks.onUpdate(baseUpdate, currentAccount);
             if (baseUpdate instanceof TL_update.TL_updateNewMessage || baseUpdate instanceof TL_update.TL_updateNewChannelMessage || baseUpdate instanceof TL_update.TL_updateNewScheduledMessage) {
                 TLRPC.Message message;
                 if (baseUpdate instanceof TL_update.TL_updateNewMessage) {
@@ -16800,6 +17501,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         messagesArr = new ArrayList<>();
                     }
                     messagesArr.add(message);
+                    desu.inugram.helpers.archive.ArchiveCache.rememberMessage(currentAccount, message);
 
                     ConcurrentHashMap<Long, Integer> read_max = message.out ? dialogs_read_outbox_max : dialogs_read_inbox_max;
                     Integer value = read_max.get(message.dialog_id);
@@ -16882,6 +17584,9 @@ public class MessagesController extends BaseController implements NotificationCe
                 stakeDiceInfo = ((TL_update.TL_updateEmojiGameInfo) baseUpdate).info;
             } else if (baseUpdate instanceof TL_update.TL_updateReadMessagesContents) {
                 TL_update.TL_updateReadMessagesContents update = (TL_update.TL_updateReadMessagesContents) baseUpdate;
+                if (desu.inugram.helpers.DebugLogUtils.isEnabled()) {
+                    FileLog.d("InuMn update read contents ids=" + update.messages);
+                }
                 markContentAsReadMessagesDate = update.date;
                 if (markContentAsReadMessages == null) {
                     markContentAsReadMessages = new LongSparseArray<>();
@@ -16894,6 +17599,9 @@ public class MessagesController extends BaseController implements NotificationCe
                 ids.addAll(update.messages);
             } else if (baseUpdate instanceof TL_update.TL_updateChannelReadMessagesContents) {
                 TL_update.TL_updateChannelReadMessagesContents update = (TL_update.TL_updateChannelReadMessagesContents) baseUpdate;
+                if (desu.inugram.helpers.DebugLogUtils.isEnabled()) {
+                    FileLog.d("InuMn update channel read contents channel=" + update.channel_id + " ids=" + update.messages);
+                }
                 if (markContentAsReadMessages == null) {
                     markContentAsReadMessages = new LongSparseArray<>();
                 }
@@ -16960,6 +17668,7 @@ public class MessagesController extends BaseController implements NotificationCe
                     dialogId = -update.peer.chat_id;
                 } else {
                     markAsReadMessagesOutbox.put(update.peer.user_id, update.max_id);
+                    desu.inugram.helpers.chat.ReadTimeHelper.onReadOutbox(currentAccount, update.peer.user_id, update.max_id, date);
                     dialogId = update.peer.user_id;
                     TLRPC.User user = getUser(update.peer.user_id);
                     if (user != null && user.status != null && user.status.expires <= 0 && Math.abs(getConnectionsManager().getCurrentTime() - date) < 30) {
@@ -17343,7 +18052,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 TL_update.TL_updatePeerBlocked finalUpdate = (TL_update.TL_updatePeerBlocked) baseUpdate;
                 getMessagesStorage().getStorageQueue().postRunnable(() -> AndroidUtilities.runOnUIThread(() -> {
                     long id = MessageObject.getPeerId(finalUpdate.peer_id);
-                    if (finalUpdate.blocked) {
+                    if (finalUpdate.blocked && !desu.inugram.helpers.security.ParanoiaHelper.isHidden(currentAccount, id)) {
                         if (blockePeers.indexOfKey(id) < 0) {
                             blockePeers.put(id, 1);
                         }
@@ -17665,9 +18374,15 @@ public class MessagesController extends BaseController implements NotificationCe
                     }
                 });
 
+                inu_keepRecentReactionsOnEdit(message);
+                inu_keepSentReactions(message.dialog_id, message.id, message.reactions);
+                inu_ignoreStaleUnreadReactions(message.dialog_id, message.id, message.reactions, message.dialog_id > 0);
                 boolean isDialogCreated = createdDialogIds.contains(message.dialog_id);
                 MessageObject obj = new MessageObject(currentAccount, message, usersDict, chatsDict, isDialogCreated, isDialogCreated);
                 getTranslateController().invalidateTranslation(obj);
+                if (message.reactions != null && desu.inugram.helpers.chat.ReactionDebugHelper.isEnabled()) {
+                    FileLog.d("InuRx edit reactions did=" + message.dialog_id + " mid=" + message.id + " " + desu.inugram.helpers.chat.ReactionDebugHelper.describe(message.reactions));
+                }
 
                 LongSparseArray<ArrayList<MessageObject>> array;
                 if (editingMessages == null) {
@@ -17739,8 +18454,13 @@ public class MessagesController extends BaseController implements NotificationCe
             } else if (baseUpdate instanceof TL_update.TL_updateMessageReactions) {
                 TL_update.TL_updateMessageReactions update = (TL_update.TL_updateMessageReactions) baseUpdate;
                 long dialogId = MessageObject.getPeerId(update.peer);
+                if (desu.inugram.helpers.chat.ReactionDebugHelper.isEnabled()) {
+                    FileLog.d("InuRx update reactions did=" + dialogId + " mid=" + update.msg_id + " top=" + update.top_msg_id + " updateUnread=" + update.updateUnreadState + " " + desu.inugram.helpers.chat.ReactionDebugHelper.describe(update.reactions) + " from " + desu.inugram.helpers.chat.ReactionDebugHelper.caller());
+                }
 
-                getMessagesStorage().updateMessageReactions(dialogId, update.msg_id, update.reactions);
+                inu_keepSentReactions(dialogId, update.msg_id, update.reactions);
+                inu_ignoreStaleUnreadReactions(dialogId, update.msg_id, update.reactions, update.updateUnreadState);
+                inu_rememberReactionsUpdate(dialogId, update.msg_id, update.reactions);
 
                 if (update.updateUnreadState) {
                     SparseBooleanArray sparseBooleanArray = new SparseBooleanArray();
@@ -17751,6 +18471,7 @@ public class MessagesController extends BaseController implements NotificationCe
                     }
                     checkUnreadReactions(dialogId, topicId, sparseBooleanArray);
                 }
+                getMessagesStorage().updateMessageReactions(dialogId, update.msg_id, update.reactions);
                 if (updatesOnMainThread == null) {
                     updatesOnMainThread = new ArrayList<>();
                 }
@@ -18434,7 +19155,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         if (chat != null) {
                             if (dialog == null && chat instanceof TLRPC.TL_channel && !chat.left) {
                                 Utilities.stageQueue.postRunnable(() -> getChannelDifference(update.channel_id, 1, 0, null));
-                            } else if (ChatObject.isNotInChat(chat) && dialog != null && !isNewsOnlyDialog(dialog.id) && (promoDialog == null || promoDialog.id != dialog.id)) {
+                            } else if (ChatObject.isNotInChat(chat) && dialog != null && !isNewsOnlyDialog(dialog.id) && (promoDialog == null || promoDialog.id != dialog.id) && !desu.inugram.helpers.archive.KeepRemovedChats.keep(currentAccount, chat)) {
                                 deleteDialog(dialog.id, 0);
                             }
                             if (chat instanceof TLRPC.TL_channelForbidden || chat.kicked) {
@@ -18473,7 +19194,7 @@ public class MessagesController extends BaseController implements NotificationCe
                                 }
                             }
                             TLRPC.Dialog dialog = dialogs_dict.get(-chat.id);
-                            if (dialog != null) {
+                            if (dialog != null && !desu.inugram.helpers.archive.KeepRemovedChats.keep(currentAccount, chat)) {
                                 deleteDialog(dialog.id, 0);
                             }
                         }
@@ -18782,6 +19503,9 @@ public class MessagesController extends BaseController implements NotificationCe
                             final StarsController starsController = StarsController.getInstance(currentAccount);
                             MessageObject.addPaidReactions(currentAccount, update.reactions, (int) pendingPaid, starsController.getPaidReactionsDialogId(StarsController.MessageId.from(dialogId, update.msg_id), update.reactions), true);
                         }
+                        if (desu.inugram.helpers.chat.ReactionDebugHelper.isEnabled()) {
+                            FileLog.d("InuRx post reactions did=" + dialogId + " mid=" + update.msg_id + " " + desu.inugram.helpers.chat.ReactionDebugHelper.describe(update.reactions));
+                        }
                         getNotificationCenter().postNotificationName(NotificationCenter.didUpdateReactions, dialogId, update.msg_id, update.reactions);
                     } else if (baseUpdate instanceof TL_update.TL_updateMessageExtendedMedia) {
                         TL_update.TL_updateMessageExtendedMedia extendedMedia = (TL_update.TL_updateMessageExtendedMedia) baseUpdate;
@@ -18832,6 +19556,7 @@ public class MessagesController extends BaseController implements NotificationCe
                     } else if (baseUpdate instanceof TL_update.TL_updateReadChannelDiscussionInbox) {
                         TL_update.TL_updateReadChannelDiscussionInbox update = (TL_update.TL_updateReadChannelDiscussionInbox) baseUpdate;
                         getNotificationCenter().postNotificationName(NotificationCenter.threadMessagesRead, -update.channel_id, update.top_msg_id, update.read_max_id, 0);
+                        getNotificationsController().inu_processReadTopic(-update.channel_id, update.top_msg_id, update.read_max_id);
                         if ((update.flags & 1) != 0) {
                             getMessagesStorage().updateRepliesMaxReadId(update.broadcast_id, update.broadcast_post, update.read_max_id, 0,true);
                             getNotificationCenter().postNotificationName(NotificationCenter.commentsRead, update.broadcast_id, update.broadcast_post, update.read_max_id);
@@ -19125,7 +19850,7 @@ public class MessagesController extends BaseController implements NotificationCe
                             if (unreadReactions == null) {
                                 unreadReactions = new SparseBooleanArray();
                             }
-                            unreadReactions.put(messageObject.getId(), MessageObject.hasUnreadReactions(messageObject.messageOwner));
+                            unreadReactions.put(messageObject.getId(), inu_hasUnreadReactionsAfterEdit(messageObject));
 
                             if (messageObject != null && messageObject.messageOwner instanceof TLRPC.TL_messageService && messageObject.messageOwner.action instanceof TLRPC.TL_messageActionConferenceCall && VoIPService.getSharedInstance() != null) {
                                 VoIPService.getSharedInstance().processMessageUpdate(messageObject);
@@ -19134,6 +19859,9 @@ public class MessagesController extends BaseController implements NotificationCe
                     }
                     if (dialogId > 0) {
                         checkUnreadReactions(dialogId, 0, unreadReactions);
+                    }
+                    if (dialogId < 0) {
+                        inu_checkEditedReactionsRead(dialogId, arrayList);
                     }
                     ArrayList<MessageObject> oldObjects = dialogMessage.get(dialogId);
                     if (oldObjects != null) {
@@ -19149,6 +19877,7 @@ public class MessagesController extends BaseController implements NotificationCe
                                     updateDialogs = true;
                                     break;
                                 } else if (oldObject.getDialogId() == newMessage.getDialogId() && oldObject.messageOwner.action instanceof TLRPC.TL_messageActionPinMessage && oldObject.replyMessageObject != null && oldObject.replyMessageObject.getId() == newMessage.getId()) {
+                                    if (oldObject.replyMessageObject.isSpoilersRevealed) newMessage.isSpoilersRevealed = true;
                                     oldObject.replyMessageObject = newMessage;
                                     oldObject.generatePinMessageText(null, null);
                                     updateDialogs = true;
@@ -19309,6 +20038,7 @@ public class MessagesController extends BaseController implements NotificationCe
                     getNotificationCenter().postNotificationName(NotificationCenter.messagesReadContent, key, value);
                 }
             }
+            desu.inugram.helpers.security.SelfDestructHelper.filterTimedDeletions(currentAccount, deletedMessagesFinal != null ? deletedMessagesFinal.get(0) : null);
             if (deletedMessagesFinal != null) {
                 for (int a = 0, size = deletedMessagesFinal.size(); a < size; a++) {
                     long dialogId = deletedMessagesFinal.keyAt(a);
@@ -19478,14 +20208,22 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public void checkUnreadReactions(long dialogId, long topicId, SparseBooleanArray unreadReactions) {
-        checkUnreadReactionsInternal(dialogId, topicId, unreadReactions, true);
+        inu_checkUnreadReactions(dialogId, topicId, unreadReactions, false);
+    }
+
+    public void inu_checkUnreadReactions(long dialogId, long topicId, SparseBooleanArray unreadReactions, boolean fromPush) {
+        getNotificationsController().inu_processReadReactions(dialogId, unreadReactions);
+        checkUnreadReactionsInternal(dialogId, topicId, unreadReactions, true, fromPush);
     }
 
     public void checkUnreadPollVotes(long dialogId, long topicId, SparseBooleanArray unreadPollVotes) {
-        checkUnreadReactionsInternal(dialogId, topicId, unreadPollVotes, false);
+        checkUnreadReactionsInternal(dialogId, topicId, unreadPollVotes, false, false);
     }
 
-    private void checkUnreadReactionsInternal(long dialogId, long topicId, SparseBooleanArray unreadReactions, boolean isReactions) {
+    private void checkUnreadReactionsInternal(long dialogId, long topicId, SparseBooleanArray unreadReactions, boolean isReactions, boolean inu_fromPush) {
+        if (desu.inugram.helpers.chat.ReactionDebugHelper.isEnabled()) {
+            FileLog.d("InuRx check did=" + dialogId + " topic=" + topicId + " isReactions=" + isReactions + " fromPush=" + inu_fromPush + " incoming=" + unreadReactions + " from " + desu.inugram.helpers.chat.ReactionDebugHelper.caller());
+        }
         final String tableMentionsForDialogs = isReactions ? "reaction_mentions" : "poll_votes_mentions";
         final String tableMentionsForTopics = isReactions ? "reaction_mentions_topics" : "poll_votes_mentions_topics";
         final boolean isVotes = !isReactions;
@@ -19524,13 +20262,23 @@ public class MessagesController extends BaseController implements NotificationCe
             for (int i = 0; i < unreadReactions.size(); i++) {
                 int messageId = unreadReactions.keyAt(i);
                 boolean hasUnreadReaction = unreadReactions.valueAt(i);
+                boolean inu_newUnread = isReactions && inu_newUnreadReactions.remove(dialogId + "_" + messageId);
+                if (inu_fromPush && hasUnreadReaction && reactionsMentionsMessageIds.indexOfKey(messageId) >= 0 && !reactionsMentionsMessageIds.get(messageId)) {
+                    if (desu.inugram.helpers.chat.ReactionDebugHelper.isEnabled()) {
+                        FileLog.d("InuRx push for read reactions ignored did=" + dialogId + " topic=" + topicId + " mid=" + messageId);
+                    }
+                    continue;
+                }
                 if (reactionsMentionsMessageIds.indexOfKey(messageId) >= 0) {
                     if (reactionsMentionsMessageIds.get(messageId) != hasUnreadReaction) {
                         newUnreadCount += hasUnreadReaction ? 1 : -1;
                         changed = true;
                     }
-                } else {
+                } else if (!isReactions || inu_needReactionsReloadForUnknownRow(dialogId, topicId, messageId, hasUnreadReaction, inu_newUnread)) {
                     needReload = true;
+                } else if (hasUnreadReaction) {
+                    newUnreadCount++;
+                    changed = true;
                 }
                 if (hasUnreadReaction) {
                     newUnreadMessages.add(messageId);
@@ -19560,6 +20308,9 @@ public class MessagesController extends BaseController implements NotificationCe
                     e.printStackTrace();
                 }
             }
+            if (desu.inugram.helpers.chat.ReactionDebugHelper.isEnabled()) {
+                FileLog.d("InuRx check result did=" + dialogId + " topic=" + topicId + " isReactions=" + isReactions + " knownRows=" + reactionsMentionsMessageIds + " needReload=" + needReload + " changed=" + changed + " delta=" + newUnreadCount + " unreadIds=" + newUnreadMessages);
+            }
             if (isReactions) {
                 checkUnreadReactionsInternal2(dialogId, topicId, needReload, changed, newUnreadCount, newUnreadMessages);
             }
@@ -19569,22 +20320,61 @@ public class MessagesController extends BaseController implements NotificationCe
         });
     }
 
+    private boolean inu_needReactionsReloadForUnknownRow(long dialogId, long topicId, int messageId, boolean hasUnreadReaction, boolean newUnread) {
+        TLRPC.Message stored = getMessagesStorage().inu_getStoredMessageSync(dialogId, topicId, messageId);
+        final boolean needReload;
+        int count = -1;
+        if (hasUnreadReaction) {
+            needReload = !newUnread && (stored == null || MessageObject.hasUnreadReactions(stored));
+        } else if (stored != null && !stored.out) {
+            needReload = false;
+        } else {
+            count = getMessagesStorage().inu_getUnreadReactionsCountSync(dialogId, topicId);
+            needReload = count != 0;
+        }
+        if (desu.inugram.helpers.chat.ReactionDebugHelper.isEnabled()) {
+            FileLog.d("InuRx unknown row did=" + dialogId + " topic=" + topicId + " mid=" + messageId + " unread=" + hasUnreadReaction + " newUnread=" + newUnread + " stored=" + (stored == null ? null : "out=" + stored.out + ",unread=" + MessageObject.hasUnreadReactions(stored)) + " localCount=" + count + " reload=" + needReload);
+        }
+        return needReload;
+    }
+
     private void checkUnreadReactionsInternal2(long dialogId, long topicId, boolean needReload, boolean changed, int newUnreadCount, ArrayList<Integer> newUnreadMessages) {
+        if (!needReload && changed && newUnreadCount < 0) {
+            final int inu_count = getMessagesStorage().inu_getUnreadReactionsCountSync(dialogId, topicId) + newUnreadCount;
+            final int inu_rows = getMessagesStorage().inu_getUnreadReactionRowsCountSync(dialogId, topicId);
+            needReload = inu_count > inu_rows;
+            if (needReload && desu.inugram.helpers.chat.ReactionDebugHelper.isEnabled()) {
+                FileLog.d("InuRx read leaves unknown unread did=" + dialogId + " topic=" + topicId + " count=" + inu_count + " knownRows=" + inu_rows);
+            }
+        }
         if (needReload) {
+            final int inu_readSeq = inu_getReactionReadSeq(dialogId);
             if (topicId == 0) {
                 TLRPC.TL_messages_getPeerDialogs req = new TLRPC.TL_messages_getPeerDialogs();
                 TLRPC.TL_inputDialogPeer inputDialogPeer = new TLRPC.TL_inputDialogPeer();
                 inputDialogPeer.peer = getInputPeer(dialogId);
                 req.peers.add(inputDialogPeer);
+                if (desu.inugram.helpers.chat.ReactionDebugHelper.isEnabled()) {
+                    FileLog.d("InuRx reload request did=" + dialogId);
+                }
                 ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
                     if (response != null) {
                         TLRPC.TL_messages_peerDialogs dialogs = (TLRPC.TL_messages_peerDialogs) response;
                         int count = dialogs.dialogs.size() == 0 ? 0 : dialogs.dialogs.get(0).unread_reactions_count;
+                        if (desu.inugram.helpers.chat.ReactionDebugHelper.isEnabled()) {
+                            FileLog.d("InuRx reload response did=" + dialogId + " server=" + count);
+                        }
                         AndroidUtilities.runOnUIThread(() -> {
+                            if (inu_retryReactionsReloadIfStale(dialogId, topicId, inu_readSeq, newUnreadMessages)) {
+                                return;
+                            }
                             TLRPC.Dialog dialog = dialogs_dict.get(dialogId);
                             if (dialog == null) {
                                 getMessagesStorage().updateDialogUnreadReactions(dialogId, 0, count, false);
                                 return;
+                            }
+                            if (desu.inugram.helpers.chat.ReactionDebugHelper.isEnabled()) {
+                                FileLog.d("InuRx reload applied did=" + dialogId + " local=" + dialog.unread_reactions_count + " server=" + count + " messages=" + newUnreadMessages);
                             }
                             dialog.unread_reactions_count = count;
                             getMessagesStorage().updateUnreadReactionsCount(dialogId, topicId, count);
@@ -19601,6 +20391,9 @@ public class MessagesController extends BaseController implements NotificationCe
                         TLRPC.TL_messages_savedDialogs topics = (TLRPC.TL_messages_savedDialogs) response;
                         int count = topics.dialogs.size() == 0 ? 0 : topics.dialogs.get(0).unread_reactions_count;
                         AndroidUtilities.runOnUIThread(() -> {
+                            if (inu_retryReactionsReloadIfStale(dialogId, topicId, inu_readSeq, newUnreadMessages)) {
+                                return;
+                            }
                             getMessagesController().getTopicsController().updateReactionsUnread(dialogId, topicId, count, false);
                             getMessagesStorage().updateUnreadReactionsCount(dialogId, topicId, count);
                             getNotificationCenter().postNotificationName(NotificationCenter.dialogsUnreadReactionsCounterChanged, dialogId, topicId, count, newUnreadMessages);
@@ -19616,6 +20409,9 @@ public class MessagesController extends BaseController implements NotificationCe
                         TLRPC.TL_messages_forumTopics topics = (TLRPC.TL_messages_forumTopics) response;
                         int count = topics.topics.size() == 0 ? 0 : topics.topics.get(0).unread_reactions_count;
                         AndroidUtilities.runOnUIThread(() -> {
+                            if (inu_retryReactionsReloadIfStale(dialogId, topicId, inu_readSeq, newUnreadMessages)) {
+                                return;
+                            }
                             getMessagesController().getTopicsController().updateReactionsUnread(dialogId, topicId, count, false);
                             getMessagesStorage().updateUnreadReactionsCount(dialogId, topicId, count);
                             getNotificationCenter().postNotificationName(NotificationCenter.dialogsUnreadReactionsCounterChanged, dialogId, topicId, count, newUnreadMessages);
@@ -19632,21 +20428,23 @@ public class MessagesController extends BaseController implements NotificationCe
                         getMessagesStorage().updateDialogUnreadReactions(dialogId, 0, finalNewUnreadCount, true);
                         return;
                     }
+                    if (desu.inugram.helpers.chat.ReactionDebugHelper.isEnabled()) {
+                        FileLog.d("InuRx counter delta did=" + dialogId + " " + dialog.unread_reactions_count + " -> " + (dialog.unread_reactions_count + finalNewUnreadCount) + " messages=" + newUnreadMessages);
+                    }
                     dialog.unread_reactions_count += finalNewUnreadCount;
                     if (dialog.unread_reactions_count < 0) {
                         dialog.unread_reactions_count = 0;
                     }
-                    getMessagesStorage().updateUnreadReactionsCount(dialogId, 0, dialog.unread_reactions_count);
-                    if (isForum(dialogId) || isMonoForum(dialogId) || dialogId > 0) {
-                        getNotificationCenter().postNotificationName(NotificationCenter.dialogsUnreadReactionsCounterChanged, dialogId, topicId, dialog.unread_reactions_count, newUnreadMessages);
-                    }
+                    getMessagesStorage().inu_updateUnreadReactionsCountKeepMentions(dialogId, 0, dialog.unread_reactions_count);
+                    getNotificationCenter().postNotificationName(NotificationCenter.dialogsUnreadReactionsCounterChanged, dialogId, topicId, dialog.unread_reactions_count, newUnreadMessages);
                 } else {
                     int totalCount = getMessagesController().getTopicsController().updateReactionsUnread(dialogId, topicId, finalNewUnreadCount, true);
+                    if (desu.inugram.helpers.chat.ReactionDebugHelper.isEnabled()) {
+                        FileLog.d("InuRx counter delta did=" + dialogId + " topic=" + topicId + " delta=" + finalNewUnreadCount + " total=" + totalCount + " messages=" + newUnreadMessages);
+                    }
                     if (totalCount >= 0) {
-                        getMessagesStorage().updateUnreadReactionsCount(dialogId, topicId, totalCount, true);
-                        if (isForum(dialogId) || isMonoForum(dialogId) || dialogId > 0) {
-                            getNotificationCenter().postNotificationName(NotificationCenter.dialogsUnreadReactionsCounterChanged, dialogId, topicId, totalCount, newUnreadMessages);
-                        }
+                        getMessagesStorage().inu_updateUnreadReactionsCountKeepMentions(dialogId, topicId, totalCount);
+                        getNotificationCenter().postNotificationName(NotificationCenter.dialogsUnreadReactionsCounterChanged, dialogId, topicId, totalCount, newUnreadMessages);
                     }
                 }
             });
@@ -19772,6 +20570,9 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public void markReactionsAsRead(long dialogId, long topicId) {
+        if (desu.inugram.helpers.chat.ReactionDebugHelper.isEnabled()) {
+            FileLog.d("InuRx mark all read did=" + dialogId + " topic=" + topicId + " from " + desu.inugram.helpers.chat.ReactionDebugHelper.caller());
+        }
         if (topicId == 0) {
             TLRPC.Dialog dialog = dialogs_dict.get(dialogId);
             if (dialog != null) {
@@ -19784,6 +20585,10 @@ public class MessagesController extends BaseController implements NotificationCe
             topicsController.markAllReactionsAsRead(-dialogId, topicId);
         }
         getMessagesStorage().updateUnreadReactionsCount(dialogId, topicId, 0);
+        inu_bumpReactionReadSeq(dialogId);
+        if (topicId == 0) {
+            inu_rememberReactionsRead(dialogId, 0);
+        }
         TLRPC.TL_messages_readReactions req = new TLRPC.TL_messages_readReactions();
         req.peer = getInputPeer(dialogId);
 
@@ -19797,7 +20602,7 @@ public class MessagesController extends BaseController implements NotificationCe
             }
         }
         getConnectionsManager().sendRequest(req, (response, error) -> {
-
+            inu_bumpReactionReadSeq(dialogId);
         });
         NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.updateInterfaces, UPDATE_MASK_REACTIONS_READ);
     }
@@ -20367,6 +21172,7 @@ public class MessagesController extends BaseController implements NotificationCe
         }
         for (int a = 0, N = allDialogs.size(); a < N; a++) {
             TLRPC.Dialog d = allDialogs.get(a);
+            if (desu.inugram.helpers.security.ParanoiaHelper.isHidden(currentAccount, d.id)) continue;
             final boolean isCommunity = d instanceof TLRPC.TL_dialogCommunity;
             if (d instanceof TLRPC.TL_dialog || isCommunity) {
                 long dialogId = d.id;
@@ -20394,6 +21200,7 @@ public class MessagesController extends BaseController implements NotificationCe
         try {
             Collections.sort(allDialogs, dialogComparator);
         } catch (Exception e) {}
+        desu.inugram.helpers.dialogs.PinHelper.reorderLocalPins(this, currentAccount);
     }
 
     private void maybeSaveFilterCache(DialogFilter filter, ArrayList<TLRPC.Dialog> dialogs) {
@@ -20603,6 +21410,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 }
                 for (int a = 0, N = allDialogs.size(); a < N; a++) {
                     final TLRPC.Dialog d = allDialogs.get(a);
+                    if (desu.inugram.helpers.security.ParanoiaHelper.isHidden(currentAccount, d.id)) continue;
                     final boolean isCommunity = d instanceof TLRPC.TL_dialogCommunity;
                     if (d instanceof TLRPC.TL_dialog || isCommunity) {
                         long dialogId = d.id;
@@ -20645,6 +21453,7 @@ public class MessagesController extends BaseController implements NotificationCe
         }
         for (int a = 0, N = allDialogs.size(); a < N; a++) {
             TLRPC.Dialog d = allDialogs.get(a);
+            if (desu.inugram.helpers.security.ParanoiaHelper.isHidden(currentAccount, d.id)) continue;
             if (d instanceof TLRPC.TL_dialog) {
                 ArrayList<MessageObject> messageObjects = dialogMessage.get(d.id);
                 if (messageObjects != null) {
@@ -20656,7 +21465,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         }
                     }
                     if (maxDate > Integer.MIN_VALUE) {
-                        if (maxDate < dialogsLoadedTillDate) {
+                        if (maxDate < dialogsLoadedTillDate && !d.pinned) {
                             continue;
                         }
                     }
@@ -20775,6 +21584,10 @@ public class MessagesController extends BaseController implements NotificationCe
         }
 
         hasArchivedChats = dialogsByFolder.get(1, null) != null;
+        if (desu.inugram.helpers.security.ParanoiaHelper.hidesArchiveFolder(currentAccount, hasArchivedChats)) {
+            getDialogs(0).remove(dialogs_dict.get(DialogObject.makeFolderDialogId(1)));
+        }
+        desu.inugram.helpers.dialogs.PinHelper.reorderLocalPins(this, currentAccount);
 
         for (int b = 0; b < selectedDialogFilter.length; b++) {
             final DialogFilter filter = selectedDialogFilter[b];
@@ -20863,6 +21676,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public String getRestrictionReason(ArrayList<TLRPC.RestrictionReason> reasons) {
+        if (desu.inugram.InuConfig.DISABLE_SENSITIVE.getValue()) return null;
         if (reasons.isEmpty()) {
             return null;
         }
@@ -20882,6 +21696,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public boolean isSensitive(ArrayList<TLRPC.RestrictionReason> reasons) {
+        if (desu.inugram.InuConfig.DISABLE_SENSITIVE.getValue()) return false;
         if (reasons == null || reasons.isEmpty()) {
             return false;
         }
@@ -21364,7 +22179,11 @@ public class MessagesController extends BaseController implements NotificationCe
             loadMessagesInternal(dialogId, 0, true, count, finalMessageId, 0, true, 0, classGuid, 2, 0, 0, 0, -1, 0, 0, 0, false, 0, true, false, false, null, 0L);
         }
 
-        return () -> getConnectionsManager().cancelRequestsForGuid(classGuid);
+        return () -> {
+            getNotificationCenter().removeObserver(delegate, NotificationCenter.messagesDidLoadWithoutProcess);
+            getNotificationCenter().removeObserver(delegate, NotificationCenter.loadingMessagesFailed);
+            getConnectionsManager().cancelRequestsForGuid(classGuid);
+        };
     }
 
     public int getChatPendingRequestsOnClosed(long chatId) {
@@ -22016,6 +22835,7 @@ public class MessagesController extends BaseController implements NotificationCe
 
     /** The speech_to_text app config: on-device speech recognition offered to this user. */
     public boolean speechToTextAllowed() {
+        if (desu.inugram.InuConfig.ENABLE_LOCAL_SPEECH_TO_TEXT.getValue()) return true;
         final String v = config.speechToText.get();
         if (v == null) return false;
         switch (v) {
@@ -22656,6 +23476,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public boolean isSponsoredDisabled() {
+        if (desu.inugram.InuConfig.HIDE_SPONSORED_MESSAGES.getValue()) return true;
         TLRPC.UserFull userFull = getUserFull(getUserConfig().getClientUserId());
         if (userFull == null) return false;
         return !userFull.sponsored_enabled;

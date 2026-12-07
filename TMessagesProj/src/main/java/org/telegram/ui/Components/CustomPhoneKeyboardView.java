@@ -12,7 +12,7 @@ import android.graphics.drawable.Drawable;
 import android.text.Editable;
 import android.text.TextPaint;
 import android.view.GestureDetector;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.SoundEffectConstants;

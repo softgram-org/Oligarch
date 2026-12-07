@@ -97,9 +97,15 @@ public class CodeHighlighting {
 
     public static class ColorSpan extends CharacterStyle {
         public int group;
+        public boolean inu_out;
 
         public ColorSpan(int match) {
             this.group = match;
+        }
+
+        public ColorSpan(int match, boolean inu_out) {
+            this.group = match;
+            this.inu_out = inu_out;
         }
 
         public int getColorKey() {
@@ -126,7 +132,7 @@ public class CodeHighlighting {
         @Override
         public void updateDrawState(TextPaint tp) {
             int key = getColorKey();
-            if (key >= 0) tp.setColor(Theme.getColor(key));
+            if (key >= 0) tp.setColor(Theme.getColor(inu_out ? desu.inugram.helpers.theme.MonetHelper.getOutCodeColorKey(key) : key));
         }
     }
 
@@ -228,7 +234,7 @@ public class CodeHighlighting {
         }
     }
 
-    private static final class SyntaxFontSpan extends MetricAffectingSpan {
+    public static final class SyntaxFontSpan extends MetricAffectingSpan {
         private static final Typeface[] FONTS = {
             Typeface.MONOSPACE,
             Typeface.create(Typeface.MONOSPACE, Typeface.BOLD),
@@ -238,7 +244,7 @@ public class CodeHighlighting {
         private final int style;
         private final int flags;
 
-        SyntaxFontSpan(int flags) {
+        public SyntaxFontSpan(int flags) {
             this.flags = flags;
             style =
                     ((flags & PrismaTokenStyles.BOLD) != 0 ? 1 : 0)
@@ -256,7 +262,7 @@ public class CodeHighlighting {
         }
     }
 
-    private static final PrismaHighlightingService SERVICE =
+    public static final PrismaHighlightingService SERVICE =
             new PrismaHighlightingService(
                     () -> {
                         byte[] grammars;
@@ -296,22 +302,24 @@ public class CodeHighlighting {
     private static final class CacheKey {
         final String language;
         final String code;
+        final boolean inu_out;
 
-        CacheKey(String language, String code) {
+        CacheKey(String language, String code, boolean inu_out) {
             this.language = language;
             this.code = code;
+            this.inu_out = inu_out;
         }
 
         @Override
         public int hashCode() {
-            return 31 * language.hashCode() + code.hashCode();
+            return 31 * (31 * language.hashCode() + code.hashCode()) + (inu_out ? 1 : 0);
         }
 
         @Override
         public boolean equals(Object object) {
             if (!(object instanceof CacheKey)) return false;
             CacheKey other = (CacheKey) object;
-            return language.equals(other.language) && code.equals(other.code);
+            return language.equals(other.language) && code.equals(other.code) && inu_out == other.inu_out;
         }
     }
 
@@ -322,10 +330,14 @@ public class CodeHighlighting {
     private static final int RENDERED_CHARACTER_LIMIT = 64 * 1024;
 
     public static SpannableString getHighlighted(CharSequence text, String language) {
+        return getHighlighted(text, language, false);
+    }
+
+    public static SpannableString getHighlighted(CharSequence text, String language, boolean inu_out) {
         CharSequence source = text == null ? "" : text;
         String normalized = PrismaHighlightingService.normalizeLanguage(language);
         if (normalized.isEmpty() || source.length() == 0) return new SpannableString(source);
-        CacheKey key = new CacheKey(normalized, source.toString());
+        CacheKey key = new CacheKey(normalized, source.toString(), inu_out);
         LockedSpannableString result;
         boolean cacheable =
                 !(source instanceof Spanned) && key.code.length() <= RENDERED_CHARACTER_LIMIT;
@@ -346,7 +358,7 @@ public class CodeHighlighting {
                 }
             }
         }
-        highlight(result, 0, result.length(), normalized, 0, null, true);
+        highlight(result, 0, result.length(), normalized, 0, null, true, inu_out);
         return result;
     }
 
@@ -368,7 +380,7 @@ public class CodeHighlighting {
                 answer ->
                         AndroidUtilities.runOnUIThread(
                                 () -> {
-                                    apply(result, 0, result.length(), answer.tokens);
+                                    apply(result, 0, result.length(), answer.tokens, false);
                                     whenDone.run(result);
                                 }));
     }
@@ -388,7 +400,7 @@ public class CodeHighlighting {
                 answer ->
                         AndroidUtilities.runOnUIThread(
                                 () -> {
-                                    apply(text, 0, text.length(), answer.tokens);
+                                    apply(text, 0, text.length(), answer.tokens, false);
                                     if (whenDone != null) whenDone.run();
                                 }));
     }
@@ -446,6 +458,18 @@ public class CodeHighlighting {
             int type,
             TextStyleSpan.TextStyleRun style,
             boolean smallerSize) {
+        highlight(text, start, end, language, type, style, smallerSize, false);
+    }
+
+    public static void highlight(
+            Spannable text,
+            int start,
+            int end,
+            String language,
+            int type,
+            TextStyleSpan.TextStyleRun style,
+            boolean smallerSize,
+            boolean inu_out) {
         if (text == null) return;
         if (start < 0 || end < start || end > text.length()) throw new IndexOutOfBoundsException();
         Pending pending = new Pending(text.subSequence(start, end).toString());
@@ -469,7 +493,7 @@ public class CodeHighlighting {
                                 // Prepare it off-main.
                                 if (current instanceof LockedSpannableString
                                         && !((LockedSpannableString) current).ready) {
-                                    apply(current, start, end, answer.tokens);
+                                    apply(current, start, end, answer.tokens, inu_out);
                                     applied = true;
                                 }
                             }
@@ -483,7 +507,7 @@ public class CodeHighlighting {
                                             boolean matches =
                                                     sameSource(current, start, end, pending.source);
                                             if (matches && !prepared)
-                                                apply(current, start, end, answer.tokens);
+                                                apply(current, start, end, answer.tokens, inu_out);
                                             target.ranges.remove(range);
                                             if (target.ranges.isEmpty()) {
                                                 TARGETS.remove(target);
@@ -520,7 +544,7 @@ public class CodeHighlighting {
     }
 
     private static void apply(
-            Spannable text, int start, int end, PrismaHighlighter.Tokenization tokens) {
+            Spannable text, int start, int end, PrismaHighlighter.Tokenization tokens, boolean inu_out) {
         if (start == end) return;
         for (ColorSpan span : ownedSpans(text, start, end, ColorSpan.class)) {
             preserveOutside(text, start, end, span);
@@ -539,7 +563,7 @@ public class CodeHighlighting {
             if (from < start || to > end || from >= to) continue;
             int group = flags & PrismaTokenStyles.COLOR_MASK;
             if (group != 0)
-                text.setSpan(new ColorSpan(group), from, to, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                text.setSpan(new ColorSpan(group, inu_out), from, to, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             if ((flags & (PrismaTokenStyles.BOLD | PrismaTokenStyles.ITALIC)) != 0) {
                 text.setSpan(new SyntaxFontSpan(flags), from, to, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
@@ -572,7 +596,7 @@ public class CodeHighlighting {
     }
 
     private static Object copySyntaxSpan(Object span) {
-        if (span instanceof ColorSpan) return new ColorSpan(((ColorSpan) span).group);
+        if (span instanceof ColorSpan) return new ColorSpan(((ColorSpan) span).group, ((ColorSpan) span).inu_out);
         return new SyntaxFontSpan(((SyntaxFontSpan) span).flags);
     }
 }

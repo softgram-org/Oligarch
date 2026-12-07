@@ -22,7 +22,7 @@ import android.text.TextUtils;
 import android.text.style.ClickableSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
@@ -207,11 +207,19 @@ public class PremiumPreviewBottomSheet extends BottomSheetWithRecyclerListView i
 
     @Override
     public boolean showDialog(Dialog dialog) {
+        return inu_showDialog(dialog, null);
+    }
+
+    @Override
+    public boolean inu_showDialog(Dialog dialog, Dialog.OnDismissListener onDismissListener) {
         if (iconTextureView != null) {
             iconTextureView.setDialogVisible(true);
         }
         starParticlesView.setPaused(true);
         dialog.setOnDismissListener(dialog1 -> {
+            if (onDismissListener != null) {
+                onDismissListener.onDismiss(dialog1);
+            }
             if (iconTextureView != null) {
                 iconTextureView.setDialogVisible(false);
             }

@@ -84,6 +84,7 @@ public class ReactionsLayoutInBubble {
         textPaint.setColor(Theme.getColor(Theme.key_featuredStickers_buttonText, resourcesProvider));
         textPaint.setTextSize(dp(12));
         textPaint.setTypeface(AndroidUtilities.bold());
+        textPaint.setFontFeatureSettings("tnum");
         cutTagPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR));
     }
     public boolean isSmall;
@@ -112,7 +113,7 @@ public class ReactionsLayoutInBubble {
     HashMap<String, ReactionButton> lastDrawingReactionButtons = new HashMap<>();
     HashMap<String, ReactionButton> lastDrawingReactionButtonsTmp = new HashMap<>();
     View parentView;
-    MessageObject messageObject;
+    public MessageObject messageObject;
     Theme.ResourcesProvider resourcesProvider;
     private Integer scrimViewReaction;
     private float scrimProgress;
@@ -171,7 +172,8 @@ public class ReactionsLayoutInBubble {
         hasUnreadReactions = false;
         hasPaidReaction = false;
         reactionButtons.clear();
-        if (messageObject != null) {
+        if (messageObject != null && !desu.inugram.InuConfig.HIDE_REACTIONS_DISPLAY.getValue()) {
+            currentAccount = messageObject.currentAccount;
             boolean forceLikeDislikeReactions = false; /*!messageObject.isOutOwner()
                     && !messageObject.isBotPendingDraft
                     && BotForumHelper.isBotForum(currentAccount, messageObject.getDialogId())
@@ -209,7 +211,7 @@ public class ReactionsLayoutInBubble {
                             }
                         }
                     }
-                    if (!hasPaidReaction) {
+                    if (!hasPaidReaction && !desu.inugram.InuConfig.HIDE_PAID_REACTION_UPSELL.getValue()) {
                         includeEmptyStarButton = true;
                     }
                 }
@@ -320,12 +322,16 @@ public class ReactionsLayoutInBubble {
                     }
                 }
             }
+            final String inu_unsorted = reactionButtons.size() > 1 && desu.inugram.helpers.chat.ReactionDebugHelper.isEnabled() ? inu_describeButtons() : null;
             if (!isSmall && !reactionButtons.isEmpty()) {
                 comparator.currentAccount = currentAccount;
                 Collections.sort(reactionButtons, comparator);
                 for (int i = 0; i < reactionButtons.size(); i++) {
                     reactionButtons.get(i).reactionCount.lastDrawnPosition = pointer++;
                 }
+            }
+            if (inu_unsorted != null) {
+                org.telegram.messenger.FileLog.d("InuRx layout did=" + messageObject.getDialogId() + " mid=" + messageObject.getId() + " obj=" + Integer.toHexString(System.identityHashCode(messageObject)) + " reactions=" + Integer.toHexString(System.identityHashCode(messageObject.messageOwner.reactions)) + " small=" + isSmall + " unsorted=[" + inu_unsorted + "] sorted=[" + inu_describeButtons() + "] from " + desu.inugram.helpers.chat.ReactionDebugHelper.caller());
             }
             hasUnreadReactions = MessageObject.hasUnreadReactions(messageObject.messageOwner);
         }
@@ -336,6 +342,18 @@ public class ReactionsLayoutInBubble {
     }
 
     private final ArrayList<Integer> reactionLineWidths = new ArrayList<>();
+    private String inu_describeButtons() {
+        StringBuilder builder = new StringBuilder();
+        for (int i = 0; i < reactionButtons.size(); i++) {
+            ReactionButton button = reactionButtons.get(i);
+            if (i > 0) {
+                builder.append(',');
+            }
+            builder.append(button.key).append('x').append(button.realCount).append(button.isSelected ? "*" : "").append('@').append(button.reactionCount.lastDrawnPosition);
+        }
+        return builder.toString();
+    }
+
     public void measure(int availableWidth, int gravity) {
         height = 0;
         width = 0;
@@ -873,6 +891,7 @@ public class ReactionsLayoutInBubble {
                 textDrawable.ignoreRTL = true;
                 textDrawable.setAnimationProperties(.4f, 0, 320, CubicBezierInterpolator.EASE_OUT_QUINT);
                 textDrawable.setTextSize(dp(13));
+                textDrawable.setIncludeFontPadding(false);
                 textDrawable.setCallback(supercallback);
                 textDrawable.setTypeface(AndroidUtilities.bold());
                 textDrawable.setOverrideFullWidth(AndroidUtilities.displaySize.x);
@@ -1021,7 +1040,7 @@ public class ReactionsLayoutInBubble {
             ImageReceiver imageReceiver = animatedEmojiDrawable != null ? animatedEmojiDrawable.getImageReceiver() : this.imageReceiver;
             if (isSmall && imageReceiver != null) {
                 imageReceiver.setAlpha(alpha);
-                drawingImageRect.set((int) x, (int) y, dp(14), dp(14));
+                drawingImageRect.set((int) x, (int) y, (int) x + dp(14), (int) y + dp(14));
                 imageReceiver.setImageCoords(drawingImageRect);
                 imageReceiver.setRoundRadius(0);
                 drawImage(canvas, drawingImageRect, alpha);
@@ -1609,7 +1628,7 @@ public class ReactionsLayoutInBubble {
                         return o1.choosenOrder - o2.choosenOrder;
                     }
                 }
-                return o1.reactionCount.lastDrawnPosition - o2.reactionCount.lastDrawnPosition;
+                return inu_compareTied(o1, o2);
             } else {
                 if (o1.paid != o2.paid) {
                     return o1.paid ? -1 : 1;
@@ -1622,7 +1641,17 @@ public class ReactionsLayoutInBubble {
 //            if (availableReaction1 != null && availableReaction2 != null) {
 //                return availableReaction1.positionInList - availableReaction2.positionInList;
 //            }
-            return o1.reactionCount.lastDrawnPosition - o2.reactionCount.lastDrawnPosition;
+            return inu_compareTied(o1, o2);
+        }
+
+        private int inu_compareTied(ReactionButton o1, ReactionButton o2) {
+            int position = Integer.compare(inu_getReactionPosition(o1), inu_getReactionPosition(o2));
+            return position != 0 ? position : o1.key.compareTo(o2.key);
+        }
+
+        private int inu_getReactionPosition(ReactionButton button) {
+            TLRPC.TL_availableReaction reaction = button.reaction instanceof TLRPC.TL_reactionEmoji ? MediaDataController.getInstance(currentAccount).getReactionsMap().get(button.key) : null;
+            return reaction == null || reaction.inactive ? Integer.MAX_VALUE : reaction.positionInList;
         }
     }
 
@@ -1647,6 +1676,7 @@ public class ReactionsLayoutInBubble {
     }
 
     public void animateReaction(VisibleReaction reaction) {
+        if (desu.inugram.InuConfig.HIDE_REACTIONS_ENTRY.getValue()) return;
         if (reaction.documentId == 0 && animatedReactions.get(reaction) == null) {
             ImageReceiver imageReceiver = new ImageReceiver();
             imageReceiver.setParentView(parentView);

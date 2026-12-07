@@ -67,6 +67,7 @@ final class AudioCapture {
 
     // Capture thread.
     private AudioRecord audioRecord;
+    private desu.inugram.helpers.media.VoiceEnhanceSession voiceEnhance;
     private long capturedSamples;
     private long lastProgressMs;
 
@@ -153,6 +154,7 @@ final class AudioCapture {
             if (audioRecord.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
                 throw new IllegalStateException("Unable to start AudioRecord");
             }
+            voiceEnhance = desu.inugram.helpers.media.VoiceEnhanceHelper.attach(audioRecord.getAudioSessionId(), noiseSuppression != AudioRecordingSession.NoiseSuppression.RNNOISE);
             diagnostics.log("AudioRecord started: minBufferBytes=" + minimumBufferSize
                     + ", bufferBytes=" + audioRecordBufferSize
                     + ", sessionId=" + audioRecord.getAudioSessionId());
@@ -209,6 +211,10 @@ final class AudioCapture {
         stopRequested = true;
         if (failure != null) {
             diagnostics.error("capture failed", failure);
+        }
+        if (voiceEnhance != null) {
+            voiceEnhance.release();
+            voiceEnhance = null;
         }
         if (audioRecord != null) {
             try {

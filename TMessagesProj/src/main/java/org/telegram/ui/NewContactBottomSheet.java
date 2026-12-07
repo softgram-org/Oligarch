@@ -1340,10 +1340,8 @@ public class NewContactBottomSheet extends BottomSheet implements AdapterView.On
         if (into != null) {
             builder.withValue(ContactsContract.RawContacts.ACCOUNT_TYPE, into.type);
             builder.withValue(ContactsContract.RawContacts.ACCOUNT_NAME, into.name);
-        } else {
-            builder.withValue(ContactsContract.RawContacts.ACCOUNT_TYPE, (String) null);
-            builder.withValue(ContactsContract.RawContacts.ACCOUNT_NAME, (String) null);
         }
+        // entiny: no account -> let the provider pick the default; an explicit null is "local" and cloud-default devices reject it
 
         ops.add(builder.build());
 
@@ -1355,7 +1353,7 @@ public class NewContactBottomSheet extends BottomSheet implements AdapterView.On
             op = op.withValue(ContactsContract.CommonDataKinds.StructuredName.GIVEN_NAME, firstName);
         }
         if (!TextUtils.isEmpty(lastName)) {
-            op = op.withValue(ContactsContract.CommonDataKinds.StructuredName.GIVEN_NAME, lastName);
+            op = op.withValue(ContactsContract.CommonDataKinds.StructuredName.FAMILY_NAME, lastName);
         }
         ops.add(op.build());
 
@@ -1383,8 +1381,12 @@ public class NewContactBottomSheet extends BottomSheet implements AdapterView.On
             final ContentResolver resolver = context.getContentResolver();
             resolver.applyBatch(ContactsContract.AUTHORITY, ops);
             return true;
+        } catch (IllegalArgumentException e) {
+            FileLog.e(e);
+            // entiny: a picked local account can be refused too; fall back to the default account once
+            return into != null && saveContact(context, phone, firstName, lastName, notes, null);
         } catch (RemoteException | OperationApplicationException e) {
-            e.printStackTrace();
+            FileLog.e(e);
             return false;
         }
     }

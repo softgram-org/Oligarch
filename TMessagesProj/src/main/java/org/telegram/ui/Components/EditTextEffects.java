@@ -454,7 +454,19 @@ public class EditTextEffects extends EditText {
         invalidateSpoilers();
     }
 
-    protected void invalidateSpoilers() {
+    public void inu_setSpoilersRevealedNoText(boolean revealed) {
+        isSpoilersRevealed = revealed;
+        Spannable text = getText();
+        if (text != null) {
+            TextStyleSpan[] spans = text.getSpans(0, text.length(), TextStyleSpan.class);
+            for (TextStyleSpan span : spans) {
+                if (span.isSpoiler()) span.setSpoilerRevealed(revealed);
+            }
+        }
+        invalidateSpoilers();
+    }
+
+    public void invalidateSpoilers() {
         if (spoilers == null) return; // A null-check for super constructor, because it calls onTextChanged
         spoilersPool.addAll(spoilers);
         spoilers.clear();

@@ -268,6 +268,7 @@ public class RtcLivePlayer extends LivePlayer implements AudioManager.OnAudioFoc
     @Override
     protected void init() {
         if (destroyed) return;
+        if (!outgoing && !desu.inugram.helpers.security.LiveGhostHelper.allowLiveStoryJoin(this, context, dialogId, inputCall, this::init)) return;
 
         instance = NativeInstance.makeGroup(
                 VoIPHelper.getLogFilePath("live_" + inputCall.id),

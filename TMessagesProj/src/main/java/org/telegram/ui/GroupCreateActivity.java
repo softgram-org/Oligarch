@@ -146,6 +146,7 @@ public class GroupCreateActivity extends BaseFragment implements NotificationCen
     private final int chatAddType;
     private final boolean allowPremium;
     private final boolean allowMiniApps;
+    private final boolean inu_allowChannels;
     private GroupCreateSpan selectedPremium;
     private GroupCreateSpan selectedMiniApps;
     private LongSparseArray<GroupCreateSpan> selectedContacts = new LongSparseArray<>();
@@ -238,6 +239,7 @@ public class GroupCreateActivity extends BaseFragment implements NotificationCen
         chatAddType = args.getInt("chatAddType", 0);
         allowPremium = args.getBoolean("allowPremium", false);
         allowMiniApps = args.getBoolean("allowMiniapps", false);
+        inu_allowChannels = args.getBoolean("inu_allowChannels", false);
         chatId = args.getLong("chatId");
         channelId = args.getLong("channelId");
         if (isAlwaysShare || isNeverShare || addToGroup) {
@@ -418,6 +420,9 @@ public class GroupCreateActivity extends BaseFragment implements NotificationCen
             @Override
             public void addSpan(GroupCreateSpan span) {
                 super.addSpan(span);
+                if (!span.isFlag) {
+                    span.setOnLongClickListener(v -> desu.inugram.helpers.profile.ProfileHelper.openProfileOrChat(GroupCreateActivity.this, v, span.getUid()));
+                }
                 updateButtonsVisibility();
             }
 
@@ -626,14 +631,12 @@ public class GroupCreateActivity extends BaseFragment implements NotificationCen
                     spansContainer.addSpan(span);
                     span.setOnClickListener(GroupCreateActivity.this);
                 }
+                cell.setChecked(selectedContacts.indexOfKey(id) >= 0, true);
                 updateHint();
                 if (searching || searchWas) {
                     AndroidUtilities.showKeyboard(searchField.editText);
                 } else {
                     checkVisibleRows();
-                }
-                if (searchField.editText.length() > 0) {
-                    searchField.editText.setText(null);
                 }
             }
         });
@@ -1223,7 +1226,7 @@ public class GroupCreateActivity extends BaseFragment implements NotificationCen
                             continue;
                         }
                         TLRPC.Chat chat = getMessagesController().getChat(-dialog.id);
-                        if (chat == null || chat.migrated_to != null || ChatObject.isChannel(chat) && !chat.megagroup) {
+                        if (chat == null || chat.migrated_to != null || ChatObject.isChannel(chat) && !chat.megagroup && !inu_allowChannels) {
                             continue;
                         }
                         contacts.add(chat);

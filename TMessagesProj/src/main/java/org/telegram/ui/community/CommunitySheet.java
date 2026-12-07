@@ -630,6 +630,11 @@ public class CommunitySheet extends BottomSheet implements NotificationCenter.No
 
 
     @Override
+    public boolean inu_canPredictiveBack() {
+        return inu_canPredictiveBack(CommunitySheet.class) && viewPager.getCurrentPosition() == 0;
+    }
+
+    @Override
     public void onBackPressed() {
         if (viewPager.getCurrentPosition() > 0) {
 

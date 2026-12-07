@@ -132,6 +132,7 @@ public class FilterCreateActivity extends BaseFragment {
     private boolean newFilterAnimations = true;
     private int newFilterFlags;
     private int newFilterColor;
+    private String originalEmoticon; // entiny: snapshot for hasChanges(), FolderIconPicker mutates filter.inu_emoticon directly
     private ArrayList<Long> newAlwaysShow;
     private ArrayList<Long> newNeverShow;
     private LongSparseIntArray newPinned;
@@ -200,6 +201,16 @@ public class FilterCreateActivity extends BaseFragment {
             while (getMessagesController().dialogFiltersById.get(filter.id) != null) {
                 filter.id++;
             }
+            // entiny: when server folder slots are exhausted, new folders get local ids
+            if (desu.inugram.InuConfig.LOCAL_FOLDERS.getValue()) {
+                final int count = getMessagesController().getDialogFilters().size();
+                boolean serverFull =
+                    count - 1 >= getMessagesController().config.dialogFiltersLimitDefault.get() && !getUserConfig().isPremium() ||
+                    count >= getMessagesController().config.dialogFiltersLimitPremium.get();
+                if (serverFull) {
+                    filter.id = desu.inugram.helpers.dialogs.LocalFoldersHelper.nextLocalFilterId();
+                }
+            }
             filter.name = "";
             filter.color = (int) (Math.random() * 8);
             creatingNew = true;
@@ -213,6 +224,7 @@ public class FilterCreateActivity extends BaseFragment {
         AnimatedEmojiDrawable.toggleAnimations(currentAccount, newFilterAnimations);
         newFilterFlags = filter.flags;
         newFilterColor = filter.color;
+        originalEmoticon = filter.inu_emoticon;
         newAlwaysShow = new ArrayList<>(filter.alwaysShow);
         if (alwaysShow != null) {
             newAlwaysShow.addAll(alwaysShow);
@@ -330,6 +342,11 @@ public class FilterCreateActivity extends BaseFragment {
                 );
             }
         }
+        if (!creatingNew) {
+            for (long localDialogId : desu.inugram.helpers.dialogs.FolderMembershipHelper.getLocal(currentAccount, filter.id)) {
+                items.add(ItemInner.asChat(true, localDialogId));
+            }
+        }
         items.add(ItemInner.asShadow(LocaleController.getString(R.string.FilterIncludeInfo)));
         if (!filter.isChatlist()) {
             items.add(ItemInner.asHeader(LocaleController.getString(R.string.FilterExclude)));
@@ -359,6 +376,19 @@ public class FilterCreateActivity extends BaseFragment {
                 }
             }
             items.add(ItemInner.asShadow(LocaleController.getString(R.string.FilterExcludeInfo)));
+        }
+
+        // entiny: custom folder icon picker (grid of filter_* icons, stored as mapped emoji)
+        if (desu.inugram.helpers.dialogs.FolderHelper.needIcons()) {
+            items.add(ItemInner.asButton(
+                desu.inugram.helpers.dialogs.FolderHelper.getTabIcon(filter.inu_emoticon),
+                LocaleController.getString(R.string.InuFolderIcon),
+                false
+            ).whenClicked(v -> desu.inugram.helpers.dialogs.FolderIconPicker.pick(this, filter, () -> {
+                updateRows();
+                checkDoneButton(true);
+            })));
+            items.add(ItemInner.asShadow(null));
         }
 
         if (getMessagesController().folderTags || !getUserConfig().isPremium()) {
@@ -611,16 +641,28 @@ public class FilterCreateActivity extends BaseFragment {
         itemAnimator.setDurations(350);
         listView.setItemAnimator(itemAnimator);
         listView.setOnScrollListener(new RecyclerView.OnScrollListener() {
+            private void dismissNameEditorInput() {
+                if (nameEditTextCell != null && nameEditTextCell.editTextEmoji != null) {
+                    if (nameEditTextCell.editTextEmoji.isPopupShowing()) {
+                        nameEditTextCell.editTextEmoji.hidePopup(true);
+                    } else {
+                        nameEditTextCell.editTextEmoji.closeKeyboard();
+                    }
+                }
+            }
+
+            @Override
+            public void onScrollStateChanged(@NonNull RecyclerView recyclerView, int newState) {
+                super.onScrollStateChanged(recyclerView, newState);
+                if (newState == RecyclerView.SCROLL_STATE_DRAGGING) {
+                    dismissNameEditorInput();
+                }
+            }
+
             @Override
             public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
                 if (listView.scrollingByUser) {
-                    if (nameEditTextCell != null && nameEditTextCell.editTextEmoji != null) {
-                        if (nameEditTextCell.editTextEmoji.isPopupShowing()) {
-                            nameEditTextCell.editTextEmoji.hidePopup(true);
-                        } else {
-                            nameEditTextCell.editTextEmoji.closeKeyboard();
-                        }
-                    }
+                    dismissNameEditorInput();
                 }
             }
         });
@@ -827,7 +869,19 @@ public class FilterCreateActivity extends BaseFragment {
                 final AlertDialog progressDialogFinal = progressDialog;
                 TLRPC.TL_messages_updateDialogFilter req = new TLRPC.TL_messages_updateDialogFilter();
                 req.id = filter.id;
-                getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+                // entiny: local folders are deleted locally, no server request
+                if (desu.inugram.helpers.dialogs.LocalFoldersHelper.isLocal(filter.id)) {
+                    try {
+                        if (progressDialogFinal != null) {
+                            progressDialogFinal.dismiss();
+                        }
+                    } catch (Exception e) {
+                        FileLog.e(e);
+                    }
+                    getMessagesController().removeFilter(filter);
+                    getMessagesStorage().deleteDialogFilter(filter);
+                    finishFragment();
+                } else getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                     try {
                         if (progressDialogFinal != null) {
                             progressDialogFinal.dismiss();
@@ -879,7 +933,13 @@ public class FilterCreateActivity extends BaseFragment {
     }
 
     private void selectChatsFor(boolean include) {
-        ArrayList<Long> arrayList = include ? newAlwaysShow : newNeverShow;
+        ArrayList<Long> arrayList;
+        if (include && !creatingNew) {
+            arrayList = new ArrayList<>(newAlwaysShow);
+            arrayList.addAll(desu.inugram.helpers.dialogs.FolderMembershipHelper.getLocal(currentAccount, filter.id));
+        } else {
+            arrayList = include ? newAlwaysShow : newNeverShow;
+        }
         UsersSelectActivity fragment = new UsersSelectActivity(include, arrayList, newFilterFlags);
         fragment.noChatTypes = filter.isChatlist();
         fragment.setDelegate((ids, flags) -> {
@@ -889,6 +949,22 @@ public class FilterCreateActivity extends BaseFragment {
                 newAlwaysShow = ids;
                 for (int a = 0; a < newAlwaysShow.size(); a++) {
                     newNeverShow.remove(newAlwaysShow.get(a));
+                }
+                if (!creatingNew) {
+                    java.util.Set<Long> previousOverlay = desu.inugram.helpers.dialogs.FolderMembershipHelper.getLocal(currentAccount, filter.id);
+                    for (long localId : previousOverlay) {
+                        if (!newAlwaysShow.contains(localId)) {
+                            desu.inugram.helpers.dialogs.FolderMembershipHelper.removeLocal(currentAccount, filter.id, localId);
+                        }
+                    }
+                    int limit = desu.inugram.helpers.dialogs.FolderMembershipHelper.serverLimit(currentAccount);
+                    if (desu.inugram.InuConfig.UNLIMITED_FOLDER_CHATS.getValue() && newAlwaysShow.size() > limit) {
+                        ArrayList<Long> overflow = new ArrayList<>(newAlwaysShow.subList(limit, newAlwaysShow.size()));
+                        newAlwaysShow = new ArrayList<>(newAlwaysShow.subList(0, limit));
+                        for (Long overflowId : overflow) {
+                            desu.inugram.helpers.dialogs.FolderMembershipHelper.addLocal(currentAccount, filter.id, overflowId);
+                        }
+                    }
                 }
                 ArrayList<Long> toRemove = new ArrayList<>();
                 for (int a = 0, N = newPinned.size(); a < N; a++) {
@@ -1038,6 +1114,9 @@ public class FilterCreateActivity extends BaseFragment {
                 newFilterFlags &=~ item.flags;
             } else {
                 (include ? newAlwaysShow : newNeverShow).remove((Long) item.did);
+                if (include && !creatingNew) {
+                    desu.inugram.helpers.dialogs.FolderMembershipHelper.removeLocal(currentAccount, filter.id, item.did);
+                }
             }
             fillFilterName();
             updateRows();
@@ -1112,10 +1191,15 @@ public class FilterCreateActivity extends BaseFragment {
             fragment.getMessagesController().onFilterUpdate(filter);
         }
         fragment.getMessagesStorage().saveDialogFilter(filter, atBegin, true);
+        desu.inugram.helpers.dialogs.LocalFoldersHelper.saveIconsLater(fragment.getMessagesStorage(), fragment.getMessagesController().getDialogFilters());
         if (atBegin) {
             TLRPC.TL_messages_updateDialogFiltersOrder req = new TLRPC.TL_messages_updateDialogFiltersOrder();
             ArrayList<MessagesController.DialogFilter> filters = fragment.getMessagesController().getDialogFilters();
             for (int a = 0, N = filters.size(); a < N; a++) {
+                // entiny: server only knows about server folders
+                if (desu.inugram.helpers.dialogs.LocalFoldersHelper.isLocal(filters.get(a).id)) {
+                    continue;
+                }
                 req.order.add(filters.get(a).id);
             }
             fragment.getConnectionsManager().sendRequest(req, null);
@@ -1127,6 +1211,10 @@ public class FilterCreateActivity extends BaseFragment {
 
     public static void saveFilterToServer(MessagesController.DialogFilter filter, int newFilterFlags, String newFilterName, ArrayList<TLRPC.MessageEntity> newFilterNameEntities, boolean newFilterNoanimate, int newFilterColor, ArrayList<Long> newAlwaysShow, ArrayList<Long> newNeverShow, LongSparseIntArray newPinned, boolean creatingNew, boolean atBegin, boolean hasUserChanged, boolean resetUnreadCounter, boolean progress, BaseFragment fragment, Runnable onFinish) {
         if (fragment == null || fragment.getParentActivity() == null) {
+            return;
+        }
+        if (desu.inugram.helpers.dialogs.LocalFoldersHelper.isLocal(filter.id)) {
+            desu.inugram.helpers.dialogs.LocalFoldersHelper.processAddLocalFilter(filter, newFilterFlags, newFilterName, newFilterNameEntities, newFilterNoanimate, newFilterColor, newAlwaysShow, newNeverShow, newPinned, creatingNew, atBegin, hasUserChanged, resetUnreadCounter, progress, fragment, onFinish);
             return;
         }
         AlertDialog progressDialog;
@@ -1160,6 +1248,10 @@ public class FilterCreateActivity extends BaseFragment {
         } else {
             req.filter.flags |= 134217728;
             req.filter.color = newFilterColor;
+        }
+        if (filter.inu_emoticon != null && !filter.inu_emoticon.isEmpty()) {
+            req.filter.flags |= 1 << 25;
+            req.filter.emoticon = filter.inu_emoticon;
         }
         MessagesController messagesController = fragment.getMessagesController();
         ArrayList<Long> pinArray = new ArrayList<>();
@@ -1260,6 +1352,9 @@ public class FilterCreateActivity extends BaseFragment {
             hasUserChanged = true;
         }
         if (filter.color != newFilterColor) {
+            hasUserChanged = true;
+        }
+        if (!TextUtils.equals(filter.inu_emoticon, originalEmoticon)) {
             hasUserChanged = true;
         }
         if (!hasUserChanged) {

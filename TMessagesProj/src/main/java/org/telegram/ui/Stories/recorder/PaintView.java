@@ -43,7 +43,7 @@ import android.util.Pair;
 import android.util.SparseArray;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
@@ -1581,6 +1581,7 @@ public class PaintView extends SizeNotifierFrameLayoutPhoto implements IPhotoPai
                 textOptionsView.setTypeface(typeface.getKey());
             }
             textOptionsView.setOutlineType(((TextPaintView) entityView).getType(), true);
+            textOptionsView.inu_setNoWrap(((TextPaintView) entityView).inu_isNoWrap());
             overlayLayout.invalidate();
         }
 
@@ -3937,6 +3938,16 @@ public class PaintView extends SizeNotifierFrameLayoutPhoto implements IPhotoPai
     @Override
     public void onTextOutlineSelected(View v) {
         setTextType((selectedTextType + 1) % 4);
+    }
+
+    @Override
+    public void inu_onTextNoWrapSelected(View v) {
+        if (currentEntityView instanceof TextPaintView) {
+            TextPaintView textPaintView = (TextPaintView) currentEntityView;
+            boolean noWrap = !textPaintView.inu_isNoWrap();
+            textPaintView.inu_setNoWrap(noWrap);
+            textOptionsView.inu_setNoWrap(noWrap);
+        }
     }
 
     private PaintView.PopupButton buttonForPopup(String text, int icon, boolean selected, Runnable onClick) {

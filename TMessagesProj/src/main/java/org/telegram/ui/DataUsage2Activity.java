@@ -127,9 +127,14 @@ public class DataUsage2Activity extends BaseFragment {
         listTopOverlay = new View(context);
         frameLayout.addView(listTopOverlay, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 0, Gravity.TOP));
         ViewGroup.LayoutParams layoutParams = listTopOverlay.getLayoutParams();
-        layoutParams.height = insetTop + ActionBar.getCurrentActionBarHeight() + dp(44);
+        layoutParams.height = inu_getListTopOverlayHeight();
 
-        tabsContainer.setTranslationY(BaseFragmentSimpleGlass.getPillGlassTop(insetTop) - dp(9.66f));
+        tabsContainer.setTranslationY(inu_getTabsTop());
+        if (desu.inugram.helpers.theme.NonIslandHelper.headers()) {
+            tabsView.inu_applyMd3Style();
+            tabsContainer.addView(tabsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 44));
+            tabsContainer.setBackground(new desu.inugram.ui.ClassicBarDrawable(getBaseSimpleGlass().frostedFactory, tabsContainer, resourceProvider));
+        } else {
         tabsContainer.addView(tabsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 36 + 6 + 6));
         tabsContainer.setPadding(dp(4), dp(4), dp(4), dp(4));
         tabsContainer.setBackground(getBaseSimpleGlass().factory
@@ -138,6 +143,7 @@ public class DataUsage2Activity extends BaseFragment {
             .setPadding(dp(9.66f))
             .setRadius(dp(18))
         );
+        }
 
         getBaseSimpleGlass().setViews(frameLayout, pager, simpleActionBar, resourceProvider);
         getBaseSimpleGlass().setCapture((canvas, position) -> {
@@ -150,8 +156,11 @@ public class DataUsage2Activity extends BaseFragment {
             }
         });
         getBaseSimpleGlass().setClipView(null);
-        frameLayout.addView(tabsContainer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, -4, 0, -4, 0));
+        final int inu_tabsMargin = desu.inugram.helpers.theme.NonIslandHelper.headers() ? 0 : -4;
+        frameLayout.addView(tabsContainer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, inu_tabsMargin, 0, inu_tabsMargin, 0));
+        if (!desu.inugram.helpers.theme.NonIslandHelper.applyClassicHeaderBackground(listTopOverlay, null, resourceProvider, getBaseSimpleGlass())) {
         listTopOverlay.setBackground(getBaseSimpleGlass().createActionBarFadeDrawable(listTopOverlay));
+        }
         simpleActionBar.setBackground(null);
 
         return fragmentView = frameLayout;
@@ -378,7 +387,7 @@ public class DataUsage2Activity extends BaseFragment {
         private CacheChart chart;
 
         public void checkInsets() {
-            BaseFragmentSimpleGlass.setListViewParams(this, insetTop, insetBottom, ActionBar.getCurrentActionBarHeight() + dp(42), 0);
+            BaseFragmentSimpleGlass.setListViewParams(this, insetTop, insetBottom, ActionBar.getCurrentActionBarHeight() + (desu.inugram.helpers.theme.NonIslandHelper.headers() ? dp(44) : dp(42)), 0);
         }
 
         private String formatPercent(int percent) {
@@ -664,7 +673,6 @@ public class DataUsage2Activity extends BaseFragment {
                         break;
                     case VIEW_TYPE_HEADER:
                         view = new HeaderCell(getContext());
-                        ThemeBind.backgroundColor(view, Theme.key_windowBackgroundWhite, ListView.this.resourcesProvider);
                         break;
                     case VIEW_TYPE_RESET_BUTTON:
                         TextCell textCell = new TextCell(getContext());
@@ -709,6 +717,10 @@ public class DataUsage2Activity extends BaseFragment {
                     Cell cell = (Cell) holder.itemView;
                     cell.set(item.imageColorTop, item.imageColorBottom, item.imageResId, item.text, item.valueText, position + 1 < getItemCount() && itemInners.get(position + 1).viewType == viewType);
                     cell.setArrow(item.pad || item.index < 0 || item.index < segments.length && segments[item.index].size <= 0 ? null : collapsed[item.index]);
+                    if (desu.inugram.helpers.theme.M3SectionsHelper.isEnabled()) {
+                        final ItemInner inu_next = position + 1 < getItemCount() ? itemInners.get(position + 1) : null;
+                        desu.inugram.helpers.theme.M3SectionsHelper.markMerged(cell, item.imageResId == 0, inu_next != null && inu_next.viewType == VIEW_TYPE_SECTION && inu_next.imageResId == 0);
+                    }
                 } else if (viewType == VIEW_TYPE_SEPARATOR) {
                     TextInfoPrivacyCell view = (TextInfoPrivacyCell) holder.itemView;
                     view.setText(item.text);
@@ -1202,14 +1214,22 @@ public class DataUsage2Activity extends BaseFragment {
     private int insetTop;
     private int insetBottom;
 
+    private float inu_getTabsTop() {
+        return desu.inugram.helpers.theme.NonIslandHelper.headers() ? insetTop + ActionBar.getCurrentActionBarHeight() : BaseFragmentSimpleGlass.getPillGlassTop(insetTop) - dp(9.66f);
+    }
+
+    private int inu_getListTopOverlayHeight() {
+        return insetTop + ActionBar.getCurrentActionBarHeight() + (desu.inugram.helpers.theme.NonIslandHelper.headers() ? 0 : dp(44));
+    }
+
     @Override
     public void onInsets(int left, int top, int right, int bottom) {
         this.insetTop = top;
         this.insetBottom = bottom;
 
-        tabsContainer.setTranslationY(BaseFragmentSimpleGlass.getPillGlassTop(insetTop) - dp(9.66f));
+        tabsContainer.setTranslationY(inu_getTabsTop());
         ViewGroup.LayoutParams layoutParams = listTopOverlay.getLayoutParams();
-        layoutParams.height = insetTop + ActionBar.getCurrentActionBarHeight() + dp(44);
+        layoutParams.height = inu_getListTopOverlayHeight();
 
         for (ListView listView : listViews) {
             listView.checkInsets();

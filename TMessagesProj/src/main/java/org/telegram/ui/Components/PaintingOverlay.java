@@ -341,8 +341,11 @@ public class PaintingOverlay extends FrameLayout {
                         editText.setFrameColor(AndroidUtilities.computePerceivedBrightness(entity.color) >= .25f ? 0x99000000 : 0x99ffffff);
                     } else if (entity.subType == 2) {
                         editText.setFrameColor(AndroidUtilities.computePerceivedBrightness(entity.color) >= .25f ? Color.BLACK : Color.WHITE);
+                    } else if (entity.subType == 3) {
+                        editText.setFrameColor(0);
                     } else {
                         editText.setFrameColor(0);
+                        editText.setStrokeColor(AndroidUtilities.computePerceivedBrightness(entity.color) >= .25f ? Color.BLACK : Color.WHITE);
                     }
                     editText.setTextColor(textColor);
                     editText.setCursorColor(textColor);

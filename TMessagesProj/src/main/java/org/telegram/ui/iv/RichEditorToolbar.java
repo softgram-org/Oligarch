@@ -413,8 +413,12 @@ public class RichEditorToolbar extends FrameLayout implements Theme.Colorable {
             public boolean isOpen() {
                 return sendLoading || super.isOpen();
             }
+            @Override
+            public boolean shouldDrawInternalCircle() {
+                return !desu.inugram.helpers.chat.IosInputHelper.isAppearance();
+            }
         };
-        sendButton.setBackground(RichEditor.withShadow(trackFill(sendButton, Theme.key_chat_messagePanelSend, Theme.createRoundRectDrawable(dp(22), color(Theme.key_chat_messagePanelSend)))));
+        sendButton.setBackground(RichEditor.withShadow(trackFill(sendButton, Theme.key_chat_messagePanelSend, Theme.createRoundRectDrawable(dp(22), desu.inugram.helpers.chat.ActionButtonStyle.resolveBackgroundColor(resourcesProvider)))));
         ScaleStateListAnimator.apply(sendButton);
         bottomPanel.addView(sendButton, LayoutHelper.createLinear(44, 44, 0, Gravity.RIGHT, 8, 0, 0, 0));
         sendButton.setContentDescription("Send");

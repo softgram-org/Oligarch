@@ -34,11 +34,13 @@ import java.util.concurrent.CountDownLatch;
 @Keep
 public class PushListenerController {
     public static final int PUSH_TYPE_FIREBASE = 2,
+        PUSH_TYPE_SIMPLE = 4, // entiny: UnifiedPush
         PUSH_TYPE_HUAWEI = 13;
 
     @Retention(RetentionPolicy.SOURCE)
     @IntDef({
             PUSH_TYPE_FIREBASE,
+            PUSH_TYPE_SIMPLE,
             PUSH_TYPE_HUAWEI
     })
     public @interface PushType {}
@@ -406,6 +408,7 @@ public class PushListenerController {
                                 update.max_id = max_id;
                                 updates.add(update);
                             }
+                            MessagesStorage.getInstance(accountFinal).inu_deletePushMessagesUpTo(dialogId, max_id);
                             MessagesController.getInstance(accountFinal).processUpdateArray(updates, null, null, false, 0);
                         } else if ("READ_STORIES".equals(loc_key)) {
                             int maxId = custom.getInt("max_id");
@@ -422,6 +425,7 @@ public class PushListenerController {
                                 ids.add(Utilities.parseInt(messagesArgs[a]));
                             }
                             deletedMessages.put(-channel_id, ids);
+                            desu.inugram.helpers.archive.DeletedMessagesHelper.rescuePushMessages(currentAccount, dialogId, ids);
                             NotificationsController.getInstance(currentAccount).removeDeletedMessagesFromNotifications(deletedMessages, false);
 
                             MessagesController.getInstance(currentAccount).deleteMessagesByPush(dialogId, ids, channel_id);
@@ -472,6 +476,8 @@ public class PushListenerController {
                                 }
                                 if (msg_id > currentReadValue) {
                                     processNotification = true;
+                                } else {
+                                    desu.inugram.helpers.NotificationDebugHelper.onPushSkippedAsRead(dialogId, msg_id, currentReadValue);
                                 }
                             } else if (random_id != 0) {
                                 if (!MessagesStorage.getInstance(account).checkMessageByRandomId(random_id)) {
@@ -814,6 +820,10 @@ public class PushListenerController {
                                         }
                                         case "MESSAGE_SUGGEST_BIRTHDAY": {
                                             messageText = LocaleController.formatString(R.string.NotificationMessageSuggestBirthday, args[0]);
+                                            break;
+                                        }
+                                        case "MESSAGE_SUGGEST_USERPIC": {
+                                            messageText = LocaleController.formatString(R.string.ActionSuggestPhotoToYouDescription, args[0]);
                                             break;
                                         }
                                         case "MESSAGES": {

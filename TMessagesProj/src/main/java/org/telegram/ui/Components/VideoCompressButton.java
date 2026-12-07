@@ -98,6 +98,14 @@ public class VideoCompressButton extends View {
         invalidate();
     }
 
+    public void inu_setOriginalState() {
+        this.disabled = false;
+        textDrawable.setText("ORIG");
+        sizeTextDrawable.setText("", true);
+        setClickable(true);
+        invalidate();
+    }
+
     public void setPhotoState(boolean highQuality) {
         this.disabled = false;
         textDrawable.setText(highQuality ? "HD" : "SD");

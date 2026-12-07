@@ -57,7 +57,7 @@ import android.util.Property;
 import android.util.TypedValue;
 import android.view.ActionMode;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.Menu;
 import android.view.MotionEvent;
@@ -191,6 +191,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
+import desu.inugram.helpers.theme.NonIslandHelper;
 import me.vkryl.android.animator.BoolAnimator;
 import me.vkryl.android.animator.FactorAnimator;
 import me.vkryl.android.animator.ListAnimator;
@@ -199,6 +200,7 @@ import me.vkryl.core.BitwiseUtils;
 
 public class ChatAttachAlert extends AttachSheetDialog implements NotificationCenter.NotificationCenterDelegate, BottomSheet.BottomSheetDelegateInterface, FactorAnimator.Target {
 
+    public static final int inu_TAG_CAMERA = 1000;
     public static final int LAYOUT_TYPE_PHOTO = 1;
     public static final int LAYOUT_TYPE_MUSIC = 3;
     public static final int LAYOUT_TYPE_DOCUMENTS = 4;
@@ -1384,7 +1386,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private BottomSheet scheduleDatePicker;
     public boolean allowLivePhotos = false;
 
-    private ChatAttachAlertPhotoLayout photoLayout;
+    public ChatAttachAlertPhotoLayout photoLayout;
     private ChatAttachAlertContactsLayout contactsLayout;
     private ChatAttachAlertAudioLayout audioLayout;
     private ChatAttachAlertPollLayout pollLayout;
@@ -1403,8 +1405,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     // one slot per layout: they all get the lifecycle calls (pause, colors, dismiss, destroy)
     private AttachAlertLayout[] layouts = new AttachAlertLayout[14];
     private LongSparseArray<ChatAttachAlertBotWebViewLayout> botAttachLayouts = new LongSparseArray<>();
-    private AttachAlertLayout currentAttachLayout;
-    private AttachAlertLayout nextAttachLayout;
+    public AttachAlertLayout currentAttachLayout;
+    public AttachAlertLayout nextAttachLayout;
 
     private BlurredBackgroundDrawable emojiViewChildBg;
     private BlurredBackgroundDrawable captionContainerBg;
@@ -1512,7 +1514,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private boolean enterCommentEventSent;
 
 
-    protected FrameLayout buttonsRecyclerViewWrapper;
+    public FrameLayout buttonsRecyclerViewWrapper;
     protected RecyclerListView buttonsRecyclerView;
 
     private LinearLayoutManager buttonsLayoutManager;
@@ -1542,7 +1544,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     public boolean restrictEphemeralMessageTypes;
 
-    protected int maxSelectedPhotos = -1;
+    public int maxSelectedPhotos = -1;
     protected boolean allowOrder = true;
     protected boolean openWithFrontFaceCamera;
     private float captionEditTextTopOffset;
@@ -1553,7 +1555,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     private DecelerateInterpolator decelerateInterpolator = new DecelerateInterpolator();
 
-    protected ChatAttachViewDelegate delegate;
+    public ChatAttachViewDelegate delegate;
     private EmojiView.EmojiViewDelegate emojiViewDelegate;
 
     /** The sheet's geometry of the frame (see computeSheetMetrics); the layouts read it, never compute their own. */
@@ -1718,8 +1720,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             iBlur3FactoryLiquidGlass.setOutset(LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? dp(8) : dp(48));
 
             iBlur3FactoryFrostedLiquidGlass = new BlurredBackgroundDrawableViewFactory(iBlur3SourceGlassFrosted, iBlur3SourceGlassFrosted, iBlur3SourceColor);
-            iBlur3FactoryFrostedLiquidGlass.setLiquidGlassEffectAllowed(true);
-            iBlur3FactoryFrostedLiquidGlass.setOutset(dp(48));
+            iBlur3FactoryFrostedLiquidGlass.setLiquidGlassEffectAllowed(!NonIslandHelper.chatElements());
+            iBlur3FactoryFrostedLiquidGlass.setOutset(NonIslandHelper.chatElements() ? NonIslandHelper.getFrostedBlurReach() : dp(48));
         } else {
             glassCaptureSourceCanvas = null;
             glassBlurredSource = GlassSourceEmpty.INSTANCE;
@@ -2168,6 +2170,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
             @Override
             public void drawBlurRect(Canvas canvas, float y, Rect rectTmp, Paint blurScrimPaint, boolean top) {
+                if (NonIslandHelper.chatElements()) {
+                    canvas.drawRect(rectTmp, blurScrimPaint);
+                }
             }
 
             @Override
@@ -2503,7 +2508,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             @Override
             public void draw(@NonNull Canvas canvas) {
                 super.draw(canvas);
-                if (topFadeDrawable == null) {
+                if (topFadeDrawable == null || desu.inugram.helpers.chat.ChatHelper.shouldHideFadeView() || NonIslandHelper.chatElements()) {
                     return;
                 }
                 // a fade is the sheet's content fading: inside its body, never over the dim
@@ -2572,6 +2577,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 super.setTranslationY(translationY);
                 currentAttachLayout.onButtonsTranslationYUpdated();
             }
+
         };
         buttonsRecyclerView = new RecyclerListView(context) {
             private final BoolAnimator hasFadeLeft = new BoolAnimator(this, CubicBezierInterpolator.EASE_OUT_QUINT, 320L);
@@ -2600,6 +2606,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
             @Override
             public boolean drawChild(Canvas canvas, View child, long drawingTime) {
+                if (NonIslandHelper.chatElements()) {
+                    return super.drawChild(canvas, child, drawingTime);
+                }
                 final float left = child.getX();
                 final float right = left + child.getWidth();
                 final boolean isFadedLeft = left < dp(10);
@@ -2692,6 +2701,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         buttonsRecyclerView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
         buttonsRecyclerViewWrapper.addView(buttonsRecyclerView, LayoutHelper.createFrameMatchParent());
         containerView.addView(buttonsRecyclerViewWrapper, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 70, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
+        NonIslandHelper.applyChatAttachTabBar(buttonsRecyclerViewWrapper, buttonsRecyclerView, iBlur3FactoryFrostedLiquidGlass, resourcesProvider);
+        desu.inugram.helpers.chat.VoiceRecorderHelper.addFab(this, (FrameLayout) containerView, resourcesProvider);
+        desu.inugram.helpers.chat.AttachCameraHelper.addFab(this, (FrameLayout) containerView, resourcesProvider);
         buttonsRecyclerView.setOnItemClickListener((view, position) -> {
             BaseFragment lastFragment = baseFragment;
             if (lastFragment == null) {
@@ -2833,6 +2845,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         layouts[10] = richLayout = new ChatAttachAlertRichLayout(this, getContext(), currentAccount, resourcesProvider);
                     }
                     showLayout(richLayout);
+                } else if (num == inu_TAG_CAMERA) {
+                    desu.inugram.helpers.chat.AttachCameraHelper.openCamera(this);
                 } else if (view.getTag() instanceof Integer) {
                     delegate.didPressedButton((Integer) view.getTag(), true, true, 0, 0, 0, isCaptionAbove(), false, 0);
                 }
@@ -2870,6 +2884,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             }
         });
         buttonsRecyclerView.setOnItemLongClickListener((view, position) -> {
+            if (desu.inugram.helpers.chat.AttachCameraHelper.onLongClickTab(this, view)) return true;
             if (view instanceof AttachBotButton) {
                 AttachBotButton button = (AttachBotButton) view;
                 if (destroyed || button.currentUser == null) {
@@ -2968,14 +2983,14 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
             @Override
             protected void dispatchDraw(@NonNull Canvas canvas) {
-                if (captionContainerBg != null) {
+                if (captionContainerBg != null && !NonIslandHelper.chatElements()) {
                     captionContainerBg.setBounds(0, (int) captionEditTextTopOffset, getMeasuredWidth(), getMeasuredHeight());
                     captionContainerBg.draw(canvas);
                 }
 
                 final float r = dp(20);
-                final int pt = dp(7);
-                final int pb = dp(7);
+                final int pt = NonIslandHelper.chatElements() ? 0 : dp(7);
+                final int pb = NonIslandHelper.chatElements() ? 0 : dp(7);
 
                 AndroidUtilities.rectTmp.set(getPaddingLeft(), pt, getWidth() - getPaddingRight(), getHeight() - pb);
                 path.rewind();
@@ -3558,6 +3573,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         writeButton.setCircleSize(dp(52), dp(38));
         writeButton.setCirclePadding(dp(7), dp(6));
         writeButton.newCounterPos = true;
+        if (NonIslandHelper.createSheetBottomBar(containerView, iBlur3FactoryFrostedLiquidGlass, resourcesProvider, captionContainer, () -> captionEditTextTopOffset, writeButton)) {
+            captionContainer.setPadding(0, 0, 0, 0);
+        }
         writeButton.setOnClickListener(v -> {
             onWriteButtonPressed();
         });
@@ -3966,6 +3984,18 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     }).show();
                 });
             }
+            if (editingMessageObject == null && (currentAttachLayout == photoLayout || currentAttachLayout == photoPreviewLayout) && desu.inugram.helpers.chat.StickerSendHelper.canSendSelected(this)) {
+                options.add(R.drawable.msg_sticker, getString(R.string.InuSendAsSticker), () -> {
+                    final long effectId = messageSendPreview != null ? messageSendPreview.getSelectedEffect() : 0;
+                    writeButton.setEffect(ChatAttachAlert.this.effectId = effectId);
+                    desu.inugram.helpers.chat.StickerSendHelper.arm();
+                    final boolean shownDialog = sendPressed(true, 0, 0, effectId, isCaptionAbove());
+                    if (messageSendPreview != null) {
+                        messageSendPreview.dismiss(!shownDialog);
+                        messageSendPreview = null;
+                    }
+                });
+            }
             if (editingMessageObject == null && !self) {
                 options.add(R.drawable.input_notify_off, getString(R.string.SendWithoutSound), () -> {
                     final long effectId = messageSendPreview != null ? messageSendPreview.getSelectedEffect() : 0;
@@ -4090,8 +4120,24 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             .setStrokeWidth(dpf2(1), dpf2(2 / 3f))
             .build();
 
-        actionBar.setupGlass(iBlur3FactoryLiquidGlass, colorProvider);
+        actionBar.inu_nonIsland = NonIslandHelper.chatElements();
+        actionBar.setupGlass(NonIslandHelper.chatElements() ? iBlur3FactoryFrostedLiquidGlass : iBlur3FactoryLiquidGlass, colorProvider);
         simpleActionBar.setupGlass(iBlur3FactoryLiquidGlass, colorProvider);
+        if (NonIslandHelper.chatElements()) {
+            simpleActionBar.inu_setClassic(true);
+            final Drawable headerShadow = context.getDrawable(R.drawable.header_shadow).mutate();
+            simpleActionBar.setBackground(new desu.inugram.ui.ClassicBarDrawable(iBlur3FactoryFrostedLiquidGlass, simpleActionBar, resourcesProvider, Theme.key_dialogBackground) {
+                @Override
+                public void draw(@NonNull Canvas canvas) {
+                    super.draw(canvas);
+                    final Rect b = getBounds();
+                    if (b.isEmpty() || getAlpha() == 0) return;
+                    headerShadow.setBounds(b.left, b.bottom, b.right, b.bottom + headerShadow.getIntrinsicHeight());
+                    headerShadow.setAlpha(getAlpha());
+                    headerShadow.draw(canvas);
+                }
+            });
+        }
         // the buttons' glass is the sheet's, the menus are the simple screens' ones
         simpleActionBar.setMenuGlassColorProvider(BlurredBackgroundProviderImpl.simpleActionBar(resourcesProvider));
         if (photoLayout != null) {
@@ -4305,6 +4351,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private void showCaptionLimitBulletin(BaseFragment parentFragment) {
+        if (desu.inugram.InuConfig.HIDE_CAPTION_LIMIT_UPSELL.getValue()) {
+            return;
+        }
         if (!(parentFragment instanceof ChatActivity) || !ChatObject.isChannelAndNotMegaGroup(((ChatActivity) parentFragment).getCurrentChat())) {
             return;
         }
@@ -4641,6 +4690,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             updateLayout(currentAttachLayout, true, 0);
         };
 
+        animated = animated && !desu.inugram.InuConfig.SIMPLE_ATTACH_POPUP_ANIMATION.getValue();
         if (!(currentAttachLayout instanceof ChatAttachAlertPhotoLayoutPreview || nextAttachLayout instanceof ChatAttachAlertPhotoLayoutPreview)) {
             if (animated) {
                 // the sheet's edge goes from where it is down past the next layout's top, then springs to it; the layouts
@@ -4702,6 +4752,14 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 ATTACH_ALERT_LAYOUT_TRANSLATION.set(currentAttachLayout, 0f);
                 animator.start();
             } else {
+                nextAttachLayout.setAlpha(1.0f);
+                nextAttachLayout.setTranslationY(0);
+                if (containerView.getMeasuredWidth() > 0 && containerView.getMeasuredHeight() > 0) {
+                    containerView.measure(
+                            View.MeasureSpec.makeMeasureSpec(containerView.getMeasuredWidth(), View.MeasureSpec.EXACTLY),
+                            View.MeasureSpec.makeMeasureSpec(containerView.getMeasuredHeight(), View.MeasureSpec.EXACTLY)
+                    );
+                }
                 currentAttachLayout.setAlpha(0.0f);
                 onEnd.run();
                 updateSelectedPosition();
@@ -6445,9 +6503,14 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             appearSpringAnimation.cancel();
         }
         appearSpringAnimation = new SpringAnimation(super.containerView, DynamicAnimation.TRANSLATION_Y, 0);
-        // a sheet opened over another one (the poll's attach) rises with a smaller overshoot, in about the same time
-        appearSpringAnimation.getSpring().setDampingRatio(isPollAttach ? NESTED_OPEN_DAMPING : 0.75f);
-        appearSpringAnimation.getSpring().setStiffness(350.0f);
+        if (desu.inugram.InuConfig.SIMPLE_ATTACH_POPUP_ANIMATION.getValue()) {
+            appearSpringAnimation.getSpring().setDampingRatio(1.0f);
+            appearSpringAnimation.getSpring().setStiffness(1500.0f);
+        } else {
+            // a sheet opened over another one (the poll's attach) rises with a smaller overshoot, in about the same time
+            appearSpringAnimation.getSpring().setDampingRatio(isPollAttach ? NESTED_OPEN_DAMPING : 0.75f);
+            appearSpringAnimation.getSpring().setStiffness(350.0f);
+        }
         appearSpringAnimation.start();
 
         currentSheetAnimationType = 1;
@@ -7324,6 +7387,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             return;
         }
         simpleActionBar.setTranslationY(m.headerRowTop - m.insetTop);
+        if (simpleActionBar.getBackground() instanceof desu.inugram.ui.ClassicBarDrawable) {
+            final float viewAlpha = simpleActionBar.getAlpha();
+            simpleActionBar.getBackground().setAlpha(viewAlpha > 0 ? (int) (255 * Math.min(1f, m.pin / viewAlpha)) : 0);
+            simpleActionBar.inu_setTitleBackProgress(m.pin);
+        }
         final View back = simpleActionBar.getBackButton();
         if (back != null) {
             if (back.getAlpha() != m.pin) {
@@ -7809,6 +7877,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             resetForOpen();
             resetKeyboardMetrics();
         }
+        inu_selectionGeneration++;
+        inu_preservedGeneration = -1;
         writeButton.setEffect(effectId = 0);
         botButtonWasVisible = false;
         botButtonProgressWasVisible = false;
@@ -7982,6 +8052,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         if (topCommentTextView != null) {
             topCommentTextView.onDestroy();
+        }
+        if (mentionContainer != null && mentionContainer.getAdapter() != null) {
+            mentionContainer.getAdapter().onDestroy();
         }
     }
 
@@ -8225,6 +8298,14 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         return true;
     }
 
+    private static boolean inu_checkPhotoPermission(Context context) {
+        if (Build.VERSION.SDK_INT >= 33) {
+            return ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED
+                && ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_VIDEO) == PackageManager.PERMISSION_GRANTED;
+        }
+        return checkPhotoAndCameraPermission(context);
+    }
+
     private static boolean checkPhotoAndDocumentsPermission(Context context) {
         if (Build.VERSION.SDK_INT >= 33) {
             return ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED
@@ -8239,7 +8320,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     private boolean shownAiButton;
     private void showAiButton(boolean show_) {
-        final boolean show = show_ && (baseFragment instanceof ChatActivity && !((ChatActivity) baseFragment).isSecretChat());
+        final boolean show = show_ && (baseFragment instanceof ChatActivity && !((ChatActivity) baseFragment).isSecretChat()) && !desu.inugram.InuConfig.HIDE_AI_EDITOR.getValue();
 
         if (shownAiButton == show) return;
         if (show) {
@@ -8329,6 +8410,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
         private Context mContext;
         private int galleryButton;
+        private int inu_cameraButton;
 
         private int attachBotsStartRow;
         private int attachBotsEndRow;
@@ -8347,6 +8429,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         private int linksButton;
         private int richButton;
         private int buttonsCount;
+        private int inu_nextButton(String key) {
+            return desu.inugram.helpers.chat.AttachHideHelper.isHidden(key) ? -1 : buttonsCount++;
+        }
+
 
         public ButtonsAdapter(Context context) {
             mContext = context;
@@ -8453,10 +8539,14 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     if (position == galleryButton) {
                         attachButton.setTextAndIcon(1, getString(R.string.ChatGallery), GlassTabView.TabAnimation.GALLERY);
                         attachButton.setTag(1);
-                        err = !checkPhotoAndCameraPermission(mContext);
+                        err = desu.inugram.helpers.chat.AttachCameraHelper.hasCameraTab(ChatAttachAlert.this) ? !inu_checkPhotoPermission(mContext) : !checkPhotoAndCameraPermission(mContext);
                     } else if (position == moneyButton) {
                         attachButton.setTextAndIcon(LAYOUT_TYPE_MONEY, getString(R.string.WalletAttachMoney), GlassTabView.TabAnimation.GRAM);
                         attachButton.setTag(LAYOUT_TYPE_MONEY);
+                    } else if (position == inu_cameraButton) {
+                        attachButton.setTextAndIcon(inu_TAG_CAMERA, getString(R.string.InuAttachCamera), GlassTabView.TabAnimation.INU_CAMERA);
+                        attachButton.setTag(inu_TAG_CAMERA);
+                        err = ContextCompat.checkSelfPermission(mContext, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED;
                     } else if (position == documentButton) {
                         attachButton.setTextAndIcon(4, getString(R.string.ChatDocument), GlassTabView.TabAnimation.FILES);
                         attachButton.setTag(4);
@@ -8500,7 +8590,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     naturalWidths.put(position, (int) attachButton.glassTabView.measureAttachTabWidth());
                     attachButton.glassTabView.setAdditionalWidth(getAdditionalWidth(position));
                     attachButton.glassTabView.setCounter(err ? "!" : null, err, false);
-                    attachButton.glassTabView.setPremiumBadge(needPremium && !UserConfig.getInstance(currentAccount).isPremium());
+                    attachButton.glassTabView.setPremiumBadge(needPremium && !UserConfig.getInstance(currentAccount).isPremium() && !desu.inugram.InuConfig.HIDE_ATTACH_PREMIUM_BADGES.getValue());
                     // a recycled button (a rebind of all, e.g. after a permission prompt) takes this tab's selection
                     attachButton.updateCheckedState(false);
                     break;
@@ -8551,6 +8641,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         public void notifyDataSetChanged() {
             buttonsCount = 0;
             galleryButton = -1;
+            inu_cameraButton = -1;
             documentButton = -1;
             moneyButton = -1;
             musicButton = -1;
@@ -8568,76 +8659,80 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             moneyButton = -1;
 
             if (isPollAttach) {
-                galleryButton = buttonsCount++;
+                galleryButton = inu_nextButton("gallery");
+                if (desu.inugram.helpers.chat.AttachCameraHelper.hasCameraTab(ChatAttachAlert.this)) inu_cameraButton = inu_nextButton("camera");
                 if (pollAllowedLayouts == 0 || BitwiseUtils.hasFlag(pollAllowedLayouts, 1 << LAYOUT_TYPE_DOCUMENTS)) {
-                    documentButton = buttonsCount++;
+                    documentButton = inu_nextButton("document");
                 }
                 if (pollAllowedLayouts == 0 || BitwiseUtils.hasFlag(pollAllowedLayouts, 1 << LAYOUT_TYPE_STICKERS)) {
-                    stickerButton = buttonsCount++;
+                    stickerButton = inu_nextButton("sticker");
                 }
                 if (pollAllowedLayouts == 0 || BitwiseUtils.hasFlag(pollAllowedLayouts, 1 << LAYOUT_TYPE_EMOJI)) {
-                    emojiButton = buttonsCount++;
+                    emojiButton = inu_nextButton("emoji");
                 }
                 if (pollAllowedLayouts == 0 || BitwiseUtils.hasFlag(pollAllowedLayouts, 1 << LAYOUT_TYPE_MUSIC)) {
-                    musicButton = buttonsCount++;
+                    musicButton = inu_nextButton("music");
                 }
                 if (pollAllowedLayouts == 0 || BitwiseUtils.hasFlag(pollAllowedLayouts, 1 << LAYOUT_TYPE_LOCATION)) {
-                    locationButton = buttonsCount++;
+                    locationButton = inu_nextButton("location");
                 }
                 if (pollAllowedLayouts == 0 || BitwiseUtils.hasFlag(pollAllowedLayouts, 1 << LAYOUT_TYPE_LINK)) {
-                    linksButton = buttonsCount++;
+                    linksButton = inu_nextButton("links");
                 }
             } else if (!(baseFragment instanceof ChatActivity)) {
-                galleryButton = buttonsCount++;
-                documentButton = buttonsCount++;
+                galleryButton = inu_nextButton("gallery");
+                documentButton = inu_nextButton("document");
                 if (allowEnterCaption) {
-                    musicButton = buttonsCount++;
+                    musicButton = inu_nextButton("music");
                 }
             } else if (editingMessageObject != null) {
                 if (editType == EDITMEDIA_TYPE_ANY) {
-                    galleryButton = buttonsCount++;
-                    documentButton = buttonsCount++;
-                    musicButton = buttonsCount++;
+                    galleryButton = inu_nextButton("gallery");
+                    if (desu.inugram.helpers.chat.AttachCameraHelper.hasCameraTab(ChatAttachAlert.this)) inu_cameraButton = inu_nextButton("camera");
+                    documentButton = inu_nextButton("document");
+                    musicButton = inu_nextButton("music");
                 } else {
                     if (editType == EDITMEDIA_TYPE_PHOTOVIDEO) {
-                        galleryButton = buttonsCount++;
+                        galleryButton = inu_nextButton("gallery");
+                        if (desu.inugram.helpers.chat.AttachCameraHelper.hasCameraTab(ChatAttachAlert.this)) inu_cameraButton = inu_nextButton("camera");
                     }
                     if (editType == EDITMEDIA_TYPE_FILE) {
-                        documentButton = buttonsCount++;
+                        documentButton = inu_nextButton("document");
                     }
                     if (editType == EDITMEDIA_TYPE_MUSIC) {
-                        musicButton = buttonsCount++;
+                        musicButton = inu_nextButton("music");
                     }
                 }
             } else {
                 TLRPC.User user = baseFragment instanceof ChatActivity ? ((ChatActivity) baseFragment).getCurrentUser() : null;
                 TLRPC.Chat chat = baseFragment instanceof ChatActivity ? ((ChatActivity) baseFragment).getCurrentChat() : null;
                 final boolean paidUser = user != null && ((ChatActivity) baseFragment).getMessagesController().getSendPaidMessagesStars(user.id) > 0;
-                galleryButton = buttonsCount++;
-                documentButton = buttonsCount++;
+                galleryButton = inu_nextButton("gallery");
+                if (desu.inugram.helpers.chat.AttachCameraHelper.hasCameraTab(ChatAttachAlert.this)) inu_cameraButton = inu_nextButton("camera");
+                documentButton = inu_nextButton("document");
                 if (MessagesController.getInstance(currentAccount).config.walletAvailable.get() && ((ChatActivity) baseFragment).getChatMode() == ChatActivity.MODE_DEFAULT && isMoneyTabRecipient(user)) {
-                    moneyButton = buttonsCount++;
+                    moneyButton = inu_nextButton("money");
                 }
 
                 if (plainTextEnabled) {
-                    locationButton = buttonsCount++;
+                    locationButton = inu_nextButton("location");
                 }
                 if (plainTextEnabled && MessagesController.getInstance(currentAccount).richEditorAvailable()) {
-                    richButton = buttonsCount++;
+                    richButton = inu_nextButton("rich");
                 }
 
                 if (pollsEnabled) {
-                    pollButton = buttonsCount++;
+                    pollButton = inu_nextButton("poll");
                 }
                 if (plainTextEnabled) {
-                    contactButton = buttonsCount++;
+                    contactButton = inu_nextButton("contact");
                 }
-                musicButton = buttonsCount++;
+                musicButton = inu_nextButton("music");
                 if (todoEnabled) {
-                    todoButton = buttonsCount++;
+                    todoButton = inu_nextButton("todo");
                 }
                 if (baseFragment instanceof ChatActivity && ((ChatActivity) baseFragment).getChatMode() == 0 && user != null && !paidUser && !user.bot && QuickRepliesController.getInstance(currentAccount).hasReplies()) {
-                    quickRepliesButton = buttonsCount++;
+                    quickRepliesButton = inu_nextButton("quick_replies");
                 }
 
                 if ((photosEnabled || videosEnabled) && !paidUser && (chat == null || !ChatObject.isMonoForum(chat))) {
@@ -8795,6 +8890,14 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     @Override
+    public boolean inu_canPredictiveBack() {
+        return inu_canPredictiveBack(ChatAttachAlert.class) && passcodeView.getVisibility() != View.VISIBLE && nextAttachLayout == null
+            && !actionBar.isSearchFieldVisible() && (simpleActionBar == null || !simpleActionBar.isSearchFieldVisible() && !simpleActionBar.isMenuOverlayOpened())
+            && (currentAttachLayout == photoLayout || currentAttachLayout == contactsLayout || currentAttachLayout == audioLayout || currentAttachLayout == locationLayout || currentAttachLayout == colorsLayout || currentAttachLayout == quickRepliesLayout)
+            && (getCommentView() == null || !getCommentView().isPopupShowing());
+    }
+
+    @Override
     public void onBackPressed() {
         if (passcodeView.getVisibility() == View.VISIBLE) {
             if (getOwnerActivity() != null) {
@@ -8918,6 +9021,28 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         scheduleDatePicker = picker != null ? picker.create() : null;
     }
     protected boolean allowPassConfirmationAlert = false;
+    private static int inu_selectionGeneration = 0;
+    private int inu_preservedGeneration = -1;
+
+    private boolean inu_canPreserveState() {
+        return baseFragment instanceof ChatActivity && currentAttachLayout == photoLayout && editingMessageObject == null && avatarPicker == 0 && !isPhotoPicker && !isStickerMode;
+    }
+
+    public int inu_getPreservedCount() {
+        return inu_preservedGeneration == inu_selectionGeneration && photoLayout != null ? photoLayout.getSelectedItemsCount() : 0;
+    }
+
+    public boolean inu_consumePreservedState() {
+        if (inu_getPreservedCount() == 0) {
+            return false;
+        }
+        inu_preservedGeneration = -1;
+        if (!isShowing()) {
+            resetForOpen();
+            resetKeyboardMetrics();
+        }
+        return true;
+    }
 
     public void dismiss(boolean passConfirmationAlert) {
         if (passConfirmationAlert) {
@@ -8947,7 +9072,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 return;
             }
             confirmationAlertShown = true;
-            final AlertDialog dialog =
+            AlertDialog.Builder builder =
                 new AlertDialog.Builder(baseFragment.getParentActivity(), resourcesProvider)
                     .setTitle(getString(R.string.DiscardSelectionAlertTitle))
                     .setMessage(getString(R.string.DiscardSelectionAlertMessage))
@@ -8963,8 +9088,16 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         if (dismissPrompt == di) {
                             dismissPrompt = null;
                         }
-                    })
-                    .create();
+                    });
+            if (inu_canPreserveState()) {
+                builder.setNeutralButton(getString(R.string.InuMinimize), (dialogInterface, i) -> {
+                    inu_preservedGeneration = inu_selectionGeneration;
+                    allowPassConfirmationAlert = true;
+                    dismiss();
+                    desu.inugram.helpers.chat.AttachMinimizeHelper.syncBadge((ChatActivity) this.baseFragment);
+                });
+            }
+            final AlertDialog dialog = builder.create();
             dismissPrompt = dialog;
             dialog.show();
             TextView button = (TextView) dialog.getButton(DialogInterface.BUTTON_POSITIVE);
@@ -9275,6 +9408,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
         @Override
         protected void onDraw(@NonNull Canvas canvas) {
+            if (desu.inugram.helpers.chat.ChatHelper.shouldHideFadeView()) return;
             updateBounds();
             gradientProtectionDrawable.setColor(Theme.multAlpha(Theme.getColor(bgKeyColor, resourcesProvider), 0.5f));
             gradientProtectionDrawable.draw(canvas);

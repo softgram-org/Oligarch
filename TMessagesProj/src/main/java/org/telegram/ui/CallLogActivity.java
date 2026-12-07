@@ -113,6 +113,7 @@ import androidx.core.content.ContextCompat;
 import androidx.core.view.ViewCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
+import desu.inugram.helpers.dialogs.MainTabsHelper;
 
 public class CallLogActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate, MainTabsActivity.TabFragmentDelegate {
 
@@ -262,6 +263,7 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 				if (msg.messageOwner.action instanceof TLRPC.TL_messageActionPhoneCall) {
 					long fromId = msg.getFromChatId();
 					long userID = fromId == getUserConfig().getClientUserId() ? msg.messageOwner.peer_id.user_id : fromId;
+					if (desu.inugram.helpers.security.ParanoiaHelper.isHidden(currentAccount, userID)) continue;
 					int callType = fromId == getUserConfig().getClientUserId() ? TYPE_OUT : TYPE_IN;
 					TLRPC.PhoneCallDiscardReason reason = msg.messageOwner.action.reason;
 					if (callType == TYPE_IN && (reason instanceof TLRPC.TL_phoneCallDiscardReasonMissed || reason instanceof TLRPC.TL_phoneCallDiscardReasonBusy)) {
@@ -294,6 +296,7 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 					long fromId = msg.getFromChatId();
 					final Set<Long> userIds = action.other_participants.stream().map(DialogObject::getPeerDialogId).collect(Collectors.toSet());
 					userIds.add(fromId == getUserConfig().getClientUserId() ? msg.messageOwner.peer_id.user_id : fromId);
+					if (desu.inugram.helpers.security.ParanoiaHelper.anyHidden(currentAccount, userIds)) continue;
 					int callType = fromId == getUserConfig().getClientUserId() ? TYPE_OUT : TYPE_IN;
 					if (callType == TYPE_IN && action.missed) {
 						callType = TYPE_MISSED_IN;
@@ -704,8 +707,8 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 			hasMainTabs = arguments.getBoolean("hasMainTabs", false);
 		}
 
-		additionNavigationBarHeight = hasMainTabs ? dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS) : 0;
-		additionFloatingButtonOffset = hasMainTabs ? dp(DialogsActivity.MAIN_TABS_HEIGHT + DialogsActivity.MAIN_TABS_MARGIN) : 0;
+		additionNavigationBarHeight = hasMainTabs ? dp(MainTabsHelper.getMainTabsHeightWithMargins()) : 0;
+		additionFloatingButtonOffset = hasMainTabs ? dp(MainTabsHelper.getMainTabsHeight() + MainTabsHelper.getMainTabsMargin()) : 0;
 
 		return true;
 	}
@@ -799,7 +802,9 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 		contentView.addView(emptyView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
 		actionBarBackground = new View(context);
-		actionBarBackground.setBackground(getBaseSimpleGlass().createActionBarFadeDrawable(actionBarBackground));
+		if (!desu.inugram.helpers.theme.NonIslandHelper.applyClassicHeaderBackground(actionBarBackground, listView, resourceProvider, getBaseSimpleGlass())) {
+			actionBarBackground.setBackground(getBaseSimpleGlass().createActionBarFadeDrawable(actionBarBackground));
+		}
 		contentView.addView(actionBarBackground, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 0, Gravity.TOP));
 
 		listView.setOnScrollListener(new RecyclerView.OnScrollListener() {
@@ -841,10 +846,15 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 		topPanelLayout.setPadding(dp(11), dp(14) + dp(7), dp(11), dp(14) + dp(7));
 		topPanelLayout.setOnAnimatedHeightChangedListener(this::checkUi_listViewPadding);
 
+		if (desu.inugram.helpers.theme.NonIslandHelper.headers()) {
+			topPanelLayout.inu_classicBackground = new desu.inugram.ui.ClassicBarDrawable(getBaseSimpleGlass().frostedFactory, topPanelLayout, resourceProvider);
+			topPanelLayout.setPadding(0, 0, 0, 0);
+		} else {
 		topPanelLayout.setBlurredBackground(getBaseSimpleGlass().factory.create(topPanelLayout)
 			.setColorProvider(BlurredBackgroundProviderImpl.topPanel(resourceProvider))
 			.setRadius(dp(24))
 			.setPadding(dp(7)));
+		}
 
 		fragmentContextViewWrapper = new FrameLayout(context);
 		topPanelLayout.addView(fragmentContextViewWrapper);
@@ -858,7 +868,7 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 		fragmentContextViewWrapper.addView(fragmentContextView);
 		topPanelLayout.setCallFragmentContextView(fragmentContextView);
 		// its glass 6dp from the sides of the screen (the layout's background is 4dp from its sides, inset by 7dp)
-		contentView.addView(topPanelLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, -5, -14, -5, 0));
+		contentView.addView(topPanelLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, topPanelLayout.inu_classicBackground != null ? 0 : -5, -14, topPanelLayout.inu_classicBackground != null ? 0 : -5, 0));
 		contentView.addView(simpleActionBar);
 
 		Bulletin.addDelegate(this, new Bulletin.Delegate() {
@@ -888,7 +898,7 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 
 		if (hasActiveCalls || hasCalls) {
 			items.add(UItem.asButton(ID_CREATE_CALL, R.drawable.menu_call_create, getString(R.string.GroupCallCreate2)).accent());
-			if (!getUserConfig().showCallsTab && !getMessagesController().newsFeedAllowed()) { // with News there is no Calls tab to show
+			if (!MainTabsHelper.isHidden() && !MainTabsHelper.isEnabled(desu.inugram.helpers.menu.MainTabsMenuConfig.Item.CALLS.getIndex()) && !getMessagesController().newsFeedAllowed()) {
 				items.add(UItem.asButton(ID_SHOW_IN_MAIN_TABS, R.drawable.menu_add_tab_24, getString(R.string.GroupCallShowInMainTabs)).accent());
 			}
 			items.add(UItem.asShadow(null));
@@ -1048,7 +1058,7 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 	public void onBecomeFullyVisible() {
 		super.onBecomeFullyVisible();
 
-		if (false && !hideCallTabsHintWasShown && getUserConfig().showCallsTab && MessagesController.getGlobalMainSettings().getInt("hidecallshint", 0) < 2) {
+		if (false && !hideCallTabsHintWasShown && MainTabsHelper.isEnabled(desu.inugram.helpers.menu.MainTabsMenuConfig.Item.CALLS.getIndex()) && !MainTabsHelper.isHidden() && MessagesController.getGlobalMainSettings().getInt("hidecallshint", 0) < 2) {
 			hideCallTabsHintView = new HintView2(getContext(), HintView2.DIRECTION_TOP);
 			hideCallTabsHintView.setDuration(3000);
 			hideCallTabsHintView.setJoint(1, -(12 + 13));
@@ -1239,6 +1249,7 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 						final TLRPC.TL_messageActionConferenceCall action = (TLRPC.TL_messageActionConferenceCall) msg.action;
 						userIds.add(userID);
 						userIds.addAll(action.other_participants.stream().map(DialogObject::getPeerDialogId).collect(Collectors.toSet()));
+						if (desu.inugram.helpers.security.ParanoiaHelper.anyHidden(currentAccount, userIds)) continue;
 						if (callType == TYPE_IN && action.missed) {
 							callType = TYPE_MISSED_IN;
 						}
@@ -1296,6 +1307,7 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 
 					} else {
 						userIds.add(userID);
+						if (desu.inugram.helpers.security.ParanoiaHelper.isHidden(currentAccount, userID)) continue;
 						TLRPC.PhoneCallDiscardReason reason = msg.action.reason;
 						if (callType == TYPE_IN && (reason instanceof TLRPC.TL_phoneCallDiscardReasonMissed || reason instanceof TLRPC.TL_phoneCallDiscardReasonBusy)) {
 							callType = TYPE_MISSED_IN;
@@ -1422,15 +1434,18 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 	}
 
 	private void checkUi_listViewPadding() {
+		final boolean inu_classicPanel = topPanelLayout.inu_classicBackground != null;
 		BaseFragmentSimpleGlass.setListViewParams(listView, mSystemInsets.top, mSystemInsets.bottom,
-			ActionBar.getCurrentActionBarHeight() + (int) topPanelLayout.getAnimatedHeightWithPadding(dp(7)), additionNavigationBarHeight);
+			ActionBar.getCurrentActionBarHeight() + (int) topPanelLayout.getAnimatedHeightWithPadding(inu_classicPanel ? 0 : dp(7)), additionNavigationBarHeight);
 
 		actionBarBackground.getLayoutParams().height = mSystemInsets.top
 			+ ActionBar.getCurrentActionBarHeight() + simpleActionBar.getExtraHeight()
-			+ (int) topPanelLayout.getAnimatedHeightWithPadding(dp(7));
+			+ (int) topPanelLayout.getAnimatedHeightWithPadding(inu_classicPanel ? 0 : dp(7));
 
 		// its glass 7dp under the header's buttons
-		((ViewGroup.MarginLayoutParams) topPanelLayout.getLayoutParams()).topMargin = BaseFragmentSimpleGlass.getPillGlassTop(mSystemInsets.top) - dp(14) - dp(7);
+		((ViewGroup.MarginLayoutParams) topPanelLayout.getLayoutParams()).topMargin = inu_classicPanel
+			? mSystemInsets.top + ActionBar.getCurrentActionBarHeight() + simpleActionBar.getExtraHeight()
+			: BaseFragmentSimpleGlass.getPillGlassTop(mSystemInsets.top) - dp(14) - dp(7);
 		((ViewGroup.MarginLayoutParams) emptyView.getLayoutParams()).topMargin = mSystemInsets.top + ActionBar.getCurrentActionBarHeight();
 
 		emptyView.setPadding(0, 0, 0, navigationBarHeight + additionNavigationBarHeight);
@@ -1854,16 +1869,13 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 	}
 
 	private void setCallsTabVisible(boolean visible) {
-		if (visible == getUserConfig().showCallsTab) {
+		final int index = desu.inugram.helpers.menu.MainTabsMenuConfig.Item.CALLS.getIndex();
+		if (visible == MainTabsHelper.isEnabled(index)) {
 			return;
 		}
 
-		getUserConfig().setShowCallsTab(visible);
+		MainTabsHelper.setEnabled(index, visible);
 		listView.adapter.update(true);
-		if (otherItem != null) {
-			otherItem.setSubItemShown(hide_calls_tab, getMessagesController().callsTabShown());
-		}
-		NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.callTabsVisibleToggled);
 	}
 
 

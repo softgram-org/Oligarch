@@ -48,7 +48,7 @@ import android.os.Message;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.Surface;
 import android.view.TextureView;
 import android.view.View;
@@ -1078,6 +1078,7 @@ public class CameraView extends FrameLayout implements TextureView.SurfaceTextur
     }
 
     public void runHaptic() {
+        if (desu.inugram.helpers.vibration.VibrationHelper.blocked()) return;
         long[] vibrationWaveFormDurationPattern = {0, 1};
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             final Vibrator vibrator = (Vibrator) getContext().getSystemService(Context.VIBRATOR_SERVICE);
@@ -1757,7 +1758,11 @@ public class CameraView extends FrameLayout implements TextureView.SurfaceTextur
                 GLES20.glUniformMatrix4fv(oppositeCameraMatrixHandle, 1, false, cameraMatrix[1 - i], 0);
 
                 GLES20.glUniformMatrix4fv(textureMatrixHandle, 1, false, mSTMatrix[i], 0);
-                GLES20.glUniformMatrix4fv(vertexMatrixHandle, 1, false, mMVPMatrix[i], 0);
+                float[] inu_vertexMatrix = mMVPMatrix[i];
+                if (desu.inugram.helpers.chat.AttachCameraHelper.shouldMirrorFront(i == 0 ? isFrontface : !isFrontface)) {
+                    inu_vertexMatrix = desu.inugram.helpers.chat.RoundRecorderHelper.mirroredVertexMatrix(mMVPMatrix[i]);
+                }
+                GLES20.glUniformMatrix4fv(vertexMatrixHandle, 1, false, inu_vertexMatrix, 0);
                 Size size = previewSize[i];
                 if (size != null && currentSession[i] != null) {
                     int angle = currentSession[i].getWorldAngle();
@@ -1861,7 +1866,11 @@ public class CameraView extends FrameLayout implements TextureView.SurfaceTextur
                     GLES20.glUniformMatrix4fv(blurCameraMatrixHandle, 1, false, cameraMatrix[0], 0);
 
                     GLES20.glUniformMatrix4fv(blurTextureMatrixHandle, 1, false, mSTMatrix[0], 0);
-                    GLES20.glUniformMatrix4fv(blurVertexMatrixHandle, 1, false, mMVPMatrix[0], 0);
+                    float[] inu_blurVertexMatrix = mMVPMatrix[0];
+                    if (desu.inugram.helpers.chat.AttachCameraHelper.shouldMirrorFront(isFrontface)) {
+                        inu_blurVertexMatrix = desu.inugram.helpers.chat.RoundRecorderHelper.mirroredVertexMatrix(mMVPMatrix[0]);
+                    }
+                    GLES20.glUniformMatrix4fv(blurVertexMatrixHandle, 1, false, inu_blurVertexMatrix, 0);
 
                     GLES20.glUniform2f(blurPixelHandle, pixelW, pixelH);
 
@@ -2779,7 +2788,11 @@ public class CameraView extends FrameLayout implements TextureView.SurfaceTextur
                 GLES20.glEnableVertexAttribArray(positionHandle);
                 GLES20.glVertexAttribPointer(textureHandle, 2, GLES20.GL_FLOAT, false, 8, textureBuffer);
                 GLES20.glEnableVertexAttribArray(textureHandle);
-                GLES20.glUniformMatrix4fv(vertexMatrixHandle, 1, false, mMVPMatrix[i], 0);
+                float[] inu_vertexMatrix = mMVPMatrix[i];
+                if (desu.inugram.helpers.chat.AttachCameraHelper.shouldMirrorFront(i == 0 ? isFrontface : !isFrontface)) {
+                    inu_vertexMatrix = desu.inugram.helpers.chat.RoundRecorderHelper.mirroredVertexMatrix(mMVPMatrix[i]);
+                }
+                GLES20.glUniformMatrix4fv(vertexMatrixHandle, 1, false, inu_vertexMatrix, 0);
 
                 GLES20.glUniformMatrix4fv(cameraMatrixHandle, 1, false, cameraMatrix[i], 0);
                 GLES20.glUniformMatrix4fv(oppositeCameraMatrixHandle, 1, false, cameraMatrix[1 - i], 0);

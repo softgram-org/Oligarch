@@ -109,6 +109,11 @@ struct ImportProofRequest {
     }
 };
 
+bool inu_is_private_key(const std::string &phrase) {
+    ImportProofRequest request(phrase);
+    return we::detect_private_key(request.value.recovery_words);
+}
+
 class OfflineWalletTransport final : public we::WalletStatuslessHost {
 public:
     std::vector<uint8_t> execute_statusless(const we::HttpRequest &) override {
@@ -516,13 +521,15 @@ Java_org_telegram_ui_Wallet_WalletEngine2_nativeSecretPhraseToPublicKey(
         SensitiveString phrase(static_cast<size_t>(length));
         env->GetByteArrayRegion(secret_phrase, 0, length, reinterpret_cast<jbyte *>(phrase.value.data()));
         if (env->ExceptionCheck()) return nullptr;
-        auto key = we::rotation_mnemonic_public_key(phrase.value);
+        const bool inu_private_key = inu_is_private_key(phrase.value);
+        const size_t inu_anchor_words = inu_private_key ? 1 : 12;
+        auto key = inu_private_key ? we::private_key_public_key(phrase.value) : we::rotation_mnemonic_public_key(phrase.value);
         ImportProofRequest parsed(phrase.value);
-        if (parsed.value.recovery_words.size() == 24) {
+        if (parsed.value.recovery_words.size() == inu_anchor_words + 12) {
             SensitiveString signing_phrase(0);
             signing_phrase.value.reserve(phrase.value.size());
-            for (size_t i = 12; i < 24; ++i) {
-                if (i != 12) signing_phrase.value.push_back(' ');
+            for (size_t i = inu_anchor_words; i < inu_anchor_words + 12; ++i) {
+                if (i != inu_anchor_words) signing_phrase.value.push_back(' ');
                 signing_phrase.value.append(parsed.value.recovery_words[i]);
             }
             key = we::rotation_mnemonic_public_key(signing_phrase.value);
@@ -567,6 +574,79 @@ Java_org_telegram_ui_Wallet_WalletEngine2_nativeSecretPhraseToAddress(
     } catch (...) {
         // Never include phrase contents in errors or logs.
         throw_java(env, "java/lang/IllegalStateException", "Could not derive wallet address");
+    }
+    return nullptr;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_desu_inugram_helpers_wallet_WalletKeyHelper_nativeIsPrivateKey(JNIEnv *env, jclass, jbyteArray secret_phrase) {
+    if (!secret_phrase) return JNI_FALSE;
+    try {
+        SensitiveString phrase(static_cast<size_t>(env->GetArrayLength(secret_phrase)));
+        env->GetByteArrayRegion(secret_phrase, 0, static_cast<jsize>(phrase.value.size()), reinterpret_cast<jbyte *>(phrase.value.data()));
+        if (env->ExceptionCheck()) return JNI_FALSE;
+        return inu_is_private_key(phrase.value) ? JNI_TRUE : JNI_FALSE;
+    } catch (...) {
+        return JNI_FALSE;
+    }
+}
+
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_desu_inugram_helpers_wallet_WalletKeyHelper_nativeNormalizePrivateKey(JNIEnv *env, jclass, jbyteArray secret_phrase) {
+    if (!secret_phrase) return nullptr;
+    try {
+        SensitiveString phrase(static_cast<size_t>(env->GetArrayLength(secret_phrase)));
+        env->GetByteArrayRegion(secret_phrase, 0, static_cast<jsize>(phrase.value.size()), reinterpret_cast<jbyte *>(phrase.value.data()));
+        if (env->ExceptionCheck() || !inu_is_private_key(phrase.value)) return nullptr;
+        constexpr auto reason = we::SecretAccessReason::kSignTonConnectProof;
+        auto host = std::make_shared<EphemeralWalletHost>(reason);
+        ImportProofRequest request(phrase.value);
+        auto descriptor = we::WalletLifecycle::init(host)->import_wallet(request.value);
+        auto bytes = host->read_protected_secret({descriptor.secret_ref, reason, ""});
+        auto result = env->NewByteArray(static_cast<jsize>(bytes.size()));
+        if (result) env->SetByteArrayRegion(result, 0, static_cast<jsize>(bytes.size()),
+                                           reinterpret_cast<const jbyte *>(bytes.data()));
+        volatile uint8_t *wipe = bytes.data();
+        for (size_t i = 0; i < bytes.size(); ++i) wipe[i] = 0;
+        return result;
+    } catch (const we::wallet_lifecycle_error::InvalidRecoveryPhrase &) {
+        return nullptr;
+    } catch (const std::bad_alloc &) {
+        throw_java(env, "java/lang/OutOfMemoryError", "Could not read private key");
+    } catch (...) {
+        throw_java(env, "java/lang/IllegalStateException", "Could not read private key");
+    }
+    return nullptr;
+}
+
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_org_telegram_ui_Wallet_WalletEngine2_nativeInuRecoverWalletSecret(JNIEnv *env, jclass, jlong handle, jbyteArray phrase_bytes) {
+    if (!phrase_bytes) return nullptr;
+    try {
+        auto client = get_client(handle);
+        SensitiveString phrase(static_cast<size_t>(env->GetArrayLength(phrase_bytes)));
+        env->GetByteArrayRegion(phrase_bytes, 0, static_cast<jsize>(phrase.value.size()), reinterpret_cast<jbyte *>(phrase.value.data()));
+        if (env->ExceptionCheck()) return nullptr;
+        ImportProofRequest request(phrase.value);
+        SensitiveString secret(0);
+        auto recovered = client.wallet->recover_wallet_secret(request.value.recovery_words);
+        secret.value.swap(recovered.phrase);
+        auto result = env->NewByteArray(static_cast<jsize>(secret.value.size()));
+        if (result) env->SetByteArrayRegion(result, 0, static_cast<jsize>(secret.value.size()),
+                                           reinterpret_cast<const jbyte *>(secret.value.data()));
+        return result;
+    } catch (const we::wallet_client_error::InvalidProtectedSecret &) {
+        throw_java(env, "java/lang/IllegalArgumentException", "INU_RECOVER_INVALID");
+    } catch (const we::wallet_client_error::EncryptedCommentLookupFailed &) {
+        throw_java(env, "java/lang/IllegalStateException", "INU_RECOVER_NOT_FOUND");
+    } catch (const we::wallet_client_error::WalletIdentityMismatch &) {
+        throw_java(env, "java/lang/IllegalStateException", "INU_RECOVER_REPLACED");
+    } catch (const std::bad_alloc &) {
+        throw_java(env, "java/lang/OutOfMemoryError", "Could not recover wallet secret");
+    } catch (const std::exception &error) {
+        throw_java(env, "java/lang/IllegalStateException", error.what());
+    } catch (...) {
+        throw_java(env, "java/lang/IllegalStateException", "Could not recover wallet secret");
     }
     return nullptr;
 }
@@ -644,17 +724,18 @@ Java_org_telegram_ui_Wallet_WalletEngine2_nativeCreateImportProof(
         auto host = std::make_shared<EphemeralWalletHost>(we::SecretAccessReason::kSignTonConnectProof);
         auto lifecycle = we::WalletLifecycle::init(host);
         auto descriptor = lifecycle->import_wallet(request.value);
-        if (for_import && request.value.recovery_words.size() == 24) {
+        const size_t anchor_words = we::detect_private_key(request.value.recovery_words) ? 1 : 12;
+        if (for_import && request.value.recovery_words.size() == anchor_words + 12) {
             // The complete phrase was validated above. MTProto import verifies
             // with the submitted address-derivation key, not the rotated key.
             // Importing its first half retains the same address and authorizes
             // that key for this one proof. Wipe discarded signing words first.
-            for (size_t i = 12; i < request.value.recovery_words.size(); ++i) {
+            for (size_t i = anchor_words; i < request.value.recovery_words.size(); ++i) {
                 auto &word = request.value.recovery_words[i];
                 volatile char *data = word.data();
                 for (size_t j = 0; j < word.size(); ++j) data[j] = 0;
             }
-            request.value.recovery_words.resize(12);
+            request.value.recovery_words.resize(anchor_words);
             host = std::make_shared<EphemeralWalletHost>(we::SecretAccessReason::kSignTonConnectProof);
             lifecycle = we::WalletLifecycle::init(host);
             descriptor = lifecycle->import_wallet(request.value);

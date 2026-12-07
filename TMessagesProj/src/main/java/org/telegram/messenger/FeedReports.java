@@ -135,6 +135,7 @@ public final class FeedReports {
         }
 
         @Override public void add(FeedTelemetry.Metric metric) {
+            if (desu.inugram.InuConfig.DISABLE_TELEMETRY.getValue()) return;
             metric.eventTime = now(account);
             if (pending.isEmpty()) AndroidUtilities.runOnUIThread(flush, 1000);
             pending.add(metric);
@@ -360,6 +361,10 @@ public final class FeedReports {
             for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) if (owner.equals(owner(a))) account = a;
             if (account < 0) {
                 queue.postRunnable(() -> done.done(FeedTelemetry.Outbox.RETRY), 0);
+                return null;
+            }
+            if (desu.inugram.InuConfig.DISABLE_TELEMETRY.getValue() && !batch.get(0).isCall()) {
+                queue.postRunnable(() -> done.done(FeedTelemetry.Outbox.ACCEPTED), 0);
                 return null;
             }
             TLRPC.TL_messages_reportFeedEvents events = new TLRPC.TL_messages_reportFeedEvents();

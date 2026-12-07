@@ -29,7 +29,9 @@ import android.content.BroadcastReceiver;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.content.res.AssetManager;
 import android.content.res.Configuration;
+import android.content.res.Resources;
 import android.database.Cursor;
 import android.animation.ObjectAnimator;
 import android.graphics.drawable.Drawable;
@@ -58,7 +60,7 @@ import android.util.Base64;
 import android.util.SparseIntArray;
 import android.view.ActionMode;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.Menu;
 import android.view.MotionEvent;
@@ -92,9 +94,6 @@ import androidx.core.view.ViewCompat;
 
 import com.google.android.gms.common.api.Status;
 import com.google.common.primitives.Longs;
-import com.google.firebase.appindexing.Action;
-import com.google.firebase.appindexing.FirebaseUserActions;
-import com.google.firebase.appindexing.builders.AssistActionBuilder;
 
 import org.telegram.PhoneFormat.PhoneFormat;
 import org.telegram.messenger.AccountInstance;
@@ -265,6 +264,11 @@ import java.util.zip.ZipInputStream;
 import java.util.HashSet;
 
 public class LaunchActivity extends BasePermissionsActivity implements INavigationLayout.INavigationLayoutDelegate, NotificationCenter.NotificationCenterDelegate, DialogsActivity.DialogsActivityDelegate {
+    @Override
+    public Object getSystemService(String name) {
+        return desu.inugram.helpers.vibration.VibrationHelper.service(name, super.getSystemService(name));
+    }
+
     public final static String EXTRA_FORCE_NOT_INTERNAL_APPS = "force_not_internal_apps";
     public final static String EXTRA_VOIP_ANSWER_TOKEN = "voip_answer_token";
     // only our own call notifications know it, so other apps can't answer calls via the exported activity
@@ -306,8 +310,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     private boolean wasMutedByAdminRaisedHand;
 
 
-    private ThemeRevealView themeSwitchImageView;
-    private ImageView themeSwitchSunView;
+    public ThemeRevealView themeSwitchImageView;
+    public ImageView themeSwitchSunView;
     public ActionBarLayout actionBarLayout;
     private ActionBarLayout layersActionBarLayout;
     public ActionBarLayout rightActionBarLayout;
@@ -399,6 +403,20 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
     private FrameMetricsOverlayView frameMetricsOverlayView;
     // private RefreshRateController refreshRateController;
+
+    private desu.inugram.helpers.icons.IconsResources customResources;
+
+    @Override
+    public Resources getResources() {
+        Resources baseResources = super.getResources();
+        if (desu.inugram.InuConfig.ICON_PACKS.getValue().isEmpty()) {
+            return baseResources;
+        }
+        if (customResources == null || !customResources.wrapsResources(baseResources)) {
+            customResources = new desu.inugram.helpers.icons.IconsResources(baseResources);
+        }
+        return customResources;
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -573,8 +591,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             if (!UserConfig.getInstance(currentAccount).isClientActivated()) {
                 actionBarLayout.addFragmentToStack(getClientNotActivatedFragment());
             } else {
-                MainTabsActivity mainTabsActivity = new MainTabsActivity();
-                actionBarLayout.addFragmentToStack(mainTabsActivity);
+                desu.inugram.helpers.dialogs.DrawerHelper.setupMainFragment(this, actionBarLayout, drawerLayoutContainer);
             }
 
             try {
@@ -584,6 +601,23 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                         Bundle args = savedInstanceState.getBundle("args");
                         switch (fragmentName) {
                             case "chat":
+                                long inuThreadChat = savedInstanceState.getLong("inu_thread_chat", 0);
+                                if (inuThreadChat != 0) {
+                                    TLRPC.Chat inuChat = MessagesController.getInstance(currentAccount).getChat(inuThreadChat);
+                                    if (inuChat != null) {
+                                        int inuThreadMsg = savedInstanceState.getInt("inu_thread_msg");
+                                        AlertDialog inuLoading = new AlertDialog(this, AlertDialog.ALERT_TYPE_SPINNER);
+                                        inuLoading.setCanCancel(false);
+                                        inuLoading.show();
+                                        runCommentRequest(currentAccount, () -> {
+                                            try {
+                                                inuLoading.dismiss();
+                                            } catch (Exception ignore) {
+                                            }
+                                        }, inuThreadMsg, null, (long) inuThreadMsg, null, inuChat);
+                                        break;
+                                    }
+                                }
                                 if (args != null) {
                                     ChatActivity chat = new ChatActivity(args);
                                     long topicId = savedInstanceState.getLong("topic_id");
@@ -734,9 +768,29 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         BackupAgent.requestBackup();
 
         RestrictedLanguagesSelectActivity.checkRestrictedLanguages(false);
-        if (Build.VERSION.SDK_INT >= 34) {
+        final int inuPredictiveMode = desu.inugram.InuConfig.PREDICTIVE_BACK_MODE.getValue();
+        if (Build.VERSION.SDK_INT >= 34 && inuPredictiveMode == desu.inugram.InuConfig.PredictiveBackModeItem.MATERIAL3 && actionBarLayout != null) {
             if (onBackAnimationCallback == null) {
-                onBackAnimationCallback =  new OnBackAnimationCallback() {
+                onBackAnimationCallback = desu.inugram.helpers.dialogs.DrawerBackGesture.wrap(this, desu.inugram.helpers.theme.Material3PredictiveBack.createCallback(
+                    this,
+                    actionBarLayout,
+                    () -> {
+                        if (AndroidUtilities.isTablet()) {
+                            onBackPressed();
+                            return;
+                        }
+                        if (!onBackPressed(true)) return;
+                        onBackPressed();
+                    }
+                ));
+            }
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                desu.inugram.helpers.theme.PredictiveBack.wrapAttachedSheets(this, (OnBackAnimationCallback) onBackAnimationCallback)
+            );
+        } else if (Build.VERSION.SDK_INT >= 34 && inuPredictiveMode == desu.inugram.InuConfig.PredictiveBackModeItem.STOCK) {
+            if (onBackAnimationCallback == null) {
+                onBackAnimationCallback = desu.inugram.helpers.dialogs.DrawerBackGesture.wrap(this, new OnBackAnimationCallback() {
                     private AnimationNotificationsLocker locker = new AnimationNotificationsLocker();
                     private boolean locked;
 
@@ -819,11 +873,11 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                             actionBarLayout.onBackCancelled();
                         }
                     }
-                };
+                });
             }
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                 OnBackInvokedDispatcher.PRIORITY_DEFAULT,
-                (OnBackAnimationCallback) onBackAnimationCallback
+                desu.inugram.helpers.theme.PredictiveBack.wrapAttachedSheets(this, (OnBackAnimationCallback) onBackAnimationCallback)
             );
         } else if (Build.VERSION.SDK_INT >= 33) {
             if (onBackInvokedCallback == null) {
@@ -1266,6 +1320,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             showTosActivity(account, UserConfig.getInstance(account).unacceptedTermsOfService);
         }
         updateCurrentConnectionState(currentAccount);
+        desu.inugram.helpers.dialogs.DrawerHelper.notifyDataChanged();
 
         switchingAccount = false;
     }
@@ -1273,7 +1328,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     private void switchToAvailableAccountOrLogout() {
         int account = -1;
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
-            if (UserConfig.getInstance(a).isClientActivated()) {
+            if (UserConfig.getInstance(a).isClientActivated() && !desu.inugram.helpers.security.PasscodeHelper.isAccountHiddenByPasscode(a)) {
                 account = a;
                 break;
             }
@@ -1292,6 +1347,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 rightActionBarLayout.rebuildLogout();
             }
             presentFragment(new IntroActivity().setOnLogout());
+            if (desu.inugram.helpers.security.PasscodeHelper.lockIfHiddenAccountsLeft()) {
+                showPasscodeActivity(false, false, -1, -1, null, null);
+            }
         }
     }
 
@@ -1550,6 +1608,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
     @SuppressLint("Range")
     private boolean handleIntent(Intent intent, boolean isNew, boolean restore, boolean fromPassword, Browser.Progress progress, boolean rebuildFragments, boolean openedTelegram) {
+        if (desu.inugram.InuHooks.handleIntent(this, intent, restore)) return true;
         if (GiftInfoBottomSheet.handleIntent(intent, progress)) {
             return true;
         }
@@ -1590,6 +1649,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             }
         }
         boolean pushOpened = false;
+        boolean inu_pushOpenProfile = false;
         long push_user_id = 0;
         long push_chat_id = 0;
         long[] push_story_dids = null;
@@ -1707,7 +1767,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                             if ((text.startsWith("http://") || text.startsWith("https://")) && !TextUtils.isEmpty(subject)) {
                                 text = subject + "\n" + text;
                             }
-                            sendingText = text;
+                            sendingText = desu.inugram.helpers.UrlCleanerHelper.cleanText(text);
                         } else if (!TextUtils.isEmpty(subject)) {
                             sendingText = subject;
                         }
@@ -1760,7 +1820,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                     if (exportingChatUri == null) {
                                         path = AndroidUtilities.getPath(uri);
                                         if (!BuildVars.NO_SCOPED_STORAGE) {
-                                            path = MediaController.copyFileToCache(uri, "file");
+                                            // entiny: copy on UI thread freezes launch; plain documents are copied later in prepareSendingDocuments
+                                            path = type != null && (type.startsWith("video/") || type.startsWith("audio/ogg")) ? MediaController.copyFileToCache(uri, "file") : null;
                                         }
                                         if (path != null) {
                                             if (path.startsWith("file:")) {
@@ -1933,15 +1994,6 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
                     final LinkManager linkManager = new LinkManager(this, intentAccount[0], progress, openedTelegram);
                     if (linkManager.handle(data)) {
-                        if (intent.hasExtra(EXTRA_ACTION_TOKEN)) {
-                            final boolean success = true;
-                            final Action assistAction = new AssistActionBuilder()
-                                .setActionToken(intent.getStringExtra(EXTRA_ACTION_TOKEN))
-                                .setActionStatus(success ? Action.Builder.STATUS_TYPE_COMPLETED : Action.Builder.STATUS_TYPE_FAILED)
-                                .build();
-                            FirebaseUserActions.getInstance(this).end(assistAction);
-                            intent.removeExtra(EXTRA_ACTION_TOKEN);
-                        }
                         return true;
                     }
 
@@ -2629,6 +2681,13 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                                 }
                                             } catch (NumberFormatException ignore) {}
                                         }
+                                    } else if (url.startsWith("tg:user?") || url.startsWith("tg://user?")) {
+                                        url = url.replace("tg:user?", "tg://telegram.org?").replace("tg://user?", "tg://telegram.org?");
+                                        data = Uri.parse(url);
+                                        try {
+                                            push_user_id = Long.parseLong(data.getQueryParameter("id"));
+                                            inu_pushOpenProfile = true;
+                                        } catch (Exception ignore) {}
                                     } else if (url.startsWith("tg:passport") || url.startsWith("tg://passport") || url.startsWith("tg:secureid")) {
                                         url = url.replace("tg:passport", "tg://telegram.org").replace("tg://passport", "tg://telegram.org").replace("tg:secureid", "tg://telegram.org");
                                         data = Uri.parse(url);
@@ -2858,15 +2917,6 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                 }
                             }
                         }
-                        if (intent.hasExtra(EXTRA_ACTION_TOKEN)) {
-                            final boolean success = UserConfig.getInstance(currentAccount).isClientActivated() && "tg".equals(scheme) && unsupportedUrl == null;
-                            final Action assistAction = new AssistActionBuilder()
-                                    .setActionToken(intent.getStringExtra(EXTRA_ACTION_TOKEN))
-                                    .setActionStatus(success ? Action.Builder.STATUS_TYPE_COMPLETED : Action.Builder.STATUS_TYPE_FAILED)
-                                    .build();
-                            FirebaseUserActions.getInstance(this).end(assistAction);
-                            intent.removeExtra(EXTRA_ACTION_TOKEN);
-                        }
                         if (code != null || UserConfig.getInstance(currentAccount).isClientActivated()) {
                             if (phone != null || phoneHash != null) {
                                 AlertDialog cancelDeleteProgressDialog = new AlertDialog(LaunchActivity.this, AlertDialog.ALERT_TYPE_SPINNER);
@@ -2909,11 +2959,11 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                     runLinkRequest(intentAccount[0], username, group, sticker, emoji, botUser, botChat, botChannel, botChatAdminParams, message, contactToken, folderSlug, text, hasUrl, messageId, channelId, threadId, commentId, game, auth, lang, unsupportedUrl, code, login, wallPaper, inputInvoiceSlug, uniqueGiftSlug, theme, voicechat, videochat, livestream, 0, videoTimestamp, setAsAttachBot, attachMenuBotToOpen, attachMenuBotChoose, botAppMaybe, startApp, progress, forceNotInternalForApps, storyId, liveStory, storyAlbumId, giftCollectionId, auctionSlug, stargiftPreviewSlug, isBoost, chatLinkSlug, botCompact, botFullscreen, openedTelegram, openProfile, forceRequest, referrer, taskId, openDirect, optionId);
                                 }
                             } else {
-                                try (Cursor cursor = getContentResolver().query(intent.getData(), null, null, null, null)) {
+                                try (Cursor cursor = desu.inugram.helpers.chat.ContactLinkHelper.query(getContentResolver(), intent.getData())) {
                                     if (cursor != null) {
                                         if (cursor.moveToFirst()) {
-                                            long userId = cursor.getLong(cursor.getColumnIndex(ContactsContract.Data.DATA4));
-                                            int accountId = Utilities.parseInt(cursor.getString(cursor.getColumnIndex(ContactsContract.RawContacts.ACCOUNT_NAME)));
+                                            long userId = desu.inugram.helpers.chat.ContactLinkHelper.userId(cursor);
+                                            int accountId = Utilities.parseInt(desu.inugram.helpers.chat.ContactLinkHelper.string(cursor, ContactsContract.RawContacts.ACCOUNT_NAME));
                                             for (int a = -1; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
                                                 int i = a == -1 ? intentAccount[0] : a;
                                                 if ((a == -1 && MessagesStorage.getInstance(i).containsLocalDialog(userId)) || UserConfig.getInstance(i).getClientUserId() == accountId) {
@@ -2924,7 +2974,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                             }
                                             NotificationCenter.getInstance(intentAccount[0]).postNotificationName(NotificationCenter.closeChats);
                                             push_user_id = userId;
-                                            String mimeType = cursor.getString(cursor.getColumnIndex(ContactsContract.Data.MIMETYPE));
+                                            String mimeType = desu.inugram.helpers.chat.ContactLinkHelper.string(cursor, ContactsContract.Data.MIMETYPE);
                                             if (TextUtils.equals(mimeType, "vnd.android.cursor.item/vnd.org.telegram.messenger.android.call")) {
                                                 audioCallUser = true;
                                             } else if (TextUtils.equals(mimeType, "vnd.android.cursor.item/vnd.org.telegram.messenger.android.call.video")) {
@@ -3054,7 +3104,14 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 NotificationCenter.getInstance(intentAccount[0]).postNotificationName(NotificationCenter.closeChats);
                 openStories(push_story_dids, true);
             } else if (push_user_id != 0) {
-                if (audioCallUser || videoCallUser) {
+                if (inu_pushOpenProfile) {
+                    Bundle args = new Bundle();
+                    args.putLong("user_id", push_user_id);
+                    if (getActionBarLayout().presentFragment(new INavigationLayout.NavigationParams(new ProfileActivity(args)).setNoAnimation(true))) {
+                        pushOpened = true;
+                        LaunchActivity.dismissAllWeb();
+                    }
+                } else if (audioCallUser || videoCallUser) {
                     if (needCallAlert) {
                         final BaseFragment lastFragment = actionBarLayout.getLastFragment();
                         if (lastFragment != null) {
@@ -3136,7 +3193,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             } else if (showPlayer) {
                 if (!actionBarLayout.getFragmentStack().isEmpty()) {
                     BaseFragment fragment = actionBarLayout.getFragmentStack().get(0);
-                    fragment.showDialog(new AudioPlayerAlert(this, null));
+                    fragment.showDialog(desu.inugram.helpers.player.Md3PlayerHelper.create(this, null));
                 }
                 pushOpened = false;
             } else if (showLocations) {
@@ -3374,6 +3431,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                             dialogsActivity.setInitialSearchString(searchQuery);
                         }
                         actionBarLayout.addFragmentToStack(mainTabsActivity, INavigationLayout.FORCE_NOT_ATTACH_VIEW);
+                        desu.inugram.helpers.dialogs.DrawerHelper.ensureSetup(actionBarLayout);
                     }
                 }
             } else {
@@ -3387,6 +3445,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                             dialogsActivity.setInitialSearchString(searchQuery);
                         }
                         actionBarLayout.addFragmentToStack(mainTabsActivity, INavigationLayout.FORCE_NOT_ATTACH_VIEW);
+                        desu.inugram.helpers.dialogs.DrawerHelper.ensureSetup(actionBarLayout);
                     }
                 }
             }
@@ -5205,6 +5264,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                             ChatActivity fragment = new ChatActivity(args);
                                             NotificationCenter.getInstance(intentAccount).postNotificationName(NotificationCenter.closeChats);
                                             getActionBarLayout().presentFragment(fragment, false, true, true, false);
+                                            desu.inugram.helpers.dialogs.FolderHelper.suggestJoinFolder(intentAccount, chat.id, fragment);
                                         }
                                     }
                                 }
@@ -6317,7 +6377,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
     @Override
     public boolean canSelectStories() {
-        return photoPathsArray != null && photoPathsArray.size() == 1 || videoPath != null;
+        return !desu.inugram.InuConfig.HIDE_REPOST_TO_STORY.getValue() && (photoPathsArray != null && photoPathsArray.size() == 1 || videoPath != null);
     }
 
     @Override
@@ -6522,11 +6582,14 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 });
                 mainFragmentsStack.get(mainFragmentsStack.size() - 1).showDialog(alert);
             } else {
-                if (!TextUtils.isEmpty(message)) {
+                final boolean hasSharedMediaEntries = dialogsFragment != null && dialogsFragment.hasSharedMediaEntries();
+                if (hasSharedMediaEntries) {
+                    sendingText = dialogsFragment.getSharedMediaCaption();
+                    message = null;
+                } else if (!TextUtils.isEmpty(message)) {
                     sendingText = message;
                     message = null;
                 }
-                final boolean hasSharedMediaEntries = dialogsFragment != null && dialogsFragment.hasSharedMediaEntries();
                 if (hasSharedMediaEntries) {
                     final ArrayList<MediaController.PhotoEntry> sharedEntries = dialogsFragment.getSharedMediaEntries();
                     photoPathsArray = buildSendingInfosFromEntries(sharedEntries);
@@ -7164,7 +7227,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback((OnBackInvokedCallback) onBackInvokedCallback);
             }
         }
-        Bulletin.removeDelegate(frameLayout);
+        if (frameLayout != null) {
+            Bulletin.removeDelegate(frameLayout);
+        }
         VideoAds.dropCache();
 
         clearFragments();
@@ -7234,6 +7299,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     @Override
     protected void onResume() {
         super.onResume();
+        getWindow().getDecorView().setVisibility(View.VISIBLE);
         WidgetMedia.onAppPaused(false);
         isResumed = true;
         PipCoordinator.getInstance().onActivityResume(this);
@@ -7241,10 +7307,12 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             onResumeStaticCallback.run();
             onResumeStaticCallback = null;
         }
+        desu.inugram.helpers.theme.ThemeSwitchHelper.recoverStuckOverlay(this);
         if (Theme.selectedAutoNightType == Theme.AUTO_NIGHT_TYPE_SYSTEM) {
             Theme.checkAutoNightThemeConditions();
         }
         LocationController.onAppResumed();
+        desu.inugram.InuHooks.onResume(this);
         checkWasMutedByAdmin(true);
         //FileLog.d("UI resume time = " + (SystemClock.elapsedRealtime() - ApplicationLoader.startTime));
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.startAllHeavyOperations, 4096);
@@ -7632,6 +7700,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 checkNavigationBarColor = (boolean) args[1];
             }
             checkSystemBarColors(args.length > 2 && (boolean) args[2], true, checkNavigationBarColor && !isNavigationBarColorFrozen && !actionBarLayout.isTransitionAnimationInProgress());
+            desu.inugram.helpers.SplashScreenHelper.sync(this);
         } else if (id == NotificationCenter.needSetDayNightTheme) {
             debugInstantThemeSwitch = false;
             // theme colors never fade: a switch either plays the reveal from a point or recolors everything in one frame
@@ -7684,6 +7753,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     }
                     themeSwitchImageView.setImageBitmap(bitmap);
                     themeSwitchImageView.setVisibility(View.VISIBLE);
+                    desu.inugram.helpers.theme.ThemeSwitchHelper.scheduleRecovery(this);
                     float finalRadius = (float) Math.max(Math.sqrt((w - pos[0]) * (w - pos[0]) + (h - pos[1]) * (h - pos[1])), Math.sqrt(pos[0] * pos[0] + (h - pos[1]) * (h - pos[1])));
                     float finalRadius2 = (float) Math.max(Math.sqrt((w - pos[0]) * (w - pos[0]) + pos[1] * pos[1]), Math.sqrt(pos[0] * pos[0] + pos[1] * pos[1]));
                     finalRadius = Math.max(finalRadius, finalRadius2);
@@ -8562,7 +8632,10 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     outState.putBundle("args", args);
                     outState.putString("fragment", "chat");
                     ChatActivity chatActivity = (ChatActivity) lastFragment;
-                    if (chatActivity.isTopic && chatActivity.getChatMode() == 0) {
+                    if (chatActivity.isReplyChatComment()) {
+                        outState.putLong("inu_thread_chat", chatActivity.replyOriginalChat.id);
+                        outState.putInt("inu_thread_msg", chatActivity.replyOriginalMessageId);
+                    } else if (chatActivity.isTopic && chatActivity.getChatMode() == 0) {
                         outState.putLong("topic_id", chatActivity.getTopicId());
                     }
                 } else if (lastFragment instanceof GroupCreateFinalActivity && args != null) {
@@ -8639,6 +8712,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             return false;
         } else if (ArticleViewer.hasInstance() && ArticleViewer.getInstance().isVisible()) {
             if (invoked) ArticleViewer.getInstance().close(true, false);
+            return false;
+        } else if (drawerLayoutContainer != null && drawerLayoutContainer.inu_drawer != null && drawerLayoutContainer.inu_drawer.isDrawerVisible()) {
+            if (invoked) drawerLayoutContainer.inu_drawer.closeDrawer(false);
             return false;
         }
         return true;
@@ -8741,7 +8817,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                         showVoiceChatTooltip(mute ? UndoView.ACTION_VOIP_SOUND_MUTED : UndoView.ACTION_VOIP_SOUND_UNMUTED);
                     }
                 }
-            } else if (!mainFragmentsStack.isEmpty() && (!PhotoViewer.hasInstance() || !PhotoViewer.getInstance().isVisible()) && event.getRepeatCount() == 0) {
+            } else if (!desu.inugram.InuConfig.DISABLE_VOLUME_PLAY_VIDEO.getValue() && !mainFragmentsStack.isEmpty() && (!PhotoViewer.hasInstance() || !PhotoViewer.getInstance().isVisible()) && event.getRepeatCount() == 0) {
                 BaseFragment fragment = mainFragmentsStack.get(mainFragmentsStack.size() - 1);
                 if (fragment instanceof ChatActivity && !BaseFragment.hasSheets(fragment)) {
                     if (((ChatActivity) fragment).maybePlayVisibleVideo()) {
@@ -9464,13 +9540,17 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     private int reasonsToHideMainContent = 0;
     private int reasonsToHideDecorView = 0;
 
+    // inugram: keep the main content VISIBLE and drawing instead of setting GONE — GONE freezes
+    // the view tree's layout, which dismisses the keyboard and breaks PhotoViewer close-animation
+    // target positions. drawing must keep running too: link-preview photo positions inside
+    // ChatMessageCell are only assigned at draw time, so suppressing draws leaves stale
+    // ImageReceiver coords for the close-animation target (visual jump at the end).
+    // rebase note: this is more of a workaround (revert to old behavior) than an actual bugfix.
+    // if future upstream updates fixes those, our workaround should be removed.
     private void updateReasonsToHideMainContent(boolean increment, boolean withDecorView) {
         reasonsToHideMainContent += (increment ? 1 : -1);
         if (withDecorView) {
             reasonsToHideDecorView += (increment ? 1 : -1);
-        }
-        if (frameLayout != null) {
-            frameLayout.setVisibility(reasonsToHideMainContent > 0 ? View.GONE : View.VISIBLE);
         }
         checkDecorViewVisibility();
     }

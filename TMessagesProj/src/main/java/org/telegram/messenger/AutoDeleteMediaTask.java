@@ -21,6 +21,9 @@ public class AutoDeleteMediaTask {
         if (Math.abs(time - SharedConfig.lastKeepMediaCheckTime) < 24 * 60 * 60) {
             return;
         }
+        if (!desu.inugram.helpers.archive.KeptMedia.prepare()) {
+            return;
+        }
         SharedConfig.lastKeepMediaCheckTime = time;
         File cacheDir = FileLoader.checkDirectory(FileLoader.MEDIA_DIR_CACHE);
 
@@ -81,7 +84,7 @@ public class AutoDeleteMediaTask {
                         ArrayList<CacheByChatsController.KeepMediaFile> keepMediaFiles = new ArrayList<>();
                         if (files != null) {
                             for (int i = 0; i < files.length; i++) {
-                                if (files[i].isDirectory() || usingFilePaths.contains(files[i].getAbsolutePath())) {
+                                if (files[i].isDirectory() || usingFilePaths.contains(files[i].getAbsolutePath()) || desu.inugram.helpers.archive.KeptMedia.isProtected(files[i])) {
                                     continue;
                                 }
                                 keepMediaFiles.add(new CacheByChatsController.KeepMediaFile(files[i]));
@@ -127,7 +130,7 @@ public class AutoDeleteMediaTask {
                                     if (BuildVars.DEBUG_PRIVATE_VERSION) {
                                         FileLog.d("delete file " + file.file.getPath() + " last_usage_time=" + lastUsageTime + " time_local=" + timeLocal + " story=" + file.isStory);
                                     }
-                                    file.file.delete();
+                                    if (!desu.inugram.helpers.archive.KeptMedia.isProtected(file.file)) file.file.delete();
                                 } catch (Exception exception) {
                                     FileLog.e(exception);
                                 }
@@ -151,6 +154,7 @@ public class AutoDeleteMediaTask {
                 for (int a = 0; a < paths.size(); a++) {
                     totalSize += Utilities.getDirSize(paths.valueAt(a).getAbsolutePath(), 0, true);
                 }
+                totalSize -= desu.inugram.helpers.archive.KeptMedia.protectedBytes(paths);
                 if (totalSize > maxCacheSize) {
                     ArrayList<FileInfoInternal> allFiles = new ArrayList<>();
                     for (int a = 0; a < paths.size(); a++) {
@@ -183,7 +187,7 @@ public class AutoDeleteMediaTask {
                         try {
                             deletedFilesBySize++;
                             deletedFilesBySizeSize += size;
-                            allFiles.get(i).file.delete();
+                            if (!desu.inugram.helpers.archive.KeptMedia.isProtected(allFiles.get(i).file)) allFiles.get(i).file.delete();
                         } catch (Exception e) {
 
                         }
@@ -229,7 +233,7 @@ public class AutoDeleteMediaTask {
                 if (fileEntry.getName().equals(".nomedia")) {
                     continue;
                 }
-                if (usingFilePaths.contains(fileEntry.getAbsolutePath())) {
+                if (usingFilePaths.contains(fileEntry.getAbsolutePath()) || desu.inugram.helpers.archive.KeptMedia.isProtected(fileEntry)) {
                     continue;
                 }
                 fileInfoList.add(new FileInfoInternal(fileEntry));

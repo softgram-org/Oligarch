@@ -47,7 +47,7 @@ import android.text.style.ReplacementSpan;
 import android.text.style.URLSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.SoundEffectConstants;
 import android.view.VelocityTracker;
@@ -232,6 +232,8 @@ public class RichMessageLayout {
         density = AndroidUtilities.density;
         textPaint.setTextSize(dp(fontSize));
         numTextPaint.setTextSize(dp(fontSize));
+        desu.inugram.helpers.font.FontHelper.applyDefaultFont(textPaint);
+        desu.inugram.helpers.font.FontHelper.applyDefaultFont(numTextPaint);
     }
 
     /** Uses the message renderer for editable inline buttons without laying out a message. */
@@ -389,6 +391,8 @@ public class RichMessageLayout {
         density = AndroidUtilities.density;
         textPaint.setTextSize(dp(SharedConfig.fontSize));
         numTextPaint.setTextSize(dp(SharedConfig.fontSize));
+        desu.inugram.helpers.font.FontHelper.applyDefaultFont(textPaint);
+        desu.inugram.helpers.font.FontHelper.applyDefaultFont(numTextPaint);
         isPart = false;
 
         richMessage = null;
@@ -450,6 +454,7 @@ public class RichMessageLayout {
         }
         applyListPaddingFromBlocks();
         this.prev = null;
+        inu_copyStateInternal(prev);
 
         if (typingAnimator != null) {
             for (int i = 0; i < blocks.size(); ++i) {
@@ -466,6 +471,128 @@ public class RichMessageLayout {
 
         reposition();
         snapshotForDetailsAnimation();
+    }
+
+    private static void inu_copyTextState(RichBlock current, RichBlock previous) {
+        final TextSelectionHelper.TextLayoutBlock[] currentTexts = current.getText();
+        final TextSelectionHelper.TextLayoutBlock[] previousTexts = previous.getText();
+        if (currentTexts == null || previousTexts == null || currentTexts.length != previousTexts.length) return;
+        for (int i = 0; i < currentTexts.length; ++i) {
+            if (currentTexts[i] instanceof Text && previousTexts[i] instanceof Text && ((Text) previousTexts[i]).spoilers.isEmpty()) {
+                ((Text) currentTexts[i]).spoilers.clear();
+            }
+        }
+    }
+
+    private static void inu_copySpoilerReveal(SpoilerReveal current, SpoilerReveal previous) {
+        if (!previous.isRevealing()) return;
+        current.progress = 1f;
+        current.revealed = true;
+    }
+
+    private static boolean inu_isSameMedia(TL_iv.PageBlock current, TL_iv.PageBlock previous) {
+        if (current == null || previous == null || current.getClass() != previous.getClass()) return false;
+        if (current instanceof TL_iv.pageBlockPhoto) {
+            return ((TL_iv.pageBlockPhoto) current).photo_id == ((TL_iv.pageBlockPhoto) previous).photo_id;
+        }
+        if (current instanceof TL_iv.pageBlockVideo) {
+            return ((TL_iv.pageBlockVideo) current).video_id == ((TL_iv.pageBlockVideo) previous).video_id;
+        }
+        return false;
+    }
+
+    private static void inu_copyMediaCellState(MediaCell current, MediaCell previous) {
+        if (!inu_isSameMedia(current.pageBlock, previous.pageBlock)) return;
+        inu_copySpoilerReveal(current.spoilerReveal, previous.spoilerReveal);
+        current.mediaForced = previous.mediaForced;
+        if (current.mediaForced) current.applyImage(true);
+    }
+
+    private boolean inu_copyStateInternal(RichMessageLayout previous) {
+        if (previous == null) return false;
+        if (blocks.size() != previous.blocks.size()) return false;
+        for (int i = 0; i < blocks.size(); ++i) {
+            if (blocks.get(i).getClass() != previous.blocks.get(i).getClass()) return false;
+        }
+        for (int i = 0; i < blocks.size(); ++i) {
+            final RichBlock block = blocks.get(i);
+            final RichBlock oldBlock = previous.blocks.get(i);
+            inu_copyTextState(block, oldBlock);
+            if (block instanceof RichDetailsBlock) {
+                final RichDetailsBlock details = (RichDetailsBlock) block;
+                details.block.open = ((RichDetailsBlock) oldBlock).isOpen();
+                details.arrow.setAnimationProgress(details.block.open ? 0f : 1f);
+            } else if (block instanceof RichTextBlockQuote) {
+                final RichTextBlockQuote quote = (RichTextBlockQuote) block;
+                quote.prevCollapsed = quote.currentCollapsed = ((RichTextBlockQuote) oldBlock).currentCollapsed;
+            } else if (block instanceof RichTableBlock) {
+                final RichTableBlock table = (RichTableBlock) block;
+                table.scrollX = Utilities.clamp(((RichTableBlock) oldBlock).scrollX, table.maxScrollX, 0);
+            } else if (block instanceof RichPreformattedBlock) {
+                final RichPreformattedBlock pre = (RichPreformattedBlock) block;
+                pre.scrollX = Utilities.clamp(((RichPreformattedBlock) oldBlock).scrollX, pre.maxScrollX, 0);
+            } else if (block instanceof RichMathBlock) {
+                final RichMathBlock math = (RichMathBlock) block;
+                math.scrollX = Utilities.clamp(((RichMathBlock) oldBlock).scrollX, math.maxScrollX, 0);
+            } else if (block instanceof RichMediaBlock) {
+                final RichMediaBlock media = (RichMediaBlock) block;
+                final RichMediaBlock oldMedia = (RichMediaBlock) oldBlock;
+                if (inu_isSameMedia(media.getBlock(), oldMedia.getBlock())) {
+                    inu_copySpoilerReveal(media.spoilerReveal, oldMedia.spoilerReveal);
+                    media.mediaForced = oldMedia.mediaForced;
+                    if (media.mediaForced) media.applyImage(true);
+                }
+            } else if (block instanceof RichCollageBlock) {
+                final RichCollageBlock collage = (RichCollageBlock) block;
+                final RichCollageBlock oldCollage = (RichCollageBlock) oldBlock;
+                if (collage.cells.size() == oldCollage.cells.size()) {
+                    for (int j = 0; j < collage.cells.size(); ++j) {
+                        inu_copyMediaCellState(collage.cells.get(j), oldCollage.cells.get(j));
+                    }
+                }
+            } else if (block instanceof RichSlideshowBlock) {
+                final RichSlideshowBlock slideshow = (RichSlideshowBlock) block;
+                final RichSlideshowBlock oldSlideshow = (RichSlideshowBlock) oldBlock;
+                if (slideshow.cells.size() == oldSlideshow.cells.size()) {
+                    boolean sameMedia = true;
+                    for (int j = 0; j < slideshow.cells.size(); ++j) {
+                        if (!inu_isSameMedia(slideshow.cells.get(j).pageBlock, oldSlideshow.cells.get(j).pageBlock)) {
+                            sameMedia = false;
+                            break;
+                        }
+                    }
+                    if (sameMedia) {
+                        final int oldPage = Math.round(oldSlideshow.currentPage + oldSlideshow.pageOffset);
+                        slideshow.currentPage = Math.max(0, Math.min(oldPage, slideshow.cells.size() - 1));
+                        slideshow.pageOffset = 0;
+                        for (int j = 0; j < slideshow.cells.size(); ++j) {
+                            inu_copyMediaCellState(slideshow.cells.get(j), oldSlideshow.cells.get(j));
+                        }
+                    }
+                }
+            } else if (block instanceof RichAudioBlock) {
+                final MessageObject audio = ((RichAudioBlock) block).currentMessageObject;
+                final MessageObject oldAudio = ((RichAudioBlock) oldBlock).currentMessageObject;
+                if (audio != null && oldAudio != null && audio.getDocument() != null && oldAudio.getDocument() != null && audio.getDocument().id == oldAudio.getDocument().id) {
+                    audio.audioProgress = oldAudio.audioProgress;
+                    audio.audioProgressMs = oldAudio.audioProgressMs;
+                    audio.audioProgressSec = oldAudio.audioProgressSec;
+                    audio.audioPlayerDuration = oldAudio.audioPlayerDuration;
+                    audio.bufferedProgress = oldAudio.bufferedProgress;
+                }
+            }
+        }
+        return true;
+    }
+
+    public void inu_copyState(RichMessageLayout previous) {
+        if (!inu_copyStateInternal(previous)) return;
+        reposition();
+        snapshotForDetailsAnimation();
+        if (view != null) {
+            view.requestLayout();
+            view.invalidate();
+        }
     }
 
     private boolean prefixEquals(String oldText, String newText) {
@@ -4351,14 +4478,7 @@ public class RichMessageLayout {
             }
             tableLayout.setMinimumCellHeight(dp(block.compact ? 18 : 36));
 
-            int maxCols = 0;
-            if (!block.rows.isEmpty()) {
-                final TL_iv.pageTableRow row0 = block.rows.get(0);
-                for (int c = 0; c < row0.cells.size(); ++c) {
-                    final TL_iv.pageTableCell cell = row0.cells.get(c);
-                    maxCols += (cell.colspan != 0 ? cell.colspan : 1);
-                }
-            }
+            int maxCols = TableLayout.inu_sanitizeSpans(block.rows);
             for (int r = 0; r < block.rows.size(); ++r) {
                 final TL_iv.pageTableRow row = block.rows.get(r);
                 int cols = 0;
@@ -6077,7 +6197,7 @@ public class RichMessageLayout {
                     }
                 }
                 if (!TextUtils.isEmpty(block.language)) {
-                    CodeHighlighting.highlight(content, 0, content.length(), block.language, 0, null, false);
+                    CodeHighlighting.highlight(content, 0, content.length(), block.language, 0, null, false, root != null && root.isOut());
                 }
             }
 
@@ -7663,18 +7783,22 @@ public class RichMessageLayout {
 
         private final RadialProgress2 radialProgress;
         private final SeekBar seekBar;
-        private final TextPaint audioTimePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        private final TextPaint titlePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        private final TextPaint performerPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        private final TextPaint timePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
 
         private StaticLayout titleLayout;
+        private StaticLayout performerLayout;
         private StaticLayout durationLayout;
-        private String lastTimeString;
+        private int lastTime = -1;
+        private float toSeekBarProgress;
 
         private final int buttonX = dp(16);
-        private final int buttonY = dp(4 + 5);
+        private final int buttonY = dp(9);
         private final int size = dp(44);
-        private int seekBarX;
-        private int seekBarY;
-        private int seekBarWidth;
+        private final int textX = buttonX + dp(53);
+        private final int seekBarX = buttonX + dp(42);
+        private final int seekBarY = buttonY + dp(16);
         private int layoutWidth = -1;
         private boolean layoutHasOptions;
         private final RectF optionsHit = new RectF();
@@ -7690,16 +7814,44 @@ public class RichMessageLayout {
             this.currentMessageObject = root.audioBlocks.get(block);
             this.currentDocument = currentMessageObject != null ? currentMessageObject.getDocument() : null;
             this.observerTag = DownloadController.getInstance(root.currentAccount).generateObserverTag();
+            titlePaint.setTypeface(AndroidUtilities.bold());
+            titlePaint.setTextSize(dp(16));
+            performerPaint.setTextSize(dp(15));
+            timePaint.setTextSize(dp(12));
+            desu.inugram.helpers.font.FontHelper.applyDefaultFont(performerPaint);
+            desu.inugram.helpers.font.FontHelper.applyDefaultFont(timePaint);
 
             radialProgress = new RadialProgress2(null);
             radialProgress.setCircleRadius(dp(24));
             radialProgress.setProgressRect(buttonX, buttonY, buttonX + size, buttonY + size);
+            if (currentDocument != null && MessageObject.isDocumentHasThumb(currentDocument)) {
+                final TLRPC.PhotoSize thumb = FileLoader.getClosestPhotoSizeWithSize(currentDocument.thumbs, dp(22), true, null, false);
+                final TLRPC.PhotoSize image = FileLoader.getClosestPhotoSizeWithSize(currentDocument.thumbs, dp(44), true, thumb, true);
+                radialProgress.setImageOverlay(image, thumb, currentDocument, root.messageObject);
+            } else if (currentMessageObject != null) {
+                final String artworkUrl = currentMessageObject.getArtworkUrl(true);
+                if (!TextUtils.isEmpty(artworkUrl)) {
+                    radialProgress.setImageOverlay(artworkUrl);
+                }
+            }
+            toSeekBarProgress = MediaController.getInstance().isPlayingMessage(currentMessageObject) ? 1f : 0f;
 
             seekBar = new SeekBar(null);
-            seekBar.setDelegate(progress -> {
-                if (currentMessageObject == null) return;
-                currentMessageObject.audioProgress = progress;
-                MediaController.getInstance().seekToProgress(currentMessageObject, progress);
+            seekBar.setDelegate(new SeekBar.SeekBarDelegate() {
+                @Override
+                public void onSeekBarDrag(float progress) {
+                    if (currentMessageObject == null) return;
+                    onSeekBarContinuousDrag(progress);
+                    MediaController.getInstance().seekToProgress(currentMessageObject, progress);
+                }
+
+                @Override
+                public void onSeekBarContinuousDrag(float progress) {
+                    if (currentMessageObject == null) return;
+                    currentMessageObject.audioProgress = progress;
+                    currentMessageObject.audioProgressSec = (int) (currentMessageObject.getDuration() * progress);
+                    updatePlayingMessageProgress();
+                }
             });
 
             layoutInner();
@@ -7709,39 +7861,22 @@ public class RichMessageLayout {
         private void layoutInner() {
             layoutWidth = this.maxWidth + root.padLeft + root.padRight;
             layoutHasOptions = canShowOptions();
-            seekBarX = buttonX + dp(50) + size;
-            seekBarWidth = Math.max(0, layoutWidth - seekBarX - dp(layoutHasOptions ? 42 : 18));
-
-            String author = currentMessageObject != null ? currentMessageObject.getMusicAuthor(false) : null;
-            String title = currentMessageObject != null ? currentMessageObject.getMusicTitle(false) : null;
-            if (!TextUtils.isEmpty(title) || !TextUtils.isEmpty(author)) {
-                SpannableStringBuilder stringBuilder;
-                if (!TextUtils.isEmpty(title) && !TextUtils.isEmpty(author)) {
-                    stringBuilder = new SpannableStringBuilder(String.format("%s - %s", author, title));
-                } else if (!TextUtils.isEmpty(title)) {
-                    stringBuilder = new SpannableStringBuilder(title);
-                } else {
-                    stringBuilder = new SpannableStringBuilder(author);
-                }
-                if (!TextUtils.isEmpty(author)) {
-                    final TypefaceSpan span = new TypefaceSpan(AndroidUtilities.bold());
-                    stringBuilder.setSpan(span, 0, author.length(), Spanned.SPAN_INCLUSIVE_INCLUSIVE);
-                }
-                audioTimePaint.setTextSize(dp(16));
-                final int titleWidth = seekBarWidth + dp(50);
-                final CharSequence stringFinal = TextUtils.ellipsize(stringBuilder, Theme.chat_audioTitlePaint, titleWidth, TextUtils.TruncateAt.END);
-                titleLayout = new StaticLayout(stringFinal, audioTimePaint, titleWidth, Layout.Alignment.ALIGN_NORMAL, 1.0f, 0.0f, false);
-                seekBarY = buttonY + (size - dp(30)) / 2 + dp(11);
-            } else {
+            seekBar.setSize(Math.max(0, layoutWidth - seekBarX - dp(12)), dp(30));
+            if (currentMessageObject == null) {
                 titleLayout = null;
-                seekBarY = buttonY + (size - dp(30)) / 2;
+                performerLayout = null;
+                return;
             }
-            seekBar.setSize(seekBarWidth, dp(30));
+            final int textWidth = Math.max(0, layoutWidth - textX - dp(layoutHasOptions ? 42 : 18));
+            final CharSequence title = TextUtils.ellipsize(currentMessageObject.getMusicTitle().replace('\n', ' '), titlePaint, textWidth, TextUtils.TruncateAt.END);
+            titleLayout = new StaticLayout(title, titlePaint, textWidth, Layout.Alignment.ALIGN_NORMAL, 1.0f, 0.0f, false);
+            final CharSequence performer = TextUtils.ellipsize(currentMessageObject.getMusicAuthor().replace('\n', ' '), performerPaint, textWidth, TextUtils.TruncateAt.END);
+            performerLayout = new StaticLayout(performer, performerPaint, textWidth, Layout.Alignment.ALIGN_NORMAL, 1.0f, 0.0f, false);
         }
 
         @Override
         public int getHeight() {
-            return padding.top + dp(4 + 54 + 4) + padding.bottom;
+            return padding.top + dp(9 + 60 + 5) + padding.bottom;
         }
 
         @Override
@@ -7774,26 +7909,12 @@ public class RichMessageLayout {
             if (!seekBar.isDragging()) {
                 seekBar.setProgress(currentMessageObject.audioProgress);
             }
-            int duration = 0;
-            if (MediaController.getInstance().isPlayingMessage(currentMessageObject)) {
-                duration = currentMessageObject.audioProgressSec;
-            } else {
-                for (int a = 0; a < currentDocument.attributes.size(); a++) {
-                    final TLRPC.DocumentAttribute attribute = currentDocument.attributes.get(a);
-                    if (attribute instanceof TLRPC.TL_documentAttributeAudio) {
-                        duration = (int) attribute.duration;
-                        break;
-                    }
-                }
+            final int progress = MediaController.getInstance().isPlayingMessage(currentMessageObject) ? currentMessageObject.audioProgressSec : 0;
+            if (durationLayout == null || lastTime != progress) {
+                lastTime = progress;
+                final String timeString = AndroidUtilities.formatShortDuration(progress, (int) currentMessageObject.getDuration());
+                durationLayout = new StaticLayout(timeString, timePaint, (int) Math.ceil(timePaint.measureText(timeString)), Layout.Alignment.ALIGN_NORMAL, 1.0f, 0.0f, false);
             }
-            final String timeString = AndroidUtilities.formatShortDuration(duration);
-            if (lastTimeString == null || !lastTimeString.equals(timeString)) {
-                lastTimeString = timeString;
-                audioTimePaint.setTextSize(dp(16));
-                final int timeWidth = (int) Math.ceil(audioTimePaint.measureText(timeString));
-                durationLayout = new StaticLayout(timeString, audioTimePaint, timeWidth, Layout.Alignment.ALIGN_NORMAL, 1.0f, 0.0f, false);
-            }
-            audioTimePaint.setColor(root.getThemedColor(root.isOut() ? Theme.key_chat_messageTextOut : Theme.key_chat_messageTextIn));
             if (view != null) view.invalidate();
         }
 
@@ -7890,21 +8011,54 @@ public class RichMessageLayout {
                 root.getThemedColor(root.isOut() ? Theme.key_chat_outAudioSeekbarSelected : Theme.key_chat_inAudioSeekbarSelected)
             );
 
-            canvas.save();
-            canvas.translate(seekBarX, seekBarY);
-            seekBar.draw(canvas);
-            canvas.restore();
+            final boolean out = root.isOut();
+            titlePaint.setColor(root.getThemedColor(out ? Theme.key_chat_outAudioTitleText : Theme.key_chat_inAudioTitleText));
+            performerPaint.setColor(root.getThemedColor(out ? Theme.key_chat_outAudioPerformerText : Theme.key_chat_inAudioPerformerText));
+            timePaint.setColor(root.getThemedColor(out ? Theme.key_chat_outAudioDurationText : Theme.key_chat_inAudioDurationText));
+
+            if (titleLayout != null) {
+                canvas.save();
+                canvas.translate(textX, buttonY);
+                titleLayout.draw(canvas);
+                canvas.restore();
+            }
+
+            final boolean showSeekbar = MediaController.getInstance().isPlayingMessage(currentMessageObject);
+            if (showSeekbar && toSeekBarProgress != 1f) {
+                toSeekBarProgress = Math.min(1f, toSeekBarProgress + 16f / 100f);
+                if (view != null) view.invalidate();
+            } else if (!showSeekbar && toSeekBarProgress != 0f) {
+                toSeekBarProgress = Math.max(0f, toSeekBarProgress - 16f / 100f);
+                if (view != null) view.invalidate();
+            }
+            if (toSeekBarProgress > 0f) {
+                if (toSeekBarProgress != 1f) {
+                    canvas.saveLayerAlpha(seekBarX, seekBarY, seekBarX + seekBar.getWidth() + dp(24), seekBarY + dp(24), (int) (255 * toSeekBarProgress), Canvas.ALL_SAVE_FLAG);
+                } else {
+                    canvas.save();
+                }
+                canvas.translate(seekBarX, seekBarY);
+                seekBar.draw(canvas);
+                canvas.restore();
+            }
+            if (toSeekBarProgress < 1f && performerLayout != null) {
+                final float y = buttonY + dp(22);
+                if (toSeekBarProgress != 0f) {
+                    canvas.saveLayerAlpha(textX, y, textX + performerLayout.getWidth(), y + performerLayout.getHeight(), (int) (255 * (1f - toSeekBarProgress)), Canvas.ALL_SAVE_FLAG);
+                    final float scale = 0.7f + 0.3f * (1f - toSeekBarProgress);
+                    canvas.scale(scale, scale, textX, y + performerLayout.getHeight() / 2f);
+                } else {
+                    canvas.save();
+                }
+                canvas.translate(textX, y);
+                performerLayout.draw(canvas);
+                canvas.restore();
+            }
 
             if (durationLayout != null) {
                 canvas.save();
-                canvas.translate(buttonX + dp(54), seekBarY + dp(6));
+                canvas.translate(textX, buttonY + dp(44));
                 durationLayout.draw(canvas);
-                canvas.restore();
-            }
-            if (titleLayout != null) {
-                canvas.save();
-                canvas.translate(buttonX + dp(54), seekBarY - dp(16));
-                titleLayout.draw(canvas);
                 canvas.restore();
             }
 
@@ -7959,7 +8113,8 @@ public class RichMessageLayout {
                 }
             }
 
-            final boolean seekHandled = seekBar.onTouch(act, x - seekBarX, y - seekBarY);
+            final boolean seekHandled = (seekBar.isDragging() || MediaController.getInstance().isPlayingMessage(currentMessageObject))
+                && seekBar.onTouch(act, x - seekBarX, y - seekBarY);
             if (seekHandled) {
                 if (act == MotionEvent.ACTION_DOWN) requestDisallowParentIntercept(true);
                 if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) requestDisallowParentIntercept(false);
@@ -7993,6 +8148,7 @@ public class RichMessageLayout {
                 radialProgress.setParent(view);
                 seekBar.setParent(view);
             }
+            radialProgress.onAttachedToWindow();
             updateButtonState(false);
             NotificationCenter.getInstance(root.currentAccount).addWeakObserver(this, NotificationCenter.messagePlayingDidStart);
             NotificationCenter.getInstance(root.currentAccount).addWeakObserver(this, NotificationCenter.messagePlayingDidReset);
@@ -8002,6 +8158,7 @@ public class RichMessageLayout {
 
         @Override
         protected void onDetachedFromWindow() {
+            radialProgress.onDetachedFromWindow();
             DownloadController.getInstance(root.currentAccount).removeLoadingFileObserver(this);
             NotificationCenter.getInstance(root.currentAccount).removeObserver(this, NotificationCenter.messagePlayingDidStart);
             NotificationCenter.getInstance(root.currentAccount).removeObserver(this, NotificationCenter.messagePlayingDidReset);
@@ -8075,6 +8232,7 @@ public class RichMessageLayout {
             this.previewX = root.padLeft + dp(10);
             this.hasPreview = MessageObject.isDocumentHasThumb(document);
             observerTag = DownloadController.getInstance(root.currentAccount).generateObserverTag();
+            desu.inugram.helpers.font.FontHelper.applyDefaultFont(sizePaint);
             radialProgress = new RadialProgress2(null);
             radialProgress.setCircleRadius(buttonSize / 2);
             final int progressX = hasPreview ? previewX + (dp(86) - buttonSize) / 2 : buttonX;
@@ -8185,6 +8343,7 @@ public class RichMessageLayout {
             if (buttonState == 0) {
                 final Activity activity = findActivity(view == null ? null : view.getContext());
                 final File file = path();
+                if (file != null && desu.inugram.helpers.chat.ChatHelper.maybeHandleRichDocumentClick(document, file)) return;
                 if (activity != null && file != null) AndroidUtilities.openForView(file, FileLoader.getDocumentFileName(document), document.mime_type, activity, root.resourcesProvider, false);
             } else if (buttonState == 1 && document != null) {
                 FileLoader.getInstance(root.currentAccount).loadFile(document, root.messageObject, 1, 1);
@@ -10312,7 +10471,7 @@ public class RichMessageLayout {
             @Override
             public PreviewView createView(Context context, RecyclerListView listView, int currentAccount, int classGuid, Theme.ResourcesProvider resourcesProvider) {
                 final PreviewView cell = new PreviewView(context, currentAccount, resourcesProvider);
-                cell.setPadding(dp(20), 0, dp(20), dp(16));
+                cell.setPadding(dp(20), desu.inugram.helpers.theme.M3SectionsHelper.isEnabled() ? dp(16) : 0, dp(20), dp(16));
                 return cell;
             }
 

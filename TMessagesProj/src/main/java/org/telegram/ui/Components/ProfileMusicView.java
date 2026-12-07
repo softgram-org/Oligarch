@@ -140,7 +140,7 @@ public class ProfileMusicView extends View {
     }
 
     private void checkTextColor() {
-        final boolean useBlackText = parentExpanded < 0.8f && isButtonColorLight();
+        final boolean useBlackText = (parentExpanded < 0.8f || desu.inugram.helpers.profile.ProfileHelper.useProfilePhotoGradientFade()) && isButtonColorLight();
         textColor = useBlackText ? Color.BLACK : Color.WHITE;
         icon.setColorFilter(useBlackText ? filterColorBlack : filterColorWhite);
         iconPaint.setColor(textColor);
@@ -159,7 +159,10 @@ public class ProfileMusicView extends View {
 
 
 
+    public long inu_documentId;
+
     public void setMusicDocument(TLRPC.Document document) {
+        inu_documentId = document == null ? 0 : document.id;
         CharSequence author = getAuthor(document);
         CharSequence title = getTitle(document);
         if (TextUtils.isEmpty(author)) {
@@ -285,8 +288,9 @@ public class ProfileMusicView extends View {
         final float cy = getHeight() / 2f;
 
         final int iconSz = dp(13);
+        final boolean inu_equalizer = desu.inugram.helpers.profile.IosProfileMusic.drawEqualizer(canvas, this, inu_documentId, iconSz, cy, textColor, alpha);
         icon.setBounds(0, (int) cy - iconSz / 2, iconSz, (int) cy + iconSz / 2);
-        icon.draw(canvas);
+        if (!inu_equalizer) icon.draw(canvas);
 
         canvas.translate(dp(16.6f), 0);
         this.author.draw(canvas, 0, cy, textColor, alpha);

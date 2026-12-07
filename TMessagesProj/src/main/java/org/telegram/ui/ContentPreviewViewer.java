@@ -37,7 +37,7 @@ import android.text.StaticLayout;
 import android.text.TextPaint;
 import android.text.TextUtils;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
@@ -366,6 +366,8 @@ public class ContentPreviewViewer {
     private ReactionsContainerLayout reactionsLayout;
     private FrameLayout reactionsLayoutContainer;
     private boolean closeOnDismiss;
+    public boolean inu_confirmMode;
+    public boolean inu_isSending;
     private boolean drawEffect;
     private TLRPC.TL_messages_stickerSet stickerSetForCustomSticker;
 
@@ -475,10 +477,14 @@ public class ContentPreviewViewer {
     private final Runnable showSheetRunnable = new Runnable() {
         @Override
         public void run() {
-            if (parentActivity == null || isPhotoEditor) {
+            if (parentActivity == null || isPhotoEditor || !isVisible) {
                 return;
             }
-            closeOnDismiss = true;
+            if (containerView == null || !containerView.isAttachedToWindow() || containerView.getWidth() == 0) {
+                AndroidUtilities.runOnUIThread(showSheetRunnable, 16);
+                return;
+            }
+            closeOnDismiss = !inu_confirmMode;
 
 
             if (delegate != null) {
@@ -505,6 +511,7 @@ public class ContentPreviewViewer {
                     popupWindow.setDismissAnimationDuration(150);
                     popupWindow.setScaleOut(true);
                     popupWindow.setOutsideTouchable(true);
+                    if (inu_confirmMode) popupWindow.setTouchModal(false);
                     popupWindow.setClippingEnabled(true);
                     popupWindow.setAnimationStyle(R.style.PopupContextAnimation);
                     popupWindow.setFocusable(true);
@@ -784,6 +791,9 @@ public class ContentPreviewViewer {
                     }
                 }
 
+                desu.inugram.helpers.StickerDownloadHelper.addPreviewMenuItems(currentDocument, items, icons, actions);
+                desu.inugram.helpers.StickerSendHelper.addPreviewMenuItems(delegate, currentDocument, items, icons, actions);
+
                 if (items.isEmpty()) {
                     return;
                 }
@@ -797,9 +807,19 @@ public class ContentPreviewViewer {
                             return;
                         }
                         int which = (int) v.getTag();
+                        if (desu.inugram.helpers.StickerDownloadHelper.processPreviewMenuOption(parentActivity, currentAccount, currentDocument, resourcesProvider, actions.get(which))) {
+                            dismissPopupWindow();
+                            return;
+                        }
+                        if (desu.inugram.helpers.StickerSendHelper.processPreviewMenuOption(delegate, currentAccount, currentDocument, currentQuery, parentObject, actions.get(which))) {
+                            dismissPopupWindow();
+                            return;
+                        }
                         if (actions.get(which) == 0 || actions.get(which) == 6) {
                             if (delegate != null) {
+                                inu_isSending = true;
                                 delegate.sendSticker(currentDocument, currentQuery, parentObject, actions.get(which) == 0, 0, 0);
+                                inu_isSending = false;
                             }
                         } else if (actions.get(which) == 1) {
                             if (delegate != null) {
@@ -825,7 +845,11 @@ public class ContentPreviewViewer {
                         } else if (actions.get(which) == 8) {
                             delegate.deleteSticker(currentDocument);
                         }
-                        dismissPopupWindow();
+                        if (inu_confirmMode) {
+                            closeWithMenu();
+                        } else {
+                            dismissPopupWindow();
+                        }
                     }
                 };
 
@@ -864,6 +888,7 @@ public class ContentPreviewViewer {
                 popupWindow.setDismissAnimationDuration(100);
                 popupWindow.setScaleOut(true);
                 popupWindow.setOutsideTouchable(true);
+                if (inu_confirmMode) popupWindow.setTouchModal(false);
                 popupWindow.setClippingEnabled(true);
                 popupWindow.setAnimationStyle(R.style.PopupContextAnimation);
                 popupWindow.setFocusable(true);
@@ -932,6 +957,9 @@ public class ContentPreviewViewer {
                     icons.add(inFavs ? R.drawable.msg_unfave : R.drawable.msg_fave);
                     actions.add(5);
                 }
+
+                desu.inugram.helpers.StickerDownloadHelper.addPreviewMenuItems(currentDocument, items, icons, actions);
+
                 if (items.isEmpty()) {
                     return;
                 }
@@ -949,6 +977,10 @@ public class ContentPreviewViewer {
                     }
                     int which = (int) v.getTag();
                     int action = actions.get(which);
+                    if (desu.inugram.helpers.StickerDownloadHelper.processPreviewMenuOption(parentActivity, currentAccount, currentDocument, resourcesProvider, action)) {
+                        dismissPopupWindow();
+                        return;
+                    }
                     if (action == 0) {
                         delegate.sendEmoji(currentDocument);
                     } else if (action == 1) {
@@ -989,6 +1021,7 @@ public class ContentPreviewViewer {
                 popupWindow.setDismissAnimationDuration(150);
                 popupWindow.setScaleOut(true);
                 popupWindow.setOutsideTouchable(true);
+                if (inu_confirmMode) popupWindow.setTouchModal(false);
                 popupWindow.setClippingEnabled(true);
                 popupWindow.setAnimationStyle(R.style.PopupContextAnimation);
                 popupWindow.setFocusable(true);
@@ -1081,9 +1114,13 @@ public class ContentPreviewViewer {
                     }
                     int which = (int) v.getTag();
                     if (actions.get(which) == 0) {
+                        inu_isSending = true;
                         delegate.sendGif(currentDocument != null ? currentDocument : inlineResult, parentObject, true, 0, 0);
+                        inu_isSending = false;
                     } else if (actions.get(which) == 4) {
+                        inu_isSending = true;
                         delegate.sendGif(currentDocument != null ? currentDocument : inlineResult, parentObject, false, 0, 0);
+                        inu_isSending = false;
                     } else if (actions.get(which) == 1) {
                         MediaDataController.getInstance(currentAccount).removeRecentGif(currentDocument);
                         delegate.gifAddedOrDeleted();
@@ -1100,7 +1137,11 @@ public class ContentPreviewViewer {
                     } else if (actions.get(which) == 11) {
                         delegate.addCaptionToGif(currentDocument != null ? currentDocument : inlineResult, parentObject, true, 0, 0);
                     }
-                    dismissPopupWindow();
+                    if (inu_confirmMode) {
+                        closeWithMenu();
+                    } else {
+                        dismissPopupWindow();
+                    }
                 };
 
                 for (int i = 0; i < items.size(); i++) {
@@ -1127,6 +1168,7 @@ public class ContentPreviewViewer {
                 popupWindow.setDismissAnimationDuration(150);
                 popupWindow.setScaleOut(true);
                 popupWindow.setOutsideTouchable(true);
+                if (inu_confirmMode) popupWindow.setTouchModal(false);
                 popupWindow.setClippingEnabled(true);
                 popupWindow.setAnimationStyle(R.style.PopupContextAnimation);
                 popupWindow.setFocusable(true);
@@ -1161,6 +1203,9 @@ public class ContentPreviewViewer {
                     valueAnimator.setDuration(350);
                     valueAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
                     valueAnimator.start();
+                } else {
+                    currentMoveYProgress = 1.0f;
+                    containerView.invalidate();
                 }
             }
             for (int i = 0; i < previewMenu.getItemsCount(); ++i) {
@@ -1496,6 +1541,7 @@ public class ContentPreviewViewer {
     VibrationEffect vibrationEffect;
 
     protected void runSmoothHaptic() {
+        if (desu.inugram.helpers.vibration.VibrationHelper.blocked()) return;
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             final Vibrator vibrator = (Vibrator) containerView.getContext().getSystemService(Context.VIBRATOR_SERVICE);
             if (vibrationEffect == null) {
@@ -1901,7 +1947,7 @@ public class ContentPreviewViewer {
                 return;
             }
             AndroidUtilities.cancelRunOnUIThread(showSheetRunnable);
-            AndroidUtilities.runOnUIThread(showSheetRunnable, 2000);
+            AndroidUtilities.runOnUIThread(showSheetRunnable, menuOpenDelay > 0 ? menuOpenDelay : 2000);
         }
 
         if (centerImage.getLottieAnimation() != null) {
@@ -1950,6 +1996,19 @@ public class ContentPreviewViewer {
         return isVisible;
     }
 
+    // entiny: re-tap in confirm-preview mode swaps to the new item without closing the viewer
+    public void inu_resetMenu() {
+        menuVisible = false;
+        if (currentPreviewCell instanceof StickerEmojiCell) {
+            ((StickerEmojiCell) currentPreviewCell).setScaled(false);
+        } else if (currentPreviewCell instanceof StickerCell) {
+            ((StickerCell) currentPreviewCell).setScaled(false);
+        } else if (currentPreviewCell instanceof ContextLinkCell) {
+            ((ContextLinkCell) currentPreviewCell).setScaled(false);
+        }
+        dismissPopupWindow();
+    }
+
     public void closeWithMenu() {
         if (reactionsLayout != null) {
             CustomEmojiReactionsWindow customEmojiReactionsWindow = reactionsLayout.getReactionsWindow();
@@ -1976,6 +2035,8 @@ public class ContentPreviewViewer {
         currentQuery = null;
         delegate = null;
         isVisible = false;
+        inu_confirmMode = false;
+        inu_isSending = false;
         AndroidUtilities.runOnUIThread(() -> resourcesProvider = null, 200);
         if (unlockPremiumView != null) {
             unlockPremiumView.animate().alpha(0).translationY(AndroidUtilities.dp(56)).setDuration(150).setInterpolator(CubicBezierInterpolator.DEFAULT).start();
@@ -2055,7 +2116,7 @@ public class ContentPreviewViewer {
                 containerView.invalidate();
             }
 
-            if (blurProgress != 0 && blurrBitmap != null) {
+            if (blurProgress != 0 && blurrBitmap != null && !desu.inugram.InuConfig.DISABLE_SCRIM_BLUR.getValue()) {
                 paint.setAlpha((int) (blurProgress * 255));
                 if (paint.getAlpha() != 255) {
                     canvas.drawColor(Theme.multAlpha(Theme.getColor(Theme.key_windowBackgroundGray, resourcesProvider), blurProgress));
@@ -2064,7 +2125,7 @@ public class ContentPreviewViewer {
             }
         }
 
-        backgroundDrawable.setAlpha((int) (180 * showProgress));
+        backgroundDrawable.setAlpha((int) ((desu.inugram.InuConfig.DISABLE_SCRIM_BLUR.getValue() ? 255 : 180) * showProgress));
         backgroundDrawable.setBounds(0, 0, containerView.getWidth(), containerView.getHeight());
         backgroundDrawable.draw(canvas);
 
@@ -2126,7 +2187,7 @@ public class ContentPreviewViewer {
             canvas.restore();
         }
 
-        if (currentContentType == CONTENT_TYPE_GIF && !isPhotoEditor && slideUpDrawable != null) {
+        if (currentContentType == CONTENT_TYPE_GIF && !isPhotoEditor && !menuVisible && currentMoveYProgress < 1.0f && slideUpDrawable != null) {
             int w = slideUpDrawable.getIntrinsicWidth();
             int h = slideUpDrawable.getIntrinsicHeight();
             int y = (int) (centerImage.getDrawRegion().top - AndroidUtilities.dp(17 + 6 * (currentMoveY / (float) AndroidUtilities.dp(60))));

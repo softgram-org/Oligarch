@@ -377,7 +377,7 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
     public void setAlpha(float alpha) {
         super.setAlpha(alpha);
         if (blurView != null) {
-            blurView.setAlpha(alpha);
+            blurView.setAlpha(desu.inugram.helpers.profile.ProfileHelper.useProfilePhotoGradientFade() ? 1f : alpha);
         }
     }
 
@@ -483,10 +483,11 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
             isSwipingViewPager = true;
             scrolledByUser = true;
             downPoint.set(ev.getX(), ev.getY());
-            if (adapter.getCount() > 1 && callback != null) {
+            final boolean inu_onActionsBackdrop = blurView != null && blurView.inu_expandProgress > 0f && ev.getY() >= getHeight() - blurView.actionSize && desu.inugram.helpers.profile.ProfileHelper.useProfilePhotoGradientFade();
+            if (adapter.getCount() > 1 && callback != null && !inu_onActionsBackdrop) {
                 callback.onDown(ev.getX() < getWidth() / 3f);
             }
-            isDownReleased = false;
+            isDownReleased = inu_onActionsBackdrop;
         } else if (action == MotionEvent.ACTION_UP) {
             if (!isDownReleased) {
                 int itemsCount = getRealCount();
@@ -586,7 +587,7 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
         if (imageLocation == null || thumbLocation == null || settingMainPhoto != 0) {
             return false;
         }
-        if (prevImageLocation == null || prevImageLocation.location.local_id != imageLocation.location.local_id) {
+        if (prevImageLocation == null || (prevImageLocation.location != null && imageLocation.location != null ? prevImageLocation.location.local_id != imageLocation.location.local_id : !java.util.Objects.equals(prevImageLocation.path, imageLocation.path))) {
             if (!imagesLocations.isEmpty()) {
                 prevImageLocation = imageLocation;
                 if (reload && dialogPhotos != null) {
@@ -744,7 +745,7 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
             ArrayList<ImageLocation> arrayList = b == 0 ? thumbsLocations : imagesLocations;
             for (int a = 0, N = arrayList.size(); a < N; a++) {
                 ImageLocation loc = arrayList.get(a);
-                if (loc == null || loc.location == null) {
+                if (loc == null || loc.location == null || thumbLocation.location == null || imageLocation.location == null) {
                     continue;
                 }
                 if (loc.dc_id == thumbLocation.dc_id && loc.location.local_id == thumbLocation.location.local_id && loc.location.volume_id == thumbLocation.location.volume_id ||
@@ -970,7 +971,20 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
                         imagesUploadProgress.add(null);
                     }
                 }
-                for (int a = 0; a < arrayList.size(); a++) {
+                final boolean inu_localAvatar = desu.inugram.helpers.profile.LocalNameHelper.hasAvatar(currentAccount, dialogId);
+                if (inu_localAvatar && !DialogObject.isChatDialog(dialogId)) {
+                    currentImageLocation = ImageLocation.getForUserOrChat(currentAccount, user, ImageLocation.TYPE_BIG);
+                    imagesLocations.add(currentImageLocation);
+                    thumbsLocations.add(ImageLocation.getForUserOrChat(currentAccount, user, ImageLocation.TYPE_SMALL));
+                    vectorAvatars.add(null);
+                    thumbsFileNames.add(null);
+                    photos.add(null);
+                    videoLocations.add(null);
+                    videoFileNames.add(null);
+                    imagesLocationsSizes.add(-1);
+                    imagesUploadProgress.add(null);
+                }
+                for (int a = 0; a < arrayList.size() && !inu_localAvatar; a++) {
                     TLRPC.Photo photo = arrayList.get(a);
                     if (photo == null || photo instanceof TLRPC.TL_photoEmpty || photo.sizes == null) {
                         photos.add(null);
@@ -996,7 +1010,7 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
                         boolean cont = false;
                         for (int b = 0, N = photo.sizes.size(); b < N; b++) {
                             TLRPC.PhotoSize size = photo.sizes.get(b);
-                            if (size.location != null && size.location.local_id == currentImageLocation.location.local_id && size.location.volume_id == currentImageLocation.location.volume_id) {
+                            if (size.location != null && currentImageLocation.location != null && size.location.local_id == currentImageLocation.location.local_id && size.location.volume_id == currentImageLocation.location.volume_id) {
                                 photos.set(0, photo);
                                 if (!photo.video_sizes.isEmpty()) {
                                     videoLocations.set(0, ImageLocation.getForPhoto(FileLoader.getClosestVideoSizeWithSize(photo.video_sizes, 1000), photo));

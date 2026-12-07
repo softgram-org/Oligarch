@@ -344,12 +344,12 @@ public class FileLog {
             logQueue = new DispatchQueue2("logQueue");
             currentFile.createNewFile();
             FileOutputStream stream = new FileOutputStream(currentFile);
-            streamWriter = new OutputStreamWriter(stream);
+            streamWriter = new desu.inugram.helpers.RedactingWriter(stream);
             streamWriter.write("-----start log " + date + "-----\n");
             streamWriter.flush();
 
             FileOutputStream tlStream = new FileOutputStream(tlRequestsFile);
-            tlStreamWriter = new OutputStreamWriter(tlStream);
+            tlStreamWriter = new desu.inugram.helpers.RedactingWriter(tlStream);
             tlStreamWriter.write("-----start log " + date + "-----\n");
             tlStreamWriter.flush();
         } catch (Exception e) {
@@ -617,27 +617,44 @@ public class FileLog {
     }
 
     public static void cleanupLogs() {
+        inu_cleanupLogs();
+    }
+
+    public static long inu_cleanupLogs() {
         ensureInitied();
-        File dir = AndroidUtilities.getLogsDir();
-        if (dir == null) {
-            return;
-        }
-        File[] files = dir.listFiles();
-        if (files != null) {
-            for (int a = 0; a < files.length; a++) {
-                File file = files[a];
-                if (getInstance().currentFile != null && file.getAbsolutePath().equals(getInstance().currentFile.getAbsolutePath())) {
-                    continue;
-                }
-                if (getInstance().networkFile != null && file.getAbsolutePath().equals(getInstance().networkFile.getAbsolutePath())) {
-                    continue;
-                }
-                if (getInstance().tonlibFile != null && file.getAbsolutePath().equals(getInstance().tonlibFile.getAbsolutePath())) {
-                    continue;
-                }
-                file.delete();
+        long clearedSize = 0;
+        for (File file : inu_getCleanableLogs()) {
+            long size = file.length();
+            if (file.delete()) {
+                clearedSize += size;
             }
         }
+        return clearedSize;
+    }
+
+    public static long inu_getCleanableLogsSize() {
+        long size = 0;
+        for (File file : inu_getCleanableLogs()) {
+            size += file.length();
+        }
+        return size;
+    }
+
+    private static ArrayList<File> inu_getCleanableLogs() {
+        ArrayList<File> cleanable = new ArrayList<>();
+        File dir = AndroidUtilities.getLogsDir();
+        File[] files = dir == null ? null : dir.listFiles();
+        if (files != null) {
+            FileLog log = Instance;
+            for (File file : files) {
+                if (log != null && (file.equals(log.currentFile) || file.equals(log.networkFile) ||
+                        file.equals(log.tonlibFile) || file.equals(log.tlRequestsFile))) {
+                    continue;
+                }
+                cleanable.add(file);
+            }
+        }
+        return cleanable;
     }
 
     public static class IgnoreSentException extends Exception{

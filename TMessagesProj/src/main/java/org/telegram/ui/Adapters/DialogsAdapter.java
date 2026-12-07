@@ -111,7 +111,8 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
             VIEW_TYPE_GRAY_SECTION = 20,
             VIEW_TYPE_FORWARD_TO_STORIES_CELL = 21,
             VIEW_TYPE_HEADER_3 = 22,
-            VIEW_TYPE_DIALOG_COMMUNITY = 23;
+            VIEW_TYPE_DIALOG_COMMUNITY = 23,
+            VIEW_TYPE_DIALOG_EXTRA = 900;
 
     private Context mContext;
     private ArchiveHintCell archiveHintCell;
@@ -374,6 +375,20 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
             }
         }
 
+        public ItemInternal(desu.inugram.helpers.dialogs.DialogEntriesHelper.Entry dialog) {
+            super(VIEW_TYPE_DIALOG_EXTRA, true);
+            this.dialog = dialog;
+            Integer currentId = dialogsHeaderStableIds.get(dialog.key);
+            if (currentId != null) {
+                stableId = currentId;
+            } else {
+                stableId = stableIdPointer++;
+                dialogsHeaderStableIds.put(dialog.key, stableId);
+            }
+            pinned = dialog.pinned;
+            isForumCell = dialog.isForum();
+        }
+
         public ItemInternal(int viewTypeMeUrl, TLRPC.RecentMeUrl recentMeUrl) {
             super(viewTypeMeUrl, true);
             this.recentMeUrl = recentMeUrl;
@@ -425,6 +440,9 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
                         && isFolder == itemInternal.isFolder &&
                         isForumCell == itemInternal.isForumCell &&
                         pinned == itemInternal.pinned;
+            }
+            if (viewType == VIEW_TYPE_DIALOG_EXTRA) {
+                return stableId == itemInternal.stableId && isForumCell == itemInternal.isForumCell && pinned == itemInternal.pinned;
             }
             if (viewType == VIEW_TYPE_HEADER_2) {
                 return dialog != null && itemInternal.dialog != null && dialog.id == itemInternal.dialog.id && dialog.isFolder == itemInternal.dialog.isFolder;
@@ -579,7 +597,15 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
 
             @Override
             public boolean areContentsTheSame(int oldItemPosition, int newItemPosition) {
-                return oldItems.get(oldItemPosition).viewType == newItems.get(newItemPosition).viewType;
+                ItemInternal oldItem = oldItems.get(oldItemPosition);
+                ItemInternal newItem = newItems.get(newItemPosition);
+                return oldItem.viewType == newItem.viewType && (oldItem.viewType != VIEW_TYPE_DIALOG_EXTRA ||
+                        ((desu.inugram.helpers.dialogs.DialogEntriesHelper.Entry) oldItem.dialog).hasSameContent((desu.inugram.helpers.dialogs.DialogEntriesHelper.Entry) newItem.dialog));
+            }
+
+            @Override
+            public Object getChangePayload(int oldItemPosition, int newItemPosition) {
+                return Boolean.TRUE;
             }
         };
         if (itemInternals.size() < 50 || !ALLOW_UPDATE_IN_BACKGROUND) {
@@ -588,8 +614,10 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
             if (saveScrollPosition != null) {
                 saveScrollPosition.run();
             }
+            String inu_oldHead = desu.inugram.helpers.dialogs.DialogsListDebugHelper.isEnabled() ? desu.inugram.helpers.dialogs.DialogsListDebugHelper.describeHead(this, currentAccount) : null;
             itemInternals = newItems;
             result.dispatchUpdatesTo(this);
+            desu.inugram.helpers.dialogs.DialogsListDebugHelper.onListUpdated(this, currentAccount, "diff", inu_oldHead);
         } else {
             Utilities.searchQueue.postRunnable(() -> {
                 DiffUtil.DiffResult result = DiffUtil.calculateDiff(callback);
@@ -601,8 +629,10 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
                     if (saveScrollPosition != null) {
                         saveScrollPosition.run();
                     }
+                    String inu_oldHead = desu.inugram.helpers.dialogs.DialogsListDebugHelper.isEnabled() ? desu.inugram.helpers.dialogs.DialogsListDebugHelper.describeHead(this, currentAccount) : null;
                     itemInternals = newItems;
                     result.dispatchUpdatesTo(this);
+                    desu.inugram.helpers.dialogs.DialogsListDebugHelper.onListUpdated(this, currentAccount, "diffAsync", inu_oldHead);
                     if (updateListPending) {
                         updateListPending = false;
                         updateList(saveScrollPosition);
@@ -619,8 +649,10 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
             itemInternals = new ArrayList<>();
         }
         isCalculatingDiff = false;
+        String inu_oldHead = desu.inugram.helpers.dialogs.DialogsListDebugHelper.isEnabled() ? desu.inugram.helpers.dialogs.DialogsListDebugHelper.describeHead(this, currentAccount) : null;
         updateItemList();
         super.notifyDataSetChanged();
+        desu.inugram.helpers.dialogs.DialogsListDebugHelper.onListUpdated(this, currentAccount, "reset", inu_oldHead);
     }
 
 
@@ -678,12 +710,15 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
         View view;
         switch (viewType) {
             case VIEW_TYPE_DIALOG_COMMUNITY:
-                DialogCell dialogCell2 = new DialogCell(parentFragment, mContext, true, false, currentAccount, null);
+                DialogCell dialogCell2 = new DialogCell(parentFragment, mContext, true, false, currentAccount, parentFragment.getResourceProvider());
                 if (communityId != 0) {
                     dialogCell2.insideCommunityList = true;
                     dialogCell2.insideCommunityListNoDialog = true;
                 }
                 view = dialogCell2;
+                break;
+            case VIEW_TYPE_DIALOG_EXTRA:
+                view = new DialogCell(parentFragment, mContext, true, false, currentAccount, parentFragment.getResourceProvider());
                 break;
             case VIEW_TYPE_FORWARD_TO_STORIES_CELL:
             case VIEW_TYPE_DIALOG:
@@ -691,7 +726,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
                     dialogsType == DialogsActivity.DIALOGS_TYPE_BOT_REQUEST_PEER) {
                     view = new ProfileSearchCell(mContext);
                 } else {
-                    DialogCell dialogCell = new DialogCell(parentFragment, mContext, true, false, currentAccount, null);
+                    DialogCell dialogCell = new DialogCell(parentFragment, mContext, true, false, currentAccount, parentFragment.getResourceProvider());
                     if (showOpenBotButton()) {
                         dialogCell.allowBotOpenButton(true, this::onOpenBot);
                     }
@@ -708,7 +743,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
                     view = dialogCell;
                 }
                 if (dialogsType == DialogsActivity.DIALOGS_TYPE_BOT_REQUEST_PEER) {
-                    ThemeBind.backgroundColor(view, Theme.key_windowBackgroundWhite);
+                    ThemeBind.backgroundColor(view, Theme.key_windowBackgroundWhite, parentFragment.getResourceProvider());
                 }
                 break;
             case VIEW_TYPE_REQUIREMENTS:
@@ -890,7 +925,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
             default: {
                 view = new TextCell(mContext);
                 if (dialogsType == DialogsActivity.DIALOGS_TYPE_BOT_REQUEST_PEER) {
-                    ThemeBind.backgroundColor(view, Theme.key_windowBackgroundWhite);
+                    ThemeBind.backgroundColor(view, Theme.key_windowBackgroundWhite, parentFragment.getResourceProvider());
                 }
                 break;
             }
@@ -965,6 +1000,12 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
                     cell.setCustomMessageWithoutRebuild(getString(R.string.Bot));
                     cell.setDialog(user.id, null, 0, false, false);
                 }
+                break;
+            }
+            case VIEW_TYPE_DIALOG_EXTRA: {
+                DialogCell cell = (DialogCell) holder.itemView;
+                ((desu.inugram.helpers.dialogs.DialogEntriesHelper.Entry) getItem(i)).bind(cell, dialogsType, folderId);
+                cell.checkHeight();
                 break;
             }
             case VIEW_TYPE_DIALOG: {
@@ -1237,6 +1278,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
                 break;
             }
         }
+        desu.inugram.helpers.dialogs.DialogsM3SectionsHelper.style(holder.itemView, i, this);
         if (i >= dialogsCount + 1) {
             holder.itemView.setAlpha(1f);
         }
@@ -1265,7 +1307,8 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
         int toIndex = fixPosition(toPosition);
         TLRPC.Dialog fromDialog = dialogs.get(fromIndex);
         TLRPC.Dialog toDialog = dialogs.get(toIndex);
-        if (dialogsType == 7 || dialogsType == 8) {
+        if (desu.inugram.helpers.dialogs.PinHelper.swapLocalPins(currentAccount, folderId, dialogsType == 7 || dialogsType == 8 ? MessagesController.getInstance(currentAccount).selectedDialogFilter[dialogsType == 8 ? 1 : 0] : null, fromDialog.id, toDialog.id)) {
+        } else if (dialogsType == 7 || dialogsType == 8) {
             MessagesController.DialogFilter filter = MessagesController.getInstance(currentAccount).selectedDialogFilter[dialogsType == 8 ? 1 : 0];
             int idx1 = filter.pinnedDialogs.get(fromDialog.id);
             int idx2 = filter.pinnedDialogs.get(toDialog.id);
@@ -1277,7 +1320,12 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
             toDialog.pinnedNum = oldNum;
         }
         Collections.swap(dialogs, fromIndex, toIndex);
-        updateList(null);
+        if (!isCalculatingDiff && fromPosition >= 0 && fromPosition < itemInternals.size() && toPosition >= 0 && toPosition < itemInternals.size()) {
+            itemInternals.add(toPosition, itemInternals.remove(fromPosition));
+            notifyItemMoved(fromPosition, toPosition);
+        } else {
+            updateList(null);
+        }
     }
 
     @Override
@@ -1518,7 +1566,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
 
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
             int size = itemInternals.size();
-            boolean hasArchive = folderId == 0 && dialogsType == 0 && MessagesController.getInstance(currentAccount).dialogs_dict.get(DialogObject.makeFolderDialogId(1)) != null;
+            boolean hasArchive = folderId == 0 && dialogsType == 0 && MessagesController.getInstance(currentAccount).dialogs_dict.get(DialogObject.makeFolderDialogId(1)) != null && !desu.inugram.helpers.dialogs.PullActionHelper.hideArchiveRow();
             View parent = (View) getParent();
             int height;
             int blurOffset = 0;
@@ -1554,7 +1602,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
                 int cellHeight = AndroidUtilities.dp(SharedConfig.useThreeLinesLayout ? 76 : 70);
                 int dialogsHeight = 0;
                 for (int i = 0; i < size; i++) {
-                    if (itemInternals.get(i).viewType == VIEW_TYPE_DIALOG) {
+                    if (itemInternals.get(i).viewType == VIEW_TYPE_DIALOG || itemInternals.get(i).viewType == VIEW_TYPE_DIALOG_EXTRA) {
                         if (itemInternals.get(i).isForumCell && !collapsedView) {
                             dialogsHeight += AndroidUtilities.dp(SharedConfig.useThreeLinesLayout ? 86 : 91);
                         } else {
@@ -1874,10 +1922,52 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
                 }
             }
         }
+        inu_addExtraEntries();
+    }
+
+    private void inu_addExtraEntries() {
+        if (communityId != 0) {
+            return;
+        }
+        java.util.List<desu.inugram.helpers.dialogs.DialogEntriesHelper.Entry> linked = desu.inugram.helpers.dialogs.DialogEntriesHelper.getEntries(currentAccount, dialogsType, folderId, isOnlySelect);
+        int next = 0;
+        for (int i = 0; i < itemInternals.size() && next < linked.size(); i++) {
+            ItemInternal item = itemInternals.get(i);
+            if (item.viewType != VIEW_TYPE_DIALOG || item.dialog == null) {
+                continue;
+            }
+            boolean last = i + 1 >= itemInternals.size() || itemInternals.get(i + 1).viewType != VIEW_TYPE_DIALOG;
+            if (!item.pinned && !item.isFolder) {
+                while (next < linked.size() && (linked.get(next).pinned || linked.get(next).last_message_date >= item.dialog.last_message_date)) {
+                    itemInternals.add(i++, new ItemInternal(linked.get(next++)));
+                }
+            }
+            if (last) {
+                while (next < linked.size()) {
+                    itemInternals.add(++i, new ItemInternal(linked.get(next++)));
+                }
+            }
+        }
+        if (next < linked.size() && isEmpty) {
+            for (int i = 0; i < itemInternals.size(); i++) {
+                if (itemInternals.get(i).viewType != VIEW_TYPE_EMPTY) {
+                    continue;
+                }
+                isEmpty = false;
+                itemInternals.remove(i);
+                while (next < linked.size()) {
+                    itemInternals.add(i++, new ItemInternal(linked.get(next++)));
+                }
+                if (i == itemInternals.size()) {
+                    itemInternals.add(new ItemInternal(VIEW_TYPE_LAST_EMPTY));
+                }
+                break;
+            }
+        }
     }
 
     public int getItemHeight(int position) {
-        if (itemInternals.get(position).viewType == VIEW_TYPE_DIALOG) {
+        if (itemInternals.get(position).viewType == VIEW_TYPE_DIALOG || itemInternals.get(position).viewType == VIEW_TYPE_DIALOG_EXTRA) {
             if (itemInternals.get(position).isForumCell && !collapsedView) {
                 return AndroidUtilities.dp(SharedConfig.useThreeLinesLayout ? 86 : 91) + 1;
             } else {

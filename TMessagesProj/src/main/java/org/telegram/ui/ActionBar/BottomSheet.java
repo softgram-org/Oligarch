@@ -86,7 +86,7 @@ import org.telegram.utils.glass.GlassEngine;
 import java.util.ArrayList;
 import java.util.HashSet;
 
-public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
+public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet, desu.inugram.helpers.theme.PredictiveBackSheet {
     private final static boolean AVOID_SYSTEM_CUTOUT_FULLSCREEN = false;
 
     protected int currentAccount = UserConfig.selectedAccount;
@@ -169,8 +169,10 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             if (boundsWithInsets.isEmpty() || getAlpha() == 0 || AndroidUtilities.makingGlobalBlurBitmap) {
                 return;
             }
-            canvas.drawRect(boundsWithInsets, bgPaint);
+            canvas.drawRect(inu_ignoreInsets ? getBounds() : boundsWithInsets, bgPaint);
         }
+
+        private boolean inu_ignoreInsets;
 
         @Override
         public void setAlpha(int alpha) {
@@ -952,8 +954,14 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             return super.drawChild(canvas, child, drawingTime);
         }
 
+        private int inu_backScaleSaveCount = -1;
+
         @Override
         protected void onDraw(Canvas canvas) {
+            if (inu_backScale != 1f && containerView != null) {
+                inu_backScaleSaveCount = canvas.save();
+                canvas.scale(inu_backScale, inu_backScale, containerView.getLeft() + containerView.getWidth() / 2f, getHeight());
+            }
             boolean restore = false;
             if (backgroundPaint.getAlpha() < 255 && drawNavigationBar) {
                 float translation = 0;
@@ -975,6 +983,15 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             if (restore) {
                 canvas.restore();
             }
+        }
+
+        @Override
+        public void onDrawForeground(Canvas canvas) {
+            if (inu_backScaleSaveCount >= 0) {
+                canvas.restoreToCount(inu_backScaleSaveCount);
+                inu_backScaleSaveCount = -1;
+            }
+            super.onDrawForeground(canvas);
         }
 
         public void drawNavigationBar(Canvas canvas, float alpha) {
@@ -1693,6 +1710,53 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     @Override
     protected void onStart() {
         super.onStart();
+        if (Build.VERSION.SDK_INT >= 34 && inu_backCallback == null) {
+            inu_backCallback = desu.inugram.helpers.theme.BottomSheetPredictiveBack.register(this);
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (Build.VERSION.SDK_INT >= 34 && inu_backCallback != null) {
+            desu.inugram.helpers.theme.BottomSheetPredictiveBack.unregister(this, inu_backCallback);
+            inu_backCallback = null;
+        }
+    }
+
+    private Object inu_backCallback;
+    private long inu_backDismissDuration;
+    private boolean inu_cancelable = true;
+
+    @Override
+    public void setCancelable(boolean flag) {
+        super.setCancelable(flag);
+        inu_cancelable = flag;
+    }
+
+    private float inu_backScale = 1f;
+
+    @Override
+    public void inu_setBackDismissDuration(long duration) {
+        inu_backDismissDuration = duration;
+    }
+
+    @Override
+    public void inu_setBackScale(float scale) {
+        inu_backScale = scale;
+        backDrawable.inu_ignoreInsets = scale != 1f;
+        container.invalidate();
+    }
+
+    @Override
+    public boolean inu_canPredictiveBack() {
+        return inu_canPredictiveBack(BottomSheet.class);
+    }
+
+    protected boolean inu_canPredictiveBack(Class<?> onBackPressedOwner) {
+        return Build.VERSION.SDK_INT >= 34 && inu_cancelable && !dismissed && currentSheetAnimation == null && containerView != null && attachedFragment == null
+            && (simpleMenuOverlay == null || !simpleMenuOverlay.isOpened())
+            && desu.inugram.helpers.theme.BottomSheetPredictiveBack.isOnBackPressedOwnedBy(this, onBackPressedOwner);
     }
 
     public void setUseLightStatusBar(boolean value) {
@@ -2258,8 +2322,8 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     currentSheetAnimation.setDuration(200);
                     currentSheetAnimation.setInterpolator(CubicBezierInterpolator.DEFAULT);
                 } else {
-                    currentSheetAnimation.setDuration(duration = 250);
-                    currentSheetAnimation.setInterpolator(CubicBezierInterpolator.EASE_OUT);
+                    currentSheetAnimation.setDuration(duration = inu_backDismissDuration > 0 ? inu_backDismissDuration : 250);
+                    currentSheetAnimation.setInterpolator(inu_backDismissDuration > 0 ? new androidx.interpolator.view.animation.FastOutSlowInInterpolator() : CubicBezierInterpolator.EASE_OUT);
                 }
                 currentSheetAnimation.addListener(new AnimatorListenerAdapter() {
                     @Override

@@ -21,6 +21,7 @@ import android.view.View;
 import androidx.annotation.NonNull;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.LiteMode;
 import org.telegram.messenger.LocaleController;
 import org.telegram.ui.ActionBar.Theme;
 
@@ -715,6 +716,8 @@ public class RecordedAudioPlayerView extends View {
         final int accent = accentColor();
         final int handleColor = handleColorFor(accent);
         final int barColor = androidx.core.graphics.ColorUtils.blendARGB(accent, 0xFFFFFFFF, 0.46f);
+        final boolean dark = isDarkTheme();
+        final boolean dustEnabled = LiteMode.isEnabled(LiteMode.FLAG_CHAT_THANOS);
         trimT.set(trimming);
         final float press = playPressT.set(playPressed);
         final float handlePress = handlePressT.set(trimming);
@@ -791,7 +794,7 @@ public class RecordedAudioPlayerView extends View {
             if (target > 0) anyCut = true;
             if (was <= 0f && t > 0f) {
                 initBarDust(i);
-                if (target > 0) {
+                if (target > 0 && dustEnabled) {
                     // [DICTATION] the cut bar turns into stardust: grains fill the bar's own column (its height), so for
                     // a moment the cut waveform reads as dust, then it floats up / outward and fades
                     final float bh = lerp(minH, maxH, barNorm[i]);
@@ -810,13 +813,17 @@ public class RecordedAudioPlayerView extends View {
                     }
                 }
             }
-            if (t >= 1f) continue;
+            if (t >= 1f && dustEnabled) continue;
             final float h = lerp(minH, maxH, barNorm[i]);
             final float x = waveA + i * pitch + (pitch - barW) / 2f;
             final int baseColor = fc <= played && !(fc < left) ? androidx.core.graphics.ColorUtils.blendARGB(barColor, 0xFFFFFFFF, playedVisible) : barColor;
             float hs, a;
             int color;
-            if (target > 0) {
+            if (!dustEnabled) {
+                hs = 1f;
+                a = lerp(1f, .35f, t);
+                color = baseColor;
+            } else if (target > 0) {
                 final float te = CubicBezierInterpolator.EASE_OUT.getInterpolation(t);
                 hs = lerp(1f, 0.55f, te);
                 a = (1f - te) * (1f - te); // the stardust takes over at once
@@ -847,7 +854,7 @@ public class RecordedAudioPlayerView extends View {
         dustPaint.setStrokeCap(Paint.Cap.ROUND);
         for (int i = 0; i < count; i++) {
             final float t = barCutT[i];
-            if (t <= 0f) continue;
+            if (t <= 0f || !dustEnabled) continue;
             final float fc = (i + 0.5f) / count;
             final boolean forming = !(fc < left || fc > right);
             final float h = lerp(minH, maxH, barNorm[i]);
@@ -897,11 +904,10 @@ public class RecordedAudioPlayerView extends View {
         } else {
             canvas.clipRect(selL + dp(2), capRect.top, selR - dp(2), capRect.bottom, android.graphics.Region.Op.DIFFERENCE);
         }
-        final boolean darkPollen = isDarkTheme(); // [DICTATION] Dark: luminous blue / violet pollen (dark dots vanished)
         for (int b = 0; b < DUST_BUCKETS; b++) {
             if (dustBucketN[b] == 0) continue;
             final float ba = (b + 0.5f) / DUST_BUCKETS * 0.6f;
-            if (darkPollen) {
+            if (dark) {
                 // [DUST-PLAIN-BLUE] Night (as in Anim): the steady cut-range pollen = plain solid grains in the area's tones
                 // (no glow, no near-white core); the same buckets / alphas / grain size as the old core
                 final int[] tn = Stardust.tonesOf(accent, true); // [DUST-THEME]

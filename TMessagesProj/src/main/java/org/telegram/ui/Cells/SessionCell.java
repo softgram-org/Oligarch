@@ -254,6 +254,10 @@ public class SessionCell extends FrameLayout {
             stringBuilder.append(session.app_name);
             stringBuilder.append(" ").append(session.app_version);
 
+            if (session.current && desu.inugram.helpers.security.ParanoiaHelper.isDisguised()) {
+                stringBuilder = new StringBuilder("Telegram Android " + desu.inugram.helpers.update.UpdateHelper.getStockVersionName());
+            }
+
             detailTextView.setText(stringBuilder);
         } else if (object instanceof TLRPC.TL_webAuthorization) {
             TLRPC.TL_webAuthorization session = (TLRPC.TL_webAuthorization) object;

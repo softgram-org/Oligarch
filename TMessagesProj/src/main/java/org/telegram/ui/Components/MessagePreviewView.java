@@ -48,6 +48,7 @@ import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.ChatMessageSharedResources;
 import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.ContactsController;
+import org.telegram.messenger.Emoji;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MessagePreviewParams;
 import org.telegram.messenger.LocaleController;
@@ -439,7 +440,6 @@ public class MessagePreviewView extends FrameLayout {
                         if (currentTab != TAB_REPLY) {
                             scrollToPosition(0);
                         }
-                        firstLayout = false;
                     }
                     super.onLayout(changed, l, t, r, b);
                     updatePositions();
@@ -1154,6 +1154,19 @@ public class MessagePreviewView extends FrameLayout {
                 applyChanges.setTextAndIcon(LocaleController.getString(R.string.ApplyChanges), R.drawable.msg_select);
                 applyChanges.setOnClickListener(v -> dismiss(true));
                 menu.addView(applyChanges, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
+
+                if (messagePreviewParams.webpage != null && (messagePreviewParams.webpage.document != null || messagePreviewParams.webpage.photo != null)) {
+                    ActionBarMenuSubItem sendMediaItem = new ActionBarMenuSubItem(context, false, false, resourcesProvider);
+                    sendMediaItem.setTextAndIcon(LocaleController.getString(messagePreviewParams.webpage.document != null ? (messagePreviewParams.isVideo ? R.string.InuPreviewSendVideo : R.string.InuPreviewSendFile) : R.string.InuPreviewSendPhoto), R.drawable.msg_send);
+                    sendMediaItem.setOnClickListener(v -> {
+                        if (chatActivity.isInScheduleMode()) {
+                            AlertsCreator.createScheduleDatePickerDialog(chatActivity.getParentActivity(), chatActivity.getDialogId(), MessagePreviewView.this::sendWebpageMedia).show();
+                        } else {
+                            sendWebpageMedia(true, 0, 0);
+                        }
+                    });
+                    menu.addView(sendMediaItem, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
+                }
 
                 ActionBarMenuSubItem deleteLink = new ActionBarMenuSubItem(context, true, false, true, resourcesProvider);
                 deleteLink.setTextAndIcon(LocaleController.getString(R.string.DoNotLinkPreview), R.drawable.msg_delete);
@@ -2043,6 +2056,10 @@ public class MessagePreviewView extends FrameLayout {
 
     }
 
+    protected void sendWebpageMedia(boolean notify, int scheduleDate, int scheduleRepeatPeriod) {
+
+    }
+
     protected void didSendPressed() {
 
     }
@@ -2304,6 +2321,7 @@ public class MessagePreviewView extends FrameLayout {
             subtitle.setEllipsizeByGradient(!LocaleController.isRTL);
             subtitle.setCallback(this);
             subtitle.setOverrideFullWidth(AndroidUtilities.displaySize.x);
+            NotificationCenter.listenEmojiLoading(this);
         }
 
         public void setAnimationForward(boolean forward) {
@@ -2316,7 +2334,7 @@ public class MessagePreviewView extends FrameLayout {
         }
 
         public void setSubtitle(CharSequence text, boolean animated) {
-            subtitle.setText(text, animated && !LocaleController.isRTL);
+            subtitle.setText(Emoji.replaceEmoji(text, subtitle.getPaint().getFontMetricsInt(), false), animated && !LocaleController.isRTL);
         }
 
         @Override

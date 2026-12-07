@@ -121,6 +121,14 @@ public class HintDialogCell extends FrameLayout implements Theme.Colorable {
             checkBox.setChecked(false, false);
             setWillNotDraw(false);
         }
+
+        NotificationCenter.getInstance(currentAccount).listen(this, NotificationCenter.updateInterfaces, args -> update((Integer) args[0]));
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        update(0);
     }
 
     public void showPremiumBlocked() {
@@ -236,7 +244,7 @@ public class HintDialogCell extends FrameLayout implements Theme.Colorable {
     protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
         boolean result = super.drawChild(canvas, child, drawingTime);
         if (child == imageView) {
-            boolean showOnline = !premiumBlocked && currentUser != null && !currentUser.bot && (currentUser.status != null && currentUser.status.expires > ConnectionsManager.getInstance(currentAccount).getCurrentTime() || MessagesController.getInstance(currentAccount).onlinePrivacy.containsKey(currentUser.id));
+            boolean showOnline = desu.inugram.InuConfig.SHOW_ONLINE_INDICATOR.getValue() && !premiumBlocked && currentUser != null && !currentUser.bot && (currentUser.status != null && currentUser.status.expires > ConnectionsManager.getInstance(currentAccount).getCurrentTime() || MessagesController.getInstance(currentAccount).onlinePrivacy.containsKey(currentUser.id));
             if (!wasDraw) {
                 showOnlineProgress = showOnline ? 1f : 0f;
             }

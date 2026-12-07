@@ -139,6 +139,9 @@ public class BitmapSectionsItemDecoration extends RecyclerView.ItemDecoration im
     public void getItemOffsets(@NonNull Rect outRect, @NonNull View view, @NonNull RecyclerView recyclerView, @NonNull RecyclerView.State state) {
         if (!isSectionItem(view)) return;
         outRect.left = outRect.right = padding;
+        if (desu.inugram.helpers.theme.M3SectionsHelper.isEnabled()) {
+            desu.inugram.helpers.theme.M3SectionsHelper.augmentItemOffsets(outRect, recyclerView, view);
+        }
         final RecyclerView.ViewHolder holder = recyclerView.getChildViewHolder(view);
         final RecyclerView.Adapter adapter = recyclerView.getAdapter();
         if (holder == null || adapter == null) return;
@@ -152,6 +155,11 @@ public class BitmapSectionsItemDecoration extends RecyclerView.ItemDecoration im
     public void onDraw(@NonNull Canvas canvas, @NonNull RecyclerView recyclerView, @NonNull RecyclerView.State state) {
         if (recyclerView != parent) return;
         updateBackgroundColor();
+        if (desu.inugram.helpers.theme.M3SectionsHelper.isEnabled()) {
+            if (drawBackground) canvas.drawRect(0.0f, 0.0f, parent.getWidth(), parent.getHeight(), backgroundPaint);
+            desu.inugram.helpers.theme.M3SectionsHelper.drawSectionsBackgrounds(canvas, parent);
+            return;
+        }
         if (!drawBackground) {
             drawSectionsBackgrounds(canvas);
             return;
@@ -191,7 +199,8 @@ public class BitmapSectionsItemDecoration extends RecyclerView.ItemDecoration im
         try {
             canvas.clipRect(position);
             capturingSections = true;
-            drawSectionsBackgrounds(canvas);
+            if (desu.inugram.helpers.theme.M3SectionsHelper.isEnabled()) desu.inugram.helpers.theme.M3SectionsHelper.drawSectionsBackgrounds(canvas, parent);
+            else drawSectionsBackgrounds(canvas);
         } finally {
             capturingSections = false;
             canvas.restore();
@@ -660,9 +669,11 @@ public class BitmapSectionsItemDecoration extends RecyclerView.ItemDecoration im
 
     @Override
     public void onDrawOver(@NonNull Canvas canvas, @NonNull RecyclerView recyclerView, @NonNull RecyclerView.State state) {
-        if (recyclerView != parent || radius <= 0.0f) return;
+        if (recyclerView != parent || radius <= 0.0f || desu.inugram.helpers.theme.M3SectionsHelper.isEnabled()) return;
         updateBackgroundColor();
         ensureBitmaps();
+        final int inu_restoreCount = canvas.save();
+        if (parent.inu_selectorClipTop != Integer.MIN_VALUE) canvas.clipRect(0, parent.inu_selectorClipTop, parent.getWidth(), parent.getHeight());
         collectingCornerVertices = drawBackground && drawingMode == RecyclerListView.SectionsDrawingMode.DRAW_VERTICES;
         if (collectingCornerVertices) beginCornerVertices();
         if (parent.isAnimating()) {
@@ -675,6 +686,7 @@ public class BitmapSectionsItemDecoration extends RecyclerView.ItemDecoration im
             collectingCornerVertices = false;
             flushCornerVertices(canvas);
         }
+        canvas.restoreToCount(inu_restoreCount);
     }
 
     private void drawStableCorners(Canvas canvas) {

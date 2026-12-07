@@ -269,6 +269,7 @@ public class BotBiometry {
         final BiometricPrompt.PromptInfo.Builder promptInfoBuilder = new BiometricPrompt.PromptInfo.Builder()
             .setTitle(UserObject.getUserName(bot))
             .setNegativeButtonText(LocaleController.getString(R.string.Back))
+            .setConfirmationRequired(desu.inugram.InuConfig.BIOMETRIC_REQUIRE_CONFIRMATION_BOTS.getValue())
             .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG);
         if (!TextUtils.isEmpty(text)) {
             promptInfoBuilder.setDescription(text);

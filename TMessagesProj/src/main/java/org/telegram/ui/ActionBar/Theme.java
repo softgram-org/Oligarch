@@ -148,6 +148,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
+import desu.inugram.helpers.theme.MonetHelper;
 
 public class Theme {
 
@@ -1364,13 +1365,33 @@ public class Theme {
             return defaultAccentCount != 0;
         }
 
+        public boolean inu_isMonet() {
+            return "Monet Dark".equals(name) || "Monet Light".equals(name) || "Monet AMOLED".equals(name);
+        }
+
+        public boolean inu_isMonetLight() {
+            return "Monet Light".equals(name);
+        }
+
+        public boolean inu_isMonetDark() {
+            return "Monet Dark".equals(name);
+        }
+
+        public boolean inu_isMonetAmoled() {
+            return "Monet AMOLED".equals(name);
+        }
+
+        public boolean inu_isMonetNight() {
+            return inu_isMonetDark() || inu_isMonetAmoled();
+        }
+
         public boolean isDark() {
             if (isDark != UNKNOWN) {
                 return isDark == DARK;
             }
-            if ("Dark Blue".equals(name) || "Night".equals(name)) {
+            if ("Dark Blue".equals(name) || "Night".equals(name) || "AMOLED".equals(name) || "Monet Dark".equals(name) || "Monet AMOLED".equals(name)) {
                 isDark = DARK;
-            } else if ("Blue".equals(name) || "Arctic Blue".equals(name) || "Day".equals(name)) {
+            } else if ("Blue".equals(name) || "Arctic Blue".equals(name) || "Day".equals(name) || "Monet Light".equals(name)) {
                 isDark = LIGHT;
             }
             if (isDark == UNKNOWN) {
@@ -1973,6 +1994,8 @@ public class Theme {
     public static int currentColor;
     private static Drawable wallpaper;
     private static Drawable themedWallpaper;
+    private static final Object inu_wallpaperLock = new Object();
+    private static int inu_wallpaperGeneration;
     private static int themedWallpaperFileOffset;
     private static String themedWallpaperLink;
     private static boolean isWallpaperMotion;
@@ -3197,6 +3220,14 @@ public class Theme {
     public static final int key_wallet_comment = colorsCount++;
     public static final int key_wallet_out_commentBorder = colorsCount++;
     public static final int key_wallet_inputCurrency = colorsCount++;
+    public static final int key_inu_code_out_keyword = colorsCount++;
+    public static final int key_inu_code_out_operator = colorsCount++;
+    public static final int key_inu_code_out_constant = colorsCount++;
+    public static final int key_inu_code_out_string = colorsCount++;
+    public static final int key_inu_code_out_number = colorsCount++;
+    public static final int key_inu_code_out_comment = colorsCount++;
+    public static final int key_inu_code_out_function = colorsCount++;
+    public static final int key_inu_dialogsBackground = colorsCount++;
 
     public static final String key_drawable_botInline = "drawableBotInline";
     public static final String key_drawable_botLink = "drawableBotLink";
@@ -3791,6 +3822,64 @@ public class Theme {
         themes.add(themeInfo);
         themesDict.put("Night", themeInfo);
 
+        // inu: standalone true-black theme, independent of the Monet AMOLED variant below
+        // (which tracks the device's dynamic accent). Ported from NagramX Turbo.
+        themeInfo = new ThemeInfo();
+        themeInfo.name = "AMOLED";
+        themeInfo.assetName = "amoled.attheme";
+        themeInfo.previewBackgroundColor = 0xff000000;
+        themeInfo.previewInColor = 0xff1c1c1c;
+        themeInfo.previewOutColor = 0xff2a2a2a;
+        themeInfo.sortIndex = 5;
+        themeInfo.setAccentColorOptions(
+                new int[]    {                    0xFF6ABE3F,                    0xFF8D78E3,                    0xFFDE5E7E,                    0xFF5977E8,                    0xFFDBC11A,                    0xff3e88f7,                    0xff4ab5d3,                    0xff4ab841,                    0xffd95576,                    0xffe27d2b,                    0xff936cda,                    0xffd04336,                    0xffe8ae1c,                    0xff7988a3 },
+                new int[]    {                    0xFF8A5294,                    0xFFB46C1B,                    0xFFAF4F6F,                    0xFF266E8D,                    0xFF744EB7,                    0x00000000,                    0x00000000,                    0x00000000,                    0x00000000,                    0x00000000,                    0x00000000,                    0x00000000,                    0x00000000,                    0x00000000 },
+                new int[]    {                    0xFF6855BB,                    0xFFA53B4A,                    0xFF62499C,                    0xFF2F919D,                    0xFF298B95,                    0x00000000,                    0x00000000,                    0x00000000,                    0x00000000,                    0x00000000,                    0x00000000,                    0x00000000,                    0x00000000,                    0x00000000 },
+                new int[]    {                    0xFF000000,                    0xFF000000,                    0xFF000000,                    0xFF000000,                    0xFF000000,                    0xff000000,                    0xff000000,                    0xff000000,                    0xff000000,                    0xff000000,                    0xff000000,                    0xff000000,                    0xff000000,                    0xff000000 },
+                new int[]    {                    0xFF000000,                    0xFF000000,                    0xFF000000,                    0xFF000000,                    0xFF000000,                    0xff000000,                    0xff000000,                    0xff000000,                    0xff000000,                    0xff000000,                    0xff000000,                    0xff000000,                    0xff000000,                    0xff000000 },
+                new int[]    {                    0xFF000000,                    0xFF000000,                    0xFF000000,                    0xFF000000,                    0xFF000000,                    0xff000000,                    0xff000000,                    0xff000000,                    0xff000000,                    0xff000000,                    0xff000000,                    0xff000000,                    0xff000000,                    0xff000000 },
+                new int[]    {                    0xFF000000,                    0xFF000000,                    0xFF000000,                    0xFF000000,                    0xFF000000,                    0xff000000,                    0xff000000,                    0xff000000,                    0xff000000,                    0xff000000,                    0xff000000,                    0xff000000,                    0xff000000,                    0xff000000 },
+                new int[]    {                             9,                            10,                            11,                            12,                            13,                             0,                             1,                             2,                             3,                             4,                             5,                             6,                             7,                             8 },
+                new String[] { "YIxYGEALQVADAAAAA3QbEH0AowY", "9LW_RcoOSVACAAAAFTk3DTyXN-M", "O-wmAfBPSFADAAAA4zINVfD_bro", "F5oWoCs7QFACAAAAgf2bD_mg8Bw", "-Xc-np9y2VMCAAAARKr0yNNPYW0", "fqv01SQemVIBAAAApND8LDRUhRU", "F5oWoCs7QFACAAAAgf2bD_mg8Bw", "ptuUd96JSFACAAAATobI23sPpz0", "p-pXcflrmFIBAAAAvXYQk-mCwZU", "Nl8Pg2rBQVACAAAA25Lxtb8SDp0", "dhf9pceaQVACAAAAbzdVo4SCiZA", "9GcNVISdSVADAAAAUcw5BYjELW4", "9LW_RcoOSVACAAAAFTk3DTyXN-M", "dk_wwlghOFACAAAAfz9xrxi6euw" },
+                new int[]    {                            45,                           135,                             0,                           180,                             0,                             0,                             0,                             0,                             0,                             0,                             0,                             0,                             0,                             0 },
+                new int[]    {                            34,                            47,                            52,                            48,                            54,                            50,                            37,                            56,                            48,                            49,                            40,                            64,                            38,                            48 }
+                );
+        sortAccents(themeInfo);
+        themes.add(themeInfo);
+        themesDict.put("AMOLED", themeInfo);
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            themeInfo = new ThemeInfo();
+            themeInfo.name = "Monet Light";
+            themeInfo.assetName = "monet_light.attheme";
+            themeInfo.previewBackgroundColor = MonetHelper.getColor("n1_50");
+            themeInfo.previewInColor = MonetHelper.getColor("a2_50");
+            themeInfo.previewOutColor = MonetHelper.getColor("a1_600");
+            themeInfo.sortIndex = 6;
+            themes.add(themeInfo);
+            themesDict.put("Monet Light", themeInfo);
+
+            themeInfo = new ThemeInfo();
+            themeInfo.name = "Monet Dark";
+            themeInfo.assetName = "monet_dark.attheme";
+            themeInfo.previewBackgroundColor = MonetHelper.getColor("n1_900");
+            themeInfo.previewInColor = MonetHelper.getColor("n2_800");
+            themeInfo.previewOutColor = MonetHelper.getColor("a1_100");
+            themeInfo.sortIndex = 7;
+            themes.add(themeInfo);
+            themesDict.put("Monet Dark", themeInfo);
+
+            themeInfo = new ThemeInfo();
+            themeInfo.name = "Monet AMOLED";
+            themeInfo.assetName = "monet_amoled.attheme";
+            themeInfo.previewBackgroundColor = MonetHelper.getColor("n1_1000");
+            themeInfo.previewInColor = MonetHelper.getColor("n2_800");
+            themeInfo.previewOutColor = MonetHelper.getColor("a1_100");
+            themeInfo.sortIndex = 8;
+            themes.add(themeInfo);
+            themesDict.put("Monet AMOLED", themeInfo);
+        }
+
         String themesString = themeConfig.getString("themes2", null);
 
         int remoteVersion = themeConfig.getInt("remote_version", 0);
@@ -4023,6 +4112,8 @@ public class Theme {
                     if (accent != null) {
                         info.overrideWallpaper = accent.overrideWallpaper;
                     }
+                } else if (info.inu_isMonet()) {
+                    info.loadWallpapers(themeConfig);
                 }
             }
             if (oldEditor != null) {
@@ -4266,12 +4357,17 @@ public class Theme {
                 canStartHolidayAnimation = false;
             }
             if (dialogs_holidayDrawable == null) {
-                if (monthOfYear == 11 && dayOfMonth >= (BuildVars.DEBUG_PRIVATE_VERSION ? 29 : 31) && dayOfMonth <= 31 || monthOfYear == 0 && dayOfMonth == 1) {
+                if (monthOfYear == 11 && dayOfMonth >= (BuildVars.DEBUG_PRIVATE_VERSION ? 29 : 31) && dayOfMonth <= 31 || monthOfYear == 0 && dayOfMonth == 1 || desu.inugram.InuConfig.ACTION_BAR_SNOWFLAKES.getValue()) {
                     dialogs_holidayDrawable = ApplicationLoader.applicationContext.getResources().getDrawable(R.drawable.newyear);
                     dialogs_holidayDrawableOffsetX = -dp(3);
                     dialogs_holidayDrawableOffsetY = -dp(-7);
                 }
             }
+        }
+        if (dialogs_holidayDrawable == null && desu.inugram.InuConfig.ACTION_BAR_SNOWFLAKES.getValue()) {
+            dialogs_holidayDrawable = ApplicationLoader.applicationContext.getResources().getDrawable(R.drawable.newyear);
+            dialogs_holidayDrawableOffsetX = -dp(3);
+            dialogs_holidayDrawableOffsetY = -dp(-7);
         }
         return dialogs_holidayDrawable;
     }
@@ -6976,6 +7072,7 @@ public class Theme {
     }
 
     public static File getAssetFile(String assetName) {
+        assetName = desu.inugram.helpers.theme.MonetStyle.asset(assetName);
         File file = new File(ApplicationLoader.getFilesDirFixed(), assetName);
         long size;
         try {
@@ -7282,6 +7379,7 @@ public class Theme {
     }
 
     public static SparseIntArray getThemeFileValues(File file, String assetName, String[] wallpaperLink) {
+        desu.inugram.helpers.theme.MonetMaterialPalette inu_materialPalette = desu.inugram.helpers.theme.MonetMaterialPalette.forAsset(assetName);
         FileInputStream stream = null;
         SparseIntArray stringMap = new SparseIntArray();
         try {
@@ -7289,6 +7387,12 @@ public class Theme {
             int currentPosition = 0;
             if (assetName != null) {
                 file = getAssetFile(assetName);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    File override = desu.inugram.helpers.theme.MonetHelper.getThemeOverrideFile(assetName);
+                    if (override != null) {
+                        file = override;
+                    }
+                }
             }
             stream = new FileInputStream(file);
             int idx;
@@ -7315,12 +7419,19 @@ public class Theme {
                                 String key = line.substring(0, idx);
                                 String param = line.substring(idx + 1);
                                 int value;
-                                if (param.length() > 0 && param.charAt(0) == '#') {
+                                Integer inu_materialColor = inu_materialPalette == null ? null : inu_materialPalette.resolve(param.trim());
+                                if (inu_materialColor != null) {
+                                    value = inu_materialColor;
+                                } else if (param.length() > 0 && param.charAt(0) == '#') {
                                     try {
                                         value = Color.parseColor(param);
                                     } catch (Exception ignore) {
                                         value = Utilities.parseInt(param);
                                     }
+                                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && (param.startsWith("a") || param.startsWith("n") || param.startsWith("m"))) {
+                                    value = MonetHelper.getColor(param, key);
+                                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && param.endsWith("h")) {
+                                    value = MonetHelper.harmonize(Utilities.parseInt(param.substring(0, param.length() - 1)));
                                 } else {
                                     value = Utilities.parseInt(param);
                                 }
@@ -7510,8 +7621,10 @@ public class Theme {
         if (dialogs_countTextPaint == null) {
             dialogs_countTextPaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
             dialogs_countTextPaint.setTypeface(AndroidUtilities.bold());
+            dialogs_countTextPaint.setFontFeatureSettings("tnum");
             dialogs_countTextPaint2 = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
             dialogs_countTextPaint2.setTypeface(AndroidUtilities.bold());
+            dialogs_countTextPaint2.setFontFeatureSettings("tnum");
             dialogs_countPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
             dialogs_onlineCirclePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
             dialogs_tagPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -7631,6 +7744,7 @@ public class Theme {
         dialogs_tagTextPaint.setTextSize(dp(10));
         dialogs_searchNamePaint.setTextSize(dp(16));
         dialogs_searchNameEncryptedPaint.setTextSize(dp(16));
+        desu.inugram.helpers.font.FontHelper.onThemePaintsCreated();
     }
 
     public static void applyDialogsTheme() {
@@ -7758,7 +7872,7 @@ public class Theme {
             chat_msgTextPaintOneEmoji.setTextSize(dp(28 + 18));
             chat_msgTextPaintTwoEmoji.setTextSize(dp(24 + 14));
             chat_msgTextPaintThreeEmoji.setTextSize(dp(20 + 10));
-            chat_msgTextPaint.setTextSize(dp(SharedConfig.fontSize));
+            chat_msgTextPaint.setTextSize(desu.inugram.helpers.InuUtils.messageTextSize(ApplicationLoader.applicationContext, SharedConfig.fontSize));
             chat_msgGameTextPaint.setTextSize(dp(14));
             chat_msgBotButtonPaint.setTextSize(dp(15));
             float smallerDp = (2 * SharedConfig.fontSize + 10) / 3f; // 6f + SharedConfig.fontSize / 2f;
@@ -7772,9 +7886,9 @@ public class Theme {
             chat_titleLabelTextPaint.setTextSize(dp(smallerDp - 2));
             chat_forwardNamePaint.setTextSize(dp(smallerDp));
             chat_adminPaint.setTextSize(dp(smallerDp - 1));
-            chat_msgTextCodePaint.setTextSize(dp(Math.max(Math.min(10, SharedConfig.fontSize - 1), SharedConfig.fontSize - 2)));
-            chat_msgTextCode2Paint.setTextSize(dp(Math.max(Math.min(10, SharedConfig.fontSize - 2), SharedConfig.fontSize - 3)));
-            chat_msgTextCode3Paint.setTextSize(dp(Math.max(Math.min(10, SharedConfig.fontSize - 2), SharedConfig.fontSize - 5)));
+            chat_msgTextCodePaint.setTextSize(desu.inugram.helpers.InuUtils.messageTextSize(ApplicationLoader.applicationContext, Math.max(Math.min(10, SharedConfig.fontSize - 1), SharedConfig.fontSize - 2)));
+            chat_msgTextCode2Paint.setTextSize(desu.inugram.helpers.InuUtils.messageTextSize(ApplicationLoader.applicationContext, Math.max(Math.min(10, SharedConfig.fontSize - 2), SharedConfig.fontSize - 3)));
+            chat_msgTextCode3Paint.setTextSize(desu.inugram.helpers.InuUtils.messageTextSize(ApplicationLoader.applicationContext, Math.max(Math.min(10, SharedConfig.fontSize - 2), SharedConfig.fontSize - 5)));
         }
     }
 
@@ -7884,6 +7998,7 @@ public class Theme {
             addChatPaint(key_paint_chatComposeBackground, chat_composeBackgroundPaint, key_chat_messagePanelBackground);
             addChatPaint(key_paint_chatTimeBackground, chat_timeBackgroundPaint, key_chat_mediaTimeBackground);
         }
+        desu.inugram.helpers.font.FontHelper.onThemePaintsCreated();
     }
 
     public static void createChatResources(Context context, boolean fontsOnly) {
@@ -8131,7 +8246,7 @@ public class Theme {
             chat_adminPaint.setTextSize(dp(smallerDp - 1));
             chat_ephemeralPaint.setTextSize(dp(12));
             float timeDp = 2 * (SharedConfig.fontSize - 16) / 3f + 12;
-            chat_timePaint.setTextSize(dp(12));
+            chat_timePaint.setTextSize(dp(desu.inugram.helpers.chat.ChatHelper.timeTextSizeDp()));
             chat_gamePaint.setTextSize(dp(13));
             chat_shipmentPaint.setTextSize(dp(13));
             chat_instantViewPaint.setTextSize(dp(13));
@@ -8619,6 +8734,7 @@ public class Theme {
         }
 
         profile_aboutTextPaint.setTextSize(dp(16));
+        desu.inugram.helpers.font.FontHelper.onThemePaintsCreated();
     }
 
     private static ColorFilter currentShareColorFilter;
@@ -9073,13 +9189,16 @@ public class Theme {
     }
 
     public static void reloadWallpaper(boolean async) {
-        if (wallpaper instanceof MotionBackgroundDrawable) {
-            previousPhase = ((MotionBackgroundDrawable) wallpaper).getPhase();
-        } else {
-            previousPhase = 0;
+        synchronized (inu_wallpaperLock) {
+            inu_wallpaperGeneration++;
+            if (wallpaper instanceof MotionBackgroundDrawable) {
+                previousPhase = ((MotionBackgroundDrawable) wallpaper).getPhase();
+            } else {
+                previousPhase = 0;
+            }
+            wallpaper = null;
+            themedWallpaper = null;
         }
-        wallpaper = null;
-        themedWallpaper = null;
         loadWallpaper(async);
     }
 
@@ -9101,8 +9220,12 @@ public class Theme {
     }
 
     public static void loadWallpaper(boolean async) {
-        if (wallpaper != null) {
-            return;
+        final int generation;
+        synchronized (inu_wallpaperLock) {
+            if (wallpaper != null) {
+                return;
+            }
+            generation = ++inu_wallpaperGeneration;
         }
         boolean defaultTheme = currentTheme.firstAccentIsDefault && currentTheme.currentAccentId == DEFALT_THEME_ACCENT_ID;
         String patternSlug;
@@ -9134,7 +9257,11 @@ public class Theme {
         TLRPC.Document finalWallpaperDocument = wallpaperDocument;
         if (async) {
             Utilities.themeQueue.postRunnable(wallpaperLoadTask = () -> {
-                Drawable drawable = loadWallpaperInternal(overrideWallpaper, patternSlug, intensity, wallpaperMotion, finalWallpaperDocument, defaultTheme);
+                BackgroundDrawableSettings settings = loadWallpaperInternal(overrideWallpaper, patternSlug, intensity, wallpaperMotion, finalWallpaperDocument, defaultTheme, generation);
+                if (settings == null) {
+                    return;
+                }
+                Drawable drawable = settings.wallpaper;
                 AndroidUtilities.runOnUIThread(() -> {
                     wallpaperLoadTask = null;
                     createCommonChatResources();
@@ -9146,7 +9273,11 @@ public class Theme {
                 });
             });
         } else {
-            Drawable drawable = loadWallpaperInternal(overrideWallpaper, patternSlug, intensity, wallpaperMotion, finalWallpaperDocument, defaultTheme);
+            BackgroundDrawableSettings settings = loadWallpaperInternal(overrideWallpaper, patternSlug, intensity, wallpaperMotion, finalWallpaperDocument, defaultTheme, generation);
+            if (settings == null) {
+                return;
+            }
+            Drawable drawable = settings.wallpaper;
             createCommonChatResources();
             if (!disallowChangeServiceMessageColor) {
                 applyChatServiceMessageColor(null, null, drawable);
@@ -9156,7 +9287,12 @@ public class Theme {
         }
     }
 
-    private static Drawable loadWallpaperInternal(OverrideWallpaperInfo overrideWallpaper, String patternSlug, int intensity, boolean wallpaperMotion, TLRPC.Document finalWallpaperDocument, boolean defaultTheme) {
+    private static BackgroundDrawableSettings loadWallpaperInternal(OverrideWallpaperInfo overrideWallpaper, String patternSlug, int intensity, boolean wallpaperMotion, TLRPC.Document finalWallpaperDocument, boolean defaultTheme, int generation) {
+        synchronized (inu_wallpaperLock) {
+            if (generation != inu_wallpaperGeneration) {
+                return null;
+            }
+        }
         BackgroundDrawableSettings settings = createBackgroundDrawable(
                 currentTheme,
                 overrideWallpaper,
@@ -9171,17 +9307,21 @@ public class Theme {
                 isApplyingAccent,
                 wallpaperMotion,
                 finalWallpaperDocument,
-                false
+                true
         );
-        isWallpaperMotion = settings.isWallpaperMotion != null ? settings.isWallpaperMotion : isWallpaperMotion;
-        isPatternWallpaper = settings.isPatternWallpaper != null ? settings.isPatternWallpaper : isPatternWallpaper;
-        isCustomTheme = settings.isCustomTheme != null ? settings.isCustomTheme : isCustomTheme;
-        patternIntensity = intensity;
-        wallpaper = settings.wallpaper != null ? settings.wallpaper : wallpaper;
-        Drawable drawable = settings.wallpaper;
-        calcBackgroundColor(drawable, 1);
-        applyChatServiceMessageColor();
-        return drawable;
+        synchronized (inu_wallpaperLock) {
+            if (generation != inu_wallpaperGeneration) {
+                return null;
+            }
+            isWallpaperMotion = settings.isWallpaperMotion != null ? settings.isWallpaperMotion : isWallpaperMotion;
+            isPatternWallpaper = settings.isPatternWallpaper != null ? settings.isPatternWallpaper : isPatternWallpaper;
+            isCustomTheme = settings.isCustomTheme != null ? settings.isCustomTheme : isCustomTheme;
+            patternIntensity = intensity;
+            wallpaper = settings.wallpaper != null ? settings.wallpaper : wallpaper;
+            calcBackgroundColor(settings.wallpaper, 1);
+            applyChatServiceMessageColor();
+        }
+        return settings;
     }
 
 
@@ -9289,8 +9429,11 @@ public class Theme {
                     }
                     Bitmap bitmap = loadScreenSizedBitmap(new FileInputStream(file), themedWallpaperFileOffset);
                     if (bitmap != null) {
-                        settings.wallpaper = settings.themedWallpaper = wallpaper = new BitmapDrawable(bitmap);
-                        wallpaper.setFilterBitmap(true);
+                        settings.wallpaper = settings.themedWallpaper = new BitmapDrawable(bitmap);
+                        settings.wallpaper.setFilterBitmap(true);
+                        if (!local) {
+                            wallpaper = settings.wallpaper;
+                        }
                         settings.isCustomTheme = true;
                     }
                 } catch (Throwable e) {

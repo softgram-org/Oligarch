@@ -11,6 +11,7 @@ package org.telegram.messenger;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.SharedPreferences;
+import android.os.SystemClock;
 import android.util.Log;
 import android.util.SparseArray;
 import android.util.SparseIntArray;
@@ -26,6 +27,8 @@ import java.io.RandomAccessFile;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
+
+import desu.inugram.helpers.media.UploadPacing;
 
 public class FileUploadOperation {
 
@@ -48,6 +51,7 @@ public class FileUploadOperation {
     private static final int maxUploadingSlowNetworkKBytes = 32;
 
     private int maxRequestsCount;
+    private UploadPacing inu_uploadPacing;
     private int uploadConnectionsCount = 4;
     private final int[] uploadRequestsPerConnection = new int[ConnectionsManager.UploadConnectionsCountPremium];
     private int uploadChunkSize = 64 * 1024;
@@ -328,7 +332,8 @@ public class FileUploadOperation {
                 if (AccountInstance.getInstance(currentAccount).getUserConfig().isPremium() && totalFileSize > FileLoader.DEFAULT_MAX_FILE_SIZE) {
                     maxUploadParts = MessagesController.getInstance(currentAccount).config.uploadMaxFilePartsPremium.get();
                 }
-                uploadChunkSize = (int) Math.max(slowNetwork ? minUploadChunkSlowNetworkSize : isBigFile ? minUploadChunkSizeBig : minUploadChunkSize, (totalFileSize + 1024L * maxUploadParts - 1) / (1024L * maxUploadParts));
+                boolean fasterUploads = desu.inugram.InuConfig.FASTER_UPLOADS.getValue();
+                uploadChunkSize = (int) Math.max(slowNetwork ? minUploadChunkSlowNetworkSize : isBigFile || fasterUploads ? minUploadChunkSizeBig : minUploadChunkSize, (totalFileSize + 1024L * maxUploadParts - 1) / (1024L * maxUploadParts));
                 if (1024 % uploadChunkSize != 0) {
                     int chunkSize = 64;
                     while (uploadChunkSize > chunkSize) {
@@ -337,6 +342,7 @@ public class FileUploadOperation {
                     uploadChunkSize = chunkSize;
                 }
                 maxRequestsCount = Math.max(1, (slowNetwork ? maxUploadingSlowNetworkKBytes : maxUploadingKBytes) / uploadChunkSize);
+                inu_uploadPacing = !slowNetwork && fasterUploads ? new UploadPacing(maxRequestsCount) : null;
                 // TDLib uploads premium files over 8 sessions.
                 uploadConnectionsCount = AccountInstance.getInstance(currentAccount).getUserConfig().isPremium() ? ConnectionsManager.UploadConnectionsCountPremium : 4;
 
@@ -477,6 +483,9 @@ public class FileUploadOperation {
                 }
             }
 
+            if (inu_uploadPacing != null && currentUploadRequetsCount >= inu_uploadPacing.getLimit()) {
+                return;
+            }
             if (estimatedSize != 0) {
                 if (readBytesCount + uploadChunkSize > availableSize) {
                     return;
@@ -577,7 +586,7 @@ public class FileUploadOperation {
         }
         final int requestConnectionNum = connectionType >> 16;
         uploadRequestsPerConnection[requestConnectionNum]++;
-        long time = System.currentTimeMillis();
+        final long sentAt = inu_uploadPacing != null ? SystemClock.elapsedRealtime() : 0;
         int[] requestToken = new int[1];
         requestToken[0] = ConnectionsManager.getInstance(currentAccount).sendRequest(finalRequest, (response, error) -> {
             if (currentOperationGuid != operationGuid) {
@@ -609,6 +618,9 @@ public class FileUploadOperation {
             if (response instanceof TLRPC.TL_boolTrue) {
                 if (state != 1) {
                     return;
+                }
+                if (inu_uploadPacing != null && currentRequestBytes == uploadChunkSize) {
+                    inu_uploadPacing.onPartUploaded(requestNumFinal, requestNum, SystemClock.elapsedRealtime() - sentAt);
                 }
                 uploadedBytesCount += currentRequestBytes;
                 long size;

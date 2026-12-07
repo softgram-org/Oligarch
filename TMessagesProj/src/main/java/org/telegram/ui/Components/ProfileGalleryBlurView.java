@@ -47,6 +47,7 @@ public class ProfileGalleryBlurView extends View {
     private ProfileGalleryView view;
     public int actionSize;
     public int size;
+    public float inu_expandProgress = 0f;
 
     private final Runnable blurTask = this::doBlur;
     private final Runnable invalidateTask = this::updateContent;
@@ -70,7 +71,7 @@ public class ProfileGalleryBlurView extends View {
     private final ViewPager.OnPageChangeListener listener = new ViewPager.OnPageChangeListener() {
         @Override
         public void onPageScrolled(int position, float positionOffset, int positionOffsetPixels) {
-            if (!usingRenderNode) {
+            if (!usingRenderNode && !desu.inugram.helpers.profile.ProfileHelper.useProfilePhotoGradientFade()) {
                 if (Math.abs(position - currentPosition) == 1) {
                     if (position > currentPosition) {
                         swap(0, 1, 1);
@@ -173,6 +174,7 @@ public class ProfileGalleryBlurView extends View {
     public void setSize(int size) {
         if (this.actionSize != size) {
             invalidate();
+            requestLayout();
         }
         this.actionSize = size;
         this.size = (int) (dp(64) * 1.5f);
@@ -396,13 +398,16 @@ public class ProfileGalleryBlurView extends View {
 
     @Override
     protected void onDraw(Canvas canvas) {
-        draw(canvas, null, view.getMeasuredWidth(), view.getMeasuredHeight(), false, 0f, 1f);
+        float a = desu.inugram.helpers.profile.ProfileHelper.useProfilePhotoGradientFade() ? inu_expandProgress : 1f;
+        draw(canvas, null, view.getMeasuredWidth(), view.getMeasuredHeight(), false, 0f, a);
     }
 
     public void draw(Canvas canvas, ProfileActivity.AvatarImageView avatarImageView, float width, float height, boolean translate, float fraction, float alpha) {
         if (view == null || !view.isAttachedToWindow() || view.getVisibility() == GONE) {
             return;
         }
+
+        if (desu.inugram.helpers.profile.ProfileHelper.drawProfilePhotoGradientFade(canvas, this, width, translate, fraction, alpha)) return;
 
         if (usingRenderNode && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             if (canvas.isHardwareAccelerated()) {

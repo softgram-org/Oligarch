@@ -33,7 +33,7 @@ public abstract class ViewPagerActivity extends BaseFragment {
     protected final SparseArray<FragmentState> fragmentsArr = new SparseArray<>();
 
     protected FrameLayout contentView;
-    protected ViewPagerActivityPagerLayout viewPager;
+    public ViewPagerActivityPagerLayout viewPager;
     private int initialFragmentPosition = -1;
 
     abstract protected int getStartPosition();
@@ -209,7 +209,7 @@ public abstract class ViewPagerActivity extends BaseFragment {
     @Override
     public void clearViews() {
         if (viewPager != null) {
-            initialFragmentPosition = viewPager.getCurrentPosition();
+            initialFragmentPosition = desu.inugram.helpers.dialogs.MainTabsHelper.isHidden() ? 0 : viewPager.getCurrentPosition();
         }
         for (int a = 0, N = fragmentsArr.size(); a < N; a++) {
             final FragmentState state = fragmentsArr.valueAt(a);
@@ -307,7 +307,8 @@ public abstract class ViewPagerActivity extends BaseFragment {
         for (int a = 0, N = fragmentsArr.size(); a < N; a++) {
             final FragmentState state = fragmentsArr.valueAt(a);
             if (state != null && state.fragment.fragmentView != null) {
-                arrayList.addAll(state.fragment.getThemeDescriptions());
+                ArrayList<ThemeDescription> descriptions = state.fragment.getThemeDescriptions();
+                if (descriptions != null) arrayList.addAll(descriptions);
             }
         }
 

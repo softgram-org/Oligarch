@@ -71,6 +71,7 @@ import org.telegram.messenger.utils.tlutils.TLKeyboardHelper;
 import org.telegram.messenger.utils.tlutils.TlUtils;
 import org.telegram.messenger.voip.VoIPGroupNotification;
 import org.telegram.tgnet.ConnectionsManager;
+import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_account;
 import org.telegram.tgnet.tl.TL_keyboard;
@@ -99,7 +100,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
-import java.util.function.Consumer;
+import java.util.function.Consumer;import desu.inugram.helpers.NotificationsHelper;
 
 public class NotificationsController extends BaseController implements NotificationCenter.NotificationCenterDelegate {
 
@@ -119,6 +120,7 @@ public class NotificationsController extends BaseController implements Notificat
     private final LongSparseArray<Integer> lastWearNotifiedMessageId = new LongSparseArray<>();
     private final LongSparseArray<Integer> pushDialogsOverrideMention = new LongSparseArray<>();
     private final HashSet<String> pendingVoiceLoads = new HashSet<>();
+    private final HashSet<String> inu_pendingAvatarLoads = new HashSet<>();
     public final ArrayList<MessageObject> popupMessages = new ArrayList<>();
     public ArrayList<MessageObject> popupReplyMessages = new ArrayList<>();
     private final HashSet<Long> openedInBubbleDialogs = new HashSet<>();
@@ -252,8 +254,11 @@ public class NotificationsController extends BaseController implements Notificat
 
         dialogsNotificationsFacade = new NotificationsSettingsFacade(currentAccount);
 
+        notificationsQueue.postRunnable(() -> NotificationsHelper.loadWearNotificationIds(currentAccount, wearNotificationsIds));
+
         AndroidUtilities.runOnUIThread(() -> {
             getNotificationCenter().addObserver(this, NotificationCenter.fileLoaded);
+            getNotificationCenter().addObserver(this, NotificationCenter.fileLoadFailed);
         });
     }
 
@@ -583,6 +588,76 @@ public class NotificationsController extends BaseController implements Notificat
         });
     }
 
+    public void inu_processReadTopic(long dialogId, long topicId, int maxId) {
+        if (topicId == 0) {
+            return;
+        }
+        notificationsQueue.postRunnable(() -> {
+            ArrayList<Integer> ids = null;
+            for (int a = 0; a < pushMessages.size(); a++) {
+                MessageObject messageObject = pushMessages.get(a);
+                if (messageObject.getDialogId() != dialogId || messageObject.getId() > maxId || messageObject.isStoryReactionPush) {
+                    continue;
+                }
+                if (MessageObject.getTopicId(currentAccount, messageObject.messageOwner, getMessagesController().isForum(messageObject)) != topicId) {
+                    continue;
+                }
+                if (ids == null) {
+                    ids = new ArrayList<>();
+                }
+                ids.add(messageObject.getId());
+            }
+            if (ids != null) {
+                LongSparseArray<ArrayList<Integer>> map = new LongSparseArray<>();
+                map.put(DialogObject.isChatDialog(dialogId) && ChatObject.isChannel(getMessagesController().getChat(-dialogId)) ? dialogId : 0, ids);
+                removeDeletedMessagesFromNotifications(map, false);
+            }
+        });
+    }
+
+    public void inu_processReadReactions(long dialogId, SparseBooleanArray unreadReactions) {
+        ArrayList<Integer> ids = null;
+        for (int i = 0; i < unreadReactions.size(); i++) {
+            if (!unreadReactions.valueAt(i)) {
+                if (ids == null) {
+                    ids = new ArrayList<>();
+                }
+                ids.add(unreadReactions.keyAt(i));
+            }
+        }
+        if (ids == null) {
+            return;
+        }
+        LongSparseArray<ArrayList<Integer>> map = new LongSparseArray<>();
+        map.put(ChatObject.isChannel(getMessagesController().getChat(-dialogId)) ? dialogId : 0, ids);
+        removeDeletedMessagesFromNotifications(map, true);
+    }
+
+    private void inu_deletePushMessagesFromStorage(ArrayList<MessageObject> messages) {
+        LongSparseArray<ArrayList<Integer>> byDialog = new LongSparseArray<>();
+        for (int a = 0, N = messages.size(); a < N; a++) {
+            MessageObject messageObject = messages.get(a);
+            if (messageObject.getId() == 0) {
+                continue;
+            }
+            long dialogId = messageObject.getDialogId();
+            ArrayList<Integer> ids = byDialog.get(dialogId);
+            if (ids == null) {
+                ids = new ArrayList<>();
+                byDialog.put(dialogId, ids);
+            }
+            ids.add(messageObject.getId());
+        }
+        if (byDialog.size() == 0) {
+            return;
+        }
+        getMessagesStorage().getStorageQueue().postRunnable(() -> {
+            for (int a = 0, N = byDialog.size(); a < N; a++) {
+                getMessagesStorage().deletePushMessages(byDialog.keyAt(a), byDialog.valueAt(a));
+            }
+        });
+    }
+
     public void removeDeletedMessagesFromNotifications(LongSparseArray<ArrayList<Integer>> deletedMessages, boolean isReactions) {
         ArrayList<MessageObject> popupArrayRemove = new ArrayList<>(0);
         notificationsQueue.postRunnable(() -> {
@@ -645,6 +720,7 @@ public class NotificationsController extends BaseController implements Notificat
                 }
             }
             if (!popupArrayRemove.isEmpty()) {
+                inu_deletePushMessagesFromStorage(popupArrayRemove);
                 AndroidUtilities.runOnUIThread(() -> {
                     for (int a = 0, size = popupArrayRemove.size(); a < size; a++) {
                         popupMessages.remove(popupArrayRemove.get(a));
@@ -652,7 +728,7 @@ public class NotificationsController extends BaseController implements Notificat
                     NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.pushMessagesUpdated);
                 });
             }
-            if (old_unread_count != total_unread_count) {
+            if (old_unread_count != total_unread_count || !popupArrayRemove.isEmpty()) {
                 if (!notifyCheck) {
                     delayedPushMessages.clear();
                     showOrUpdateNotification(notifyCheck);
@@ -730,7 +806,8 @@ public class NotificationsController extends BaseController implements Notificat
                     pushDialogsOverrideMention.remove(dialogId);
                 }
             }
-            if (popupArrayRemove.isEmpty()) {
+            if (!popupArrayRemove.isEmpty()) {
+                inu_deletePushMessagesFromStorage(popupArrayRemove);
                 AndroidUtilities.runOnUIThread(() -> {
                     for (int a = 0, size = popupArrayRemove.size(); a < size; a++) {
                         popupMessages.remove(popupArrayRemove.get(a));
@@ -738,7 +815,7 @@ public class NotificationsController extends BaseController implements Notificat
                     NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.pushMessagesUpdated);
                 });
             }
-            if (old_unread_count != total_unread_count) {
+            if (old_unread_count != total_unread_count || !popupArrayRemove.isEmpty()) {
                 if (!notifyCheck) {
                     delayedPushMessages.clear();
                     showOrUpdateNotification(notifyCheck);
@@ -910,7 +987,7 @@ public class NotificationsController extends BaseController implements Notificat
                     int messageId = inbox.get(key);
                     for (int a = 0; a < pushMessages.size(); a++) {
                         MessageObject messageObject = pushMessages.get(a);
-                        if (!messageObject.messageOwner.from_scheduled && messageObject.getDialogId() == key && messageObject.getId() <= messageId && !messageObject.isStoryReactionPush) {
+                        if (messageObject.getDialogId() == key && messageObject.getId() <= messageId && !messageObject.isStoryReactionPush) {
                             if (isPersonalMessage(messageObject)) {
                                 personalCount--;
                             }
@@ -985,6 +1062,9 @@ public class NotificationsController extends BaseController implements Notificat
                 }
             }
             if (!popupArrayRemove.isEmpty()) {
+                inu_deletePushMessagesFromStorage(popupArrayRemove);
+                delayedPushMessages.clear();
+                showOrUpdateNotification(false);
                 AndroidUtilities.runOnUIThread(() -> {
                     for (int a = 0, size = popupArrayRemove.size(); a < size; a++) {
                         popupMessages.remove(popupArrayRemove.get(a));
@@ -1067,6 +1147,10 @@ public class NotificationsController extends BaseController implements Notificat
                     if (oldMessage != null && (oldMessage.isReactionPush || oldMessage.isStoryReactionPush)) {
                         oldMessage = null;
                     }
+                    if (oldMessage != null && desu.inugram.helpers.NotificationsHelper.shouldSuppressMessageNotification(messageObject)) {
+                        desu.inugram.helpers.NotificationsHelper.removeFromNotifications(messageObject);
+                        continue;
+                    }
                     if (oldMessage != null) {
                         updated = true;
                         sparseArray.put(messageObject.getId(), messageObject);
@@ -1139,6 +1223,11 @@ public class NotificationsController extends BaseController implements Notificat
 
             for (int a = 0; a < messageObjects.size(); a++) {
                 MessageObject messageObject = messageObjects.get(a);
+                if (desu.inugram.helpers.NotificationsHelper.shouldSuppressMessageNotification(messageObject)) {
+                    desu.inugram.helpers.NotificationDebugHelper.onPushMessageSkipped(messageObject.getDialogId(), messageObject.getId(), "fork suppression");
+                    desu.inugram.helpers.NotificationsHelper.removeFromNotifications(messageObject);
+                    continue;
+                }
                 if (messageObject.messageOwner != null && (messageObject.isImportedForward() ||
                         messageObject.messageOwner.action instanceof TLRPC.TL_messageActionSetMessagesTTL ||
                         messageObject.messageOwner.silent && (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionContactSignUp || messageObject.messageOwner.action instanceof TLRPC.TL_messageActionUserJoined)) ||
@@ -1324,7 +1413,7 @@ public class NotificationsController extends BaseController implements Notificat
                 if (messageObject.isReactionPush) {
                     SparseBooleanArray sparseBooleanArray = new SparseBooleanArray();
                     sparseBooleanArray.put(mid, true);
-                    getMessagesController().checkUnreadReactions(dialogId, topicId, sparseBooleanArray);
+                    getMessagesController().inu_checkUnreadReactions(dialogId, topicId, sparseBooleanArray, true);
                 }
             }
 
@@ -1456,6 +1545,7 @@ public class NotificationsController extends BaseController implements Notificat
             SharedPreferences preferences = getAccountInstance().getNotificationsSettings();
             for (int b = 0; b < dialogsToUpdate.size(); b++) {
                 long dialogId = dialogsToUpdate.keyAt(b);
+                if (desu.inugram.helpers.security.ParanoiaHelper.isHidden(currentAccount, dialogId)) continue;
                 Integer currentCount = pushDialogs.get(dialogId);
                 int newCount = dialogsToUpdate.get(dialogId);
                 boolean forum = false;
@@ -1514,7 +1604,7 @@ public class NotificationsController extends BaseController implements Notificat
                     pushDialogsOverrideMention.remove(dialogId);
                     for (int a = 0; a < pushMessages.size(); a++) {
                         MessageObject messageObject = pushMessages.get(a);
-                        if (!messageObject.messageOwner.from_scheduled && messageObject.getDialogId() == dialogId && !messageObject.isStoryReactionPush) {
+                        if (messageObject.getDialogId() == dialogId && !messageObject.isStoryReactionPush) {
                             if (isPersonalMessage(messageObject)) {
                                 personalCount--;
                             }
@@ -1556,7 +1646,7 @@ public class NotificationsController extends BaseController implements Notificat
                     NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.pushMessagesUpdated);
                 });
             }
-            if (old_unread_count != total_unread_count) {
+            if (old_unread_count != total_unread_count || !popupArrayToRemove.isEmpty()) {
                 if (!notifyCheck) {
                     delayedPushMessages.clear();
                     showOrUpdateNotification(notifyCheck);
@@ -1614,6 +1704,9 @@ public class NotificationsController extends BaseController implements Notificat
                         continue;
                     }
                     MessageObject messageObject = new MessageObject(currentAccount, message, false, false);
+                    if (desu.inugram.helpers.NotificationsHelper.shouldSuppressMessageNotification(messageObject)) {
+                        continue;
+                    }
                     if (isPersonalMessage(messageObject)) {
                         personalCount++;
                     }
@@ -1685,7 +1778,7 @@ public class NotificationsController extends BaseController implements Notificat
                 for (int a = 0; a < push.size(); a++) {
                     MessageObject messageObject = push.get(a);
                     int mid = messageObject.getId();
-                    if (pushMessagesDict.indexOfKey(mid) >= 0) {
+                    if (pushMessagesDict.indexOfKey(mid) >= 0 || desu.inugram.helpers.NotificationsHelper.shouldSuppressMessageNotification(messageObject)) {
                         continue;
                     }
                     if (isPersonalMessage(messageObject)) {
@@ -1810,6 +1903,7 @@ public class NotificationsController extends BaseController implements Notificat
                         final ArrayList<TLRPC.Dialog> dialogs = new ArrayList<>(MessagesController.getInstance(a).allDialogs);
                         for (int i = 0, N = dialogs.size(); i < N; i++) {
                             TLRPC.Dialog dialog = dialogs.get(i);
+                            if (dialog != null && desu.inugram.helpers.security.ParanoiaHelper.isHidden(a, dialog.id)) continue;
                             if (dialog != null && DialogObject.isChatDialog(dialog.id)) {
                                 TLRPC.Chat chat = getMessagesController().getChat(-dialog.id);
                                 if (ChatObject.isNotInChat(chat) || ChatObject.isCommunity(chat)) {
@@ -1831,6 +1925,7 @@ public class NotificationsController extends BaseController implements Notificat
                     try {
                         for (int i = 0, N = MessagesController.getInstance(a).allDialogs.size(); i < N; i++) {
                             TLRPC.Dialog dialog = MessagesController.getInstance(a).allDialogs.get(i);
+                            if (desu.inugram.helpers.security.ParanoiaHelper.isHidden(a, dialog.id)) continue;
                             if (DialogObject.isChatDialog(dialog.id)) {
                                 TLRPC.Chat chat = getMessagesController().getChat(-dialog.id);
                                 if (ChatObject.isNotInChat(chat) || ChatObject.isCommunity(chat)) {
@@ -2156,7 +2251,7 @@ public class NotificationsController extends BaseController implements Notificat
                         return messageObject.messageText.toString();
                     } else if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionGiveawayResults) {
                         return messageObject.messageText.toString();
-                    } else if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionSuggestBirthday) {
+                    } else if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionSuggestBirthday || messageObject.messageOwner.action instanceof TLRPC.TL_messageActionSuggestProfilePhoto) {
                         return messageObject.messageText.toString();
                     } else if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionPinMessage) {
                         if (chat != null && (!ChatObject.isChannel(chat) || chat.megagroup)) {
@@ -2543,17 +2638,18 @@ public class NotificationsController extends BaseController implements Notificat
         if (messageObject == null || messageObject.messageOwner == null) {
             return null;
         }
-        String text = messageObject.messageOwner.message;
-        if (text == null || messageObject.messageOwner.entities == null) {
+        String text = messageObject.inu_rewrite != null ? messageObject.inu_rewrite.text : messageObject.messageOwner.message;
+        if (text == null || messageObject.messageOwner.entities == null && !desu.inugram.helpers.chat.BlockedMessagesHelper.shouldSpoil(messageObject)) {
             return null;
         }
         StringBuilder stringBuilder = new StringBuilder(text);
         if (messageObject != null && messageObject.didSpoilLoginCode()) {
             return stringBuilder.toString();
         }
-        for (int i = 0; i < messageObject.messageOwner.entities.size(); i++) {
-            if (messageObject.messageOwner.entities.get(i) instanceof TLRPC.TL_messageEntitySpoiler) {
-                TLRPC.TL_messageEntitySpoiler spoiler = (TLRPC.TL_messageEntitySpoiler) messageObject.messageOwner.entities.get(i);
+        ArrayList<TLRPC.MessageEntity> entities = desu.inugram.helpers.chat.BlockedMessagesHelper.checkBlockedEntities(messageObject);
+        for (int i = 0; i < entities.size(); i++) {
+            if (entities.get(i) instanceof TLRPC.TL_messageEntitySpoiler) {
+                TLRPC.TL_messageEntitySpoiler spoiler = (TLRPC.TL_messageEntitySpoiler) entities.get(i);
                 for (int j = 0; j < spoiler.length; j++) {
                     stringBuilder.setCharAt(spoiler.offset + j, spoilerChars[j % spoilerChars.length]);
                 }
@@ -2692,7 +2788,7 @@ public class NotificationsController extends BaseController implements Notificat
                             msg = messageObject.messageText.toString();
                         } else if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionStarGiftUnique || messageObject.messageOwner.action instanceof TLRPC.TL_messageActionStarGiftOnchainOffer) {
                             msg = messageObject.messageText.toString();
-                        } else if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionSuggestBirthday) {
+                        } else if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionSuggestBirthday || messageObject.messageOwner.action instanceof TLRPC.TL_messageActionSuggestProfilePhoto) {
                             msg = messageObject.messageText.toString();
                         } else if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionPaidMessagesRefunded || messageObject.messageOwner.action instanceof TLRPC.TL_messageActionPaidMessagesPrice) {
                             msg = messageObject.messageText.toString();
@@ -3355,6 +3451,8 @@ public class NotificationsController extends BaseController implements Notificat
                 notificationManager.cancel(wearNotificationsIds.valueAt(a));
             }
             wearNotificationsIds.clear();
+            NotificationsHelper.clearPostedSignatures(currentAccount);
+            NotificationsHelper.saveWearNotificationIds(currentAccount, wearNotificationsIds);
         });
     }
 
@@ -3373,6 +3471,8 @@ public class NotificationsController extends BaseController implements Notificat
                 notificationManager.cancel(wearNotificationsIds.valueAt(a));
             }
             wearNotificationsIds.clear();
+            NotificationsHelper.clearPostedSignatures(currentAccount);
+            NotificationsHelper.saveWearNotificationIds(currentAccount, wearNotificationsIds);
             AndroidUtilities.runOnUIThread(() -> NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.pushMessagesUpdated));
         } catch (Exception e) {
             FileLog.e(e);
@@ -3394,8 +3494,14 @@ public class NotificationsController extends BaseController implements Notificat
             notificationsQueue.postRunnable(() -> {
                 if (pendingVoiceLoads.remove(path)) {
                     showOrUpdateNotification(true);
+                } else if (inu_pendingAvatarLoads.remove(path)) {
+                    NotificationsHelper.clearPostedSignatures(currentAccount);
+                    showOrUpdateNotification(false);
                 }
             });
+        } else if (id == NotificationCenter.fileLoadFailed) {
+            String path = (String) args[0];
+            notificationsQueue.postRunnable(() -> inu_pendingAvatarLoads.remove(path));
         }
     }
 
@@ -3473,6 +3579,7 @@ public class NotificationsController extends BaseController implements Notificat
             int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
             if (hour >= 11 && hour <= 22) {
                 notificationManager.cancel(notificationId);
+                NotificationsHelper.clearPostedSignatures(currentAccount);
                 showOrUpdateNotification(true);
             } else {
                 scheduleNotificationRepeat();
@@ -3724,7 +3831,7 @@ public class NotificationsController extends BaseController implements Notificat
             } else {
                 icon = IconCompat.createWithResource(ApplicationLoader.applicationContext, R.drawable.book_group);
             }
-            if (supportsBubble) {
+            if (supportsBubble && !desu.inugram.InuConfig.DISABLE_CHAT_BUBBLES.getValue()) {
                 NotificationCompat.BubbleMetadata.Builder bubbleBuilder =
                         new NotificationCompat.BubbleMetadata.Builder(
                                 PendingIntent.getActivity(ApplicationLoader.applicationContext, 0, intent, PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT),
@@ -3973,7 +4080,7 @@ public class NotificationsController extends BaseController implements Notificat
                     }
                     newSettingsHash = Utilities.MD5(newSettings.toString());
                     newSettings.setLength(0);
-                    if (isInApp && importance != channelImportance) {
+                    if (isInApp && (importance != channelImportance || !isEmptyVibration(vibrationPattern) != vibrate)) {
                         shouldOverwrite = true;
                     } else if (!newSettingsHash.equals(settings)) {
                         SharedPreferences.Editor editor = null;
@@ -3995,9 +4102,9 @@ public class NotificationsController extends BaseController implements Notificat
                                 if (type == TYPE_STORIES) {
                                     editor.putBoolean("stories_" + NotificationsController.getSharedPrefKey(dialogId, 0), false);
                                 } else {
-                                    editor.putInt("notify2_" + NotificationsController.getSharedPrefKey(dialogId, 0), 2);
+                                    editor.putInt("notify2_" + NotificationsController.getSharedPrefKey(dialogId, topicId), 2);
                                 }
-                                updateServerNotificationsSettings(dialogId, 0, true);
+                                updateServerNotificationsSettings(dialogId, topicId, true);
                             }
                             edited = true;
                         } else if (channelImportance != importance) {
@@ -4037,9 +4144,10 @@ public class NotificationsController extends BaseController implements Notificat
                                     if (type == TYPE_STORIES) {
                                         editor.putBoolean("stories_" + dialogId, true);
                                     } else {
-                                        editor.putInt("notify2_" + dialogId, 0);
-                                        editor.remove("notifyuntil_" + dialogId);
-                                        editor.putInt("priority_" + dialogId, priority);
+                                        String inu_unmuteKey = NotificationsController.getSharedPrefKey(dialogId, topicId);
+                                        editor.putInt("notify2_" + inu_unmuteKey, 0);
+                                        editor.remove("notifyuntil_" + inu_unmuteKey);
+                                        editor.putInt("priority_" + inu_unmuteKey, priority);
                                     }
                                 }
                             }
@@ -4177,8 +4285,236 @@ public class NotificationsController extends BaseController implements Notificat
         return channelId;
     }
 
+    public static class InuDialogNotificationSettings {
+        public boolean notifyDisabled;
+        public int vibrate;
+        public String soundPath;
+        public boolean isInternalSoundFile;
+        public int ledColor;
+        public int importance;
+        public boolean isDefault;
+        public boolean isInApp;
+        public int chatType;
+    }
+
+    // ! needs to be reusable - stock does this inline. keep in sync with stock code on rebae.
+    public InuDialogNotificationSettings inu_computeDialogNotificationSettings(SharedPreferences preferences, long dialog_id, long topicId, boolean story, boolean isReactionPush, boolean isStoryReactionPush, long chatId, long userId, boolean isChannel, boolean notifyDisabled) {
+        int vibrate = 0;
+        String soundPath = null;
+        boolean isInternalSoundFile = false;
+        int ledColor = 0xff0000ff;
+        int importance = 0;
+
+        if (!notifyDisabled && !preferences.getBoolean("sound_enabled_" + getSharedPrefKey(dialog_id, topicId), true)) {
+            notifyDisabled = true;
+        }
+
+        String defaultPath = Settings.System.DEFAULT_NOTIFICATION_URI.getPath();
+
+        boolean isDefault = true;
+        boolean isInApp = !ApplicationLoader.mainInterfacePaused;
+        int chatType = TYPE_PRIVATE;
+
+        String customSoundPath;
+        boolean customIsInternalSound = false;
+        int customVibrate;
+        int customImportance;
+        Integer customLedColor;
+        String key = getSharedPrefKey(dialog_id, topicId);
+        if (dialogsNotificationsFacade.getProperty("custom_", dialog_id, topicId, false)) {
+            customVibrate = dialogsNotificationsFacade.getProperty("vibrate_", dialog_id, topicId, 0);
+            customImportance = dialogsNotificationsFacade.getProperty("priority_", dialog_id, topicId, 3);
+            long soundDocumentId = dialogsNotificationsFacade.getProperty("sound_document_id_" , dialog_id, topicId, 0L);
+            if (soundDocumentId != 0) {
+                customIsInternalSound = true;
+                customSoundPath = getMediaDataController().ringtoneDataStore.getSoundPath(soundDocumentId);
+            } else {
+                customSoundPath = dialogsNotificationsFacade.getPropertyString("sound_path_" , dialog_id, topicId, null);
+            }
+
+            int color = dialogsNotificationsFacade.getProperty("color_", dialog_id, topicId, 0);
+            if (color != 0) {
+                customLedColor = color;
+            } else {
+                customLedColor = null;
+            }
+        } else {
+            customVibrate = 0;
+            customImportance = 3;
+            customSoundPath = null;
+            customLedColor = null;
+        }
+        boolean vibrateOnlyIfSilent = false;
+
+        if (isReactionPush || isStoryReactionPush) {
+            long soundDocumentId = preferences.getLong("ReactionSoundDocId", 0);
+            if (soundDocumentId != 0) {
+                isInternalSoundFile = true;
+                soundPath = getMediaDataController().ringtoneDataStore.getSoundPath(soundDocumentId);
+            } else {
+                soundPath = preferences.getString("ReactionSoundPath", defaultPath);
+            }
+            vibrate = preferences.getInt("vibrate_react", 0);
+            importance = preferences.getInt("priority_react", 1);
+            ledColor = preferences.getInt("ReactionsLed", 0xff0000ff);
+            chatType = isStoryReactionPush ? TYPE_REACTIONS_STORIES : TYPE_REACTIONS_MESSAGES;
+        } else if (chatId != 0) {
+            if (isChannel) {
+                long soundDocumentId = preferences.getLong("ChannelSoundDocId", 0);
+                if (soundDocumentId != 0) {
+                    isInternalSoundFile = true;
+                    soundPath = getMediaDataController().ringtoneDataStore.getSoundPath(soundDocumentId);
+                } else {
+                    soundPath = preferences.getString("ChannelSoundPath", defaultPath);
+                }
+                vibrate = preferences.getInt("vibrate_channel", 0);
+                importance = preferences.getInt("priority_channel", 1);
+                ledColor = preferences.getInt("ChannelLed", 0xff0000ff);
+                chatType = TYPE_CHANNEL;
+            } else {
+                long soundDocumentId = preferences.getLong("GroupSoundDocId", 0);
+                if (soundDocumentId != 0) {
+                    isInternalSoundFile = true;
+                    soundPath = getMediaDataController().ringtoneDataStore.getSoundPath(soundDocumentId);
+                } else {
+                    soundPath = preferences.getString("GroupSoundPath", defaultPath);
+                }
+                vibrate = preferences.getInt("vibrate_group", 0);
+                importance = preferences.getInt("priority_group", 1);
+                ledColor = preferences.getInt("GroupLed", 0xff0000ff);
+                chatType = TYPE_GROUP;
+            }
+        } else if (userId != 0) {
+            long soundDocumentId = preferences.getLong(story ? "StoriesSoundDocId" : "GlobalSoundDocId", 0);
+            if (soundDocumentId != 0) {
+                isInternalSoundFile = true;
+                soundPath = getMediaDataController().ringtoneDataStore.getSoundPath(soundDocumentId);
+            } else {
+                soundPath = preferences.getString(story ? "StoriesSoundPath" : "GlobalSoundPath", defaultPath);
+            }
+            vibrate = preferences.getInt("vibrate_messages", 0);
+            importance = preferences.getInt("priority_messages", 1);
+            ledColor = preferences.getInt("MessagesLed", 0xff0000ff);
+            chatType = story ? TYPE_STORIES : TYPE_PRIVATE;
+        }
+        if (vibrate == 4) {
+            vibrateOnlyIfSilent = true;
+            vibrate = 0;
+        }
+        if (!TextUtils.isEmpty(customSoundPath) && !TextUtils.equals(soundPath, customSoundPath)) {
+            isInternalSoundFile = customIsInternalSound;
+            soundPath = customSoundPath;
+            isDefault = false;
+        }
+        if (customImportance != 3 && importance != customImportance) {
+            importance = customImportance;
+            isDefault = false;
+        }
+        if (customLedColor != null && customLedColor != ledColor) {
+            ledColor = customLedColor;
+            isDefault = false;
+        }
+        if (customVibrate != 0 && customVibrate != 4 && customVibrate != vibrate) {
+            vibrate = customVibrate;
+            isDefault = false;
+        }
+        if (isInApp) {
+            if (!preferences.getBoolean("EnableInAppSounds", true)) {
+                soundPath = null;
+            }
+            if (!preferences.getBoolean("EnableInAppVibrate", true)) {
+                vibrate = 2;
+            }
+            if (preferences.getBoolean("EnableInAppPopup", true)) {
+                importance = 2;
+            } else {
+                importance = 0;
+            }
+        }
+        if (vibrateOnlyIfSilent && vibrate != 2) {
+            try {
+                int mode = audioManager.getRingerMode();
+                if (mode != AudioManager.RINGER_MODE_SILENT && mode != AudioManager.RINGER_MODE_VIBRATE) {
+                    vibrate = 2;
+                }
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+        }
+
+        if (notifyDisabled) {
+            vibrate = 0;
+            importance = 0;
+            ledColor = 0;
+            soundPath = null;
+        }
+
+        InuDialogNotificationSettings result = new InuDialogNotificationSettings();
+        result.notifyDisabled = notifyDisabled;
+        result.vibrate = desu.inugram.helpers.vibration.VibrationHelper.notificationMode(vibrate);
+        result.soundPath = soundPath;
+        result.isInternalSoundFile = isInternalSoundFile;
+        result.ledColor = ledColor;
+        result.importance = importance;
+        result.isDefault = isDefault;
+        result.isInApp = isInApp;
+        result.chatType = chatType;
+        return result;
+    }
+
+    private String inu_validateChannelIdForDialog(long dialogId, long topicId, boolean story, MessageObject lastMessageObject, long chatId, long userId, boolean isChannel, String name) {
+        try {
+            SharedPreferences preferences = getAccountInstance().getNotificationsSettings();
+            boolean isReactionPush = lastMessageObject != null && lastMessageObject.isReactionPush;
+            int notifyOverride = getNotifyOverride(preferences, dialogId, topicId);
+            boolean value;
+            if (notifyOverride == -1) {
+                value = isGlobalNotificationsEnabled(dialogId, isChannel, isReactionPush, isReactionPush);
+            } else {
+                value = notifyOverride != 2;
+            }
+            InuDialogNotificationSettings s = inu_computeDialogNotificationSettings(preferences, dialogId, topicId, story, isReactionPush, lastMessageObject != null && lastMessageObject.isStoryReactionPush, chatId, userId, isChannel, !value);
+            int configImportance;
+            if (s.importance == 1 || s.importance == 2) {
+                configImportance = NotificationManager.IMPORTANCE_HIGH;
+            } else if (s.importance == 4) {
+                configImportance = NotificationManager.IMPORTANCE_MIN;
+            } else if (s.importance == 5) {
+                configImportance = NotificationManager.IMPORTANCE_LOW;
+            } else {
+                configImportance = NotificationManager.IMPORTANCE_DEFAULT;
+            }
+            String defaultPath = Settings.System.DEFAULT_NOTIFICATION_URI.getPath();
+            Uri sound = null;
+            if (!s.notifyDisabled && s.soundPath != null && !s.soundPath.equalsIgnoreCase("NoSound")) {
+                if (s.soundPath.equalsIgnoreCase("Default") || s.soundPath.equals(defaultPath)) {
+                    sound = Settings.System.DEFAULT_NOTIFICATION_URI;
+                } else if (s.isInternalSoundFile) {
+                    sound = FileProvider.getUriForFile(ApplicationLoader.applicationContext, ApplicationLoader.getApplicationId() + ".provider", new File(s.soundPath));
+                    ApplicationLoader.applicationContext.grantUriPermission("com.android.systemui", sound, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                } else {
+                    sound = Uri.parse(s.soundPath);
+                }
+            }
+            long[] vibrationPattern;
+            if (s.notifyDisabled || s.vibrate == 2) {
+                vibrationPattern = new long[]{0, 0};
+            } else if (s.vibrate == 1) {
+                vibrationPattern = new long[]{0, 100, 0, 100};
+            } else if (s.vibrate == 3) {
+                vibrationPattern = new long[]{0, 1000};
+            } else {
+                vibrationPattern = new long[]{};
+            }
+            return validateChannelId(dialogId, topicId, name, vibrationPattern, s.ledColor, sound, configImportance, s.isDefault, s.isInApp, s.notifyDisabled, s.chatType);
+        } catch (Exception e) {
+            FileLog.e(e);
+            return OTHER_NOTIFICATIONS_CHANNEL;
+        }
+    }
+
     private void showOrUpdateNotification(boolean notifyAboutLast) {
-        if (!getUserConfig().isClientActivated() || pushMessages.isEmpty() && storyPushMessages.isEmpty() || !SharedConfig.showNotificationsForAllAccounts && currentAccount != UserConfig.selectedAccount) {
+        if (!getUserConfig().isClientActivated() || pushMessages.isEmpty() && storyPushMessages.isEmpty() || NotificationsHelper.shouldSuppressNotifications(currentAccount) || !SharedConfig.showNotificationsForAllAccounts && currentAccount != UserConfig.selectedAccount) {
             dismissNotification();
             return;
         }
@@ -4373,7 +4709,7 @@ public class NotificationsController extends BaseController implements Notificat
             boolean hasNewMessages = false;
             if (pushMessages.size() <= 1 || !allowSummary) {
                 boolean[] text = new boolean[1];
-                String message = lastMessage = getStringForMessage(lastMessageObject, false, text, null);
+                String message = lastMessage = desu.inugram.helpers.NotificationsHelper.applyFilteredText(lastMessageObject, getStringForMessage(lastMessageObject, false, text, null), replaceSpoilers(lastMessageObject));
                 silent = isSilentMessage(lastMessageObject) ? 1 : 0;
                 if (message == null) {
                     return;
@@ -4402,7 +4738,7 @@ public class NotificationsController extends BaseController implements Notificat
                 boolean[] text = new boolean[1];
                 for (int i = 0; i < count; i++) {
                     MessageObject messageObject = pushMessages.get(i);
-                    String message = getStringForMessage(messageObject, false, text, null);
+                    String message = desu.inugram.helpers.NotificationsHelper.applyFilteredText(messageObject, getStringForMessage(messageObject, false, text, null), replaceSpoilers(messageObject));
                     if (message == null || !messageObject.isStoryPush && messageObject.messageOwner.date <= dismissDate) {
                         continue;
                     }
@@ -4464,149 +4800,17 @@ public class NotificationsController extends BaseController implements Notificat
                 }
             }
 
-            if (!notifyDisabled && !preferences.getBoolean("sound_enabled_" + getSharedPrefKey(dialog_id, topicId), true)) {
-                notifyDisabled = true;
-            }
-
+            InuDialogNotificationSettings inu_settings = inu_computeDialogNotificationSettings(preferences, dialog_id, topicId, story, lastMessageObject != null && lastMessageObject.isReactionPush, lastMessageObject != null && lastMessageObject.isStoryReactionPush, chatId, userId, isChannel, notifyDisabled);
+            notifyDisabled = inu_settings.notifyDisabled;
+            vibrate = inu_settings.vibrate;
+            soundPath = inu_settings.soundPath;
+            isInternalSoundFile = inu_settings.isInternalSoundFile;
+            ledColor = inu_settings.ledColor;
+            importance = inu_settings.importance;
             String defaultPath = Settings.System.DEFAULT_NOTIFICATION_URI.getPath();
-
-            boolean isDefault = true;
-            boolean isInApp = !ApplicationLoader.mainInterfacePaused;
-            int chatType = TYPE_PRIVATE;
-
-            String customSoundPath;
-            boolean customIsInternalSound = false;
-            int customVibrate;
-            int customImportance;
-            Integer customLedColor;
-            String key = getSharedPrefKey(dialog_id, topicId);
-            if (dialogsNotificationsFacade.getProperty("custom_", dialog_id, topicId, false)) {
-                customVibrate = dialogsNotificationsFacade.getProperty("vibrate_", dialog_id, topicId, 0);
-                customImportance = dialogsNotificationsFacade.getProperty("priority_", dialog_id, topicId, 3);
-                long soundDocumentId = dialogsNotificationsFacade.getProperty("sound_document_id_" , dialog_id, topicId, 0L);
-                if (soundDocumentId != 0) {
-                    customIsInternalSound = true;
-                    customSoundPath = getMediaDataController().ringtoneDataStore.getSoundPath(soundDocumentId);
-                } else {
-                    customSoundPath = dialogsNotificationsFacade.getPropertyString("sound_path_" , dialog_id, topicId, null);
-                }
-
-                int color = dialogsNotificationsFacade.getProperty("color_", dialog_id, topicId, 0);
-                if (color != 0) {
-                    customLedColor = color;
-                } else {
-                    customLedColor = null;
-                }
-            } else {
-                customVibrate = 0;
-                customImportance = 3;
-                customSoundPath = null;
-                customLedColor = null;
-            }
-            boolean vibrateOnlyIfSilent = false;
-
-            if (lastMessageObject != null && (lastMessageObject.isReactionPush || lastMessageObject.isStoryReactionPush)) {
-                long soundDocumentId = preferences.getLong("ReactionSoundDocId", 0);
-                if (soundDocumentId != 0) {
-                    isInternalSoundFile = true;
-                    soundPath = getMediaDataController().ringtoneDataStore.getSoundPath(soundDocumentId);
-                } else {
-                    soundPath = preferences.getString("ReactionSoundPath", defaultPath);
-                }
-                vibrate = preferences.getInt("vibrate_react", 0);
-                importance = preferences.getInt("priority_react", 1);
-                ledColor = preferences.getInt("ReactionsLed", 0xff0000ff);
-                chatType = lastMessageObject.isStoryReactionPush ? TYPE_REACTIONS_STORIES : TYPE_REACTIONS_MESSAGES;
-            } else if (chatId != 0) {
-                if (isChannel) {
-                    long soundDocumentId = preferences.getLong("ChannelSoundDocId", 0);
-                    if (soundDocumentId != 0) {
-                        isInternalSoundFile = true;
-                        soundPath = getMediaDataController().ringtoneDataStore.getSoundPath(soundDocumentId);
-                    } else {
-                        soundPath = preferences.getString("ChannelSoundPath", defaultPath);
-                    }
-                    vibrate = preferences.getInt("vibrate_channel", 0);
-                    importance = preferences.getInt("priority_channel", 1);
-                    ledColor = preferences.getInt("ChannelLed", 0xff0000ff);
-                    chatType = TYPE_CHANNEL;
-                } else {
-                    long soundDocumentId = preferences.getLong("GroupSoundDocId", 0);
-                    if (soundDocumentId != 0) {
-                        isInternalSoundFile = true;
-                        soundPath = getMediaDataController().ringtoneDataStore.getSoundPath(soundDocumentId);
-                    } else {
-                        soundPath = preferences.getString("GroupSoundPath", defaultPath);
-                    }
-                    vibrate = preferences.getInt("vibrate_group", 0);
-                    importance = preferences.getInt("priority_group", 1);
-                    ledColor = preferences.getInt("GroupLed", 0xff0000ff);
-                    chatType = TYPE_GROUP;
-                }
-            } else if (userId != 0) {
-                long soundDocumentId = preferences.getLong(story ? "StoriesSoundDocId" : "GlobalSoundDocId", 0);
-                if (soundDocumentId != 0) {
-                    isInternalSoundFile = true;
-                    soundPath = getMediaDataController().ringtoneDataStore.getSoundPath(soundDocumentId);
-                } else {
-                    soundPath = preferences.getString(story ? "StoriesSoundPath" : "GlobalSoundPath", defaultPath);
-                }
-                vibrate = preferences.getInt("vibrate_messages", 0);
-                importance = preferences.getInt("priority_messages", 1);
-                ledColor = preferences.getInt("MessagesLed", 0xff0000ff);
-                chatType = story ? TYPE_STORIES : TYPE_PRIVATE;
-            }
-            if (vibrate == 4) {
-                vibrateOnlyIfSilent = true;
-                vibrate = 0;
-            }
-            if (!TextUtils.isEmpty(customSoundPath) && !TextUtils.equals(soundPath, customSoundPath)) {
-                isInternalSoundFile = customIsInternalSound;
-                soundPath = customSoundPath;
-                isDefault = false;
-            }
-            if (customImportance != 3 && importance != customImportance) {
-                importance = customImportance;
-                isDefault = false;
-            }
-            if (customLedColor != null && customLedColor != ledColor) {
-                ledColor = customLedColor;
-                isDefault = false;
-            }
-            if (customVibrate != 0 && customVibrate != 4 && customVibrate != vibrate) {
-                vibrate = customVibrate;
-                isDefault = false;
-            }
-            if (isInApp) {
-                if (!preferences.getBoolean("EnableInAppSounds", true)) {
-                    soundPath = null;
-                }
-                if (!preferences.getBoolean("EnableInAppVibrate", true)) {
-                    vibrate = 2;
-                }
-                if (preferences.getBoolean("EnableInAppPopup", true)) {
-                    importance = 2;
-                } else {
-                    importance = 0;
-                }
-            }
-            if (vibrateOnlyIfSilent && vibrate != 2) {
-                try {
-                    int mode = audioManager.getRingerMode();
-                    if (mode != AudioManager.RINGER_MODE_SILENT && mode != AudioManager.RINGER_MODE_VIBRATE) {
-                        vibrate = 2;
-                    }
-                } catch (Exception e) {
-                    FileLog.e(e);
-                }
-            }
-
-            if (notifyDisabled) {
-                vibrate = 0;
-                importance = 0;
-                ledColor = 0;
-                soundPath = null;
-            }
+            boolean isDefault = inu_settings.isDefault;
+            boolean isInApp = inu_settings.isInApp;
+            int chatType = inu_settings.chatType;
 
             Intent intent = new Intent(ApplicationLoader.applicationContext, LaunchActivity.class);
             intent.setAction("com.tmessages.openchat" + Math.random() + Integer.MAX_VALUE);
@@ -4662,7 +4866,7 @@ public class NotificationsController extends BaseController implements Notificat
             PendingIntent contentIntent = PendingIntent.getActivity(ApplicationLoader.applicationContext, 0, intent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_ONE_SHOT);
 
             mBuilder.setContentTitle(name)
-                    .setSmallIcon(R.drawable.notification)
+                    .setSmallIcon(NotificationsHelper.smallIconRes())
                     .setAutoCancel(true)
                     .setNumber(total_unread_count)
                     .setContentIntent(contentIntent)
@@ -4703,7 +4907,7 @@ public class NotificationsController extends BaseController implements Notificat
                     mBuilder.setLargeIcon(img.getBitmap());
                 } else {
                     try {
-                        File file = getFileLoader().getPathToAttach(photoPath, true);
+                        File file = inu_getAvatarFile(photoPath, chat != null ? chat : user);
                         if (file.exists()) {
                             float scaleFactor = 160.0f / AndroidUtilities.dp(50);
                             BitmapFactory.Options options = new BitmapFactory.Options();
@@ -4985,6 +5189,7 @@ public class NotificationsController extends BaseController implements Notificat
         }
 
         ArrayList<NotificationHolder> holders = new ArrayList<>();
+        SparseArray<String> inu_signatures = new SparseArray<>();
 
         boolean useSummaryNotification = Build.VERSION.SDK_INT <= Build.VERSION_CODES.O_MR1 || sortedDialogs.size() > (storyPushMessages.isEmpty() ? 1 : 2);
         if (useSummaryNotification && Build.VERSION.SDK_INT >= 26) {
@@ -5186,7 +5391,7 @@ public class NotificationsController extends BaseController implements Notificat
             }
 
             if (photoPath != null) {
-                avatarFile = getFileLoader().getPathToAttach(photoPath, true);
+                avatarFile = inu_getAvatarFile(photoPath, dialogId == UserObject.VERIFY && lastMessageObject != null && lastMessageObject.getForwardedFromId() != null ? getMessagesController().getUserOrChat(lastMessageObject.getForwardedFromId()) : chat != null ? chat : user);
                 if (Build.VERSION.SDK_INT < 28) {
                     BitmapDrawable img = ImageLoader.getInstance().getImageFromMemory(photoPath, null, "50_50");
                     if (img != null) {
@@ -5206,6 +5411,7 @@ public class NotificationsController extends BaseController implements Notificat
                 }
             }
 
+            desu.inugram.helpers.NotificationDebugHelper.onAvatarResolved(currentAccount, dialogId, "dialog", chat != null ? chat : user, avatarFile);
             if (chat != null) {
                 Person.Builder personBuilder = new Person.Builder().setName(name);
                 if (avatarFile != null && avatarFile.exists() && Build.VERSION.SDK_INT >= 28) {
@@ -5278,7 +5484,7 @@ public class NotificationsController extends BaseController implements Notificat
                 try {
                     if (sender != null && sender.photo != null && sender.photo.photo_small != null && sender.photo.photo_small.volume_id != 0 && sender.photo.photo_small.local_id != 0) {
                         Person.Builder personBuilder = new Person.Builder().setName(LocaleController.getString(R.string.FromYou));
-                        File avatar = getFileLoader().getPathToAttach(sender.photo.photo_small, true);
+                        File avatar = inu_getAvatarFile(sender.photo.photo_small, sender);
                         loadRoundAvatar(getUserConfig().getClientUserId(), avatar, personBuilder);
                         selfPerson = personBuilder.build();
                         personCache.put(selfUserId, selfPerson);
@@ -5414,6 +5620,9 @@ public class NotificationsController extends BaseController implements Notificat
 
                     if (person == null || !TextUtils.equals(person.getName(), personName)) {
                         Person.Builder personBuilder = new Person.Builder().setName(personName);
+                        if (!preview[0] || DialogObject.isEncryptedDialog(dialogId) || Build.VERSION.SDK_INT < 28) {
+                            desu.inugram.helpers.NotificationDebugHelper.onPersonIconSkipped(dialogId, "preview=" + preview[0]);
+                        }
                         if (preview[0] && !DialogObject.isEncryptedDialog(dialogId) && Build.VERSION.SDK_INT >= 28) {
                             File avatar = null;
                             if (DialogObject.isUserDialog(dialogId) || isChannel) {
@@ -5428,19 +5637,20 @@ public class NotificationsController extends BaseController implements Notificat
                                     }
                                 }
                                 if (sender != null && sender.photo != null && sender.photo.photo_small != null && sender.photo.photo_small.volume_id != 0 && sender.photo.photo_small.local_id != 0) {
-                                    avatar = getFileLoader().getPathToAttach(sender.photo.photo_small, true);
+                                    avatar = inu_getAvatarFile(sender.photo.photo_small, sender);
                                 }
+                                desu.inugram.helpers.NotificationDebugHelper.onAvatarResolved(currentAccount, dialogId, "sender" + fromId, sender, avatar);
                             }
                             if (avatar == null && dialogId == UserObject.VERIFY && messageObject.getForwardedFromId() != null) {
                                 if (uid >= 0) {
                                     TLRPC.User sender = getMessagesController().getUser(uid);
                                     if (sender != null && sender.photo != null && sender.photo.photo_small != null && sender.photo.photo_small.volume_id != 0 && sender.photo.photo_small.local_id != 0) {
-                                        avatar = getFileLoader().getPathToAttach(sender.photo.photo_small, true);
+                                        avatar = inu_getAvatarFile(sender.photo.photo_small, sender);
                                     }
                                 } else {
                                     TLRPC.Chat sender = getMessagesController().getChat(-uid);
                                     if (sender != null && sender.photo != null && sender.photo.photo_small != null && sender.photo.photo_small.volume_id != 0 && sender.photo.photo_small.local_id != 0) {
-                                        avatar = getFileLoader().getPathToAttach(sender.photo.photo_small, true);
+                                        avatar = inu_getAvatarFile(sender.photo.photo_small, sender);
                                     }
                                 }
                             }
@@ -5665,7 +5875,7 @@ public class NotificationsController extends BaseController implements Notificat
 
             NotificationCompat.Builder builder = new NotificationCompat.Builder(ApplicationLoader.applicationContext)
                     .setContentTitle(name)
-                    .setSmallIcon(R.drawable.notification)
+                    .setSmallIcon(NotificationsHelper.smallIconRes())
                     .setContentText(text.toString())
                     .setAutoCancel(true)
                     .setNumber(dialogKey.story ? storyPushMessages.size() : messageObjects.size())
@@ -5772,17 +5982,32 @@ public class NotificationsController extends BaseController implements Notificat
                 builder.addPerson("tel:+" + user.phone);
             }
 
+            String inu_channelId = null;
             if (Build.VERSION.SDK_INT >= 26) {
-                setNotificationChannel(mainNotification, builder, useSummaryNotification);
+                if (useSummaryNotification) {
+                    boolean inu_alerts = !isSilent && (dialogKey.story ? chatType == TYPE_STORIES : chatType != TYPE_STORIES && dialogId == lastDialogId && topicId == lastTopicId);
+                    builder.setGroupAlertBehavior(inu_alerts ? NotificationCompat.GROUP_ALERT_CHILDREN : NotificationCompat.GROUP_ALERT_SUMMARY);
+                    builder.setOnlyAlertOnce(!inu_alerts);
+                    builder.setChannelId(inu_channelId = inu_validateChannelIdForDialog(dialogId, topicId, dialogKey.story, lastMessageObject, chat != null ? chat.id : 0, chat == null ? dialogId : 0, isChannel, name));
+                } else {
+                    setNotificationChannel(mainNotification, builder, useSummaryNotification);
+                    inu_channelId = mainNotification.getChannelId();
+                }
             }
             FileLog.d("showExtraNotifications: holders.add " + dialogId);
             holders.add(new NotificationHolder(internalId, dialogId, dialogKey.story, topicId, name, user, chat, builder));
             wearNotificationsIds.put(dialogId, internalId);
+            inu_signatures.put(internalId, NotificationsHelper.computeNotificationSignature(inu_channelId, name, dialogKey.story ? null : messageObjects, dialogKey.story ? storyPushMessages.size() : 0, maxId, waitingForPasscode, avatarBitmap != null));
         }
 
         if (useSummaryNotification) {
             if (BuildVars.LOGS_ENABLED) {
                 FileLog.d("show summary with id " + notificationId);
+            }
+            if (Build.VERSION.SDK_INT >= 26) {
+                notificationBuilder.setChannelId(OTHER_NOTIFICATIONS_CHANNEL);
+                notificationBuilder.setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN);
+                mainNotification = notificationBuilder.build();
             }
             try {
                 notificationManager.notify(notificationId, mainNotification);
@@ -5808,6 +6033,7 @@ public class NotificationsController extends BaseController implements Notificat
             if (BuildVars.LOGS_ENABLED) {
                 FileLog.d("cancel notification id " + id);
             }
+            NotificationsHelper.removePostedSignature(currentAccount, id);
             notificationManager.cancel(id);
         }
 
@@ -5815,6 +6041,10 @@ public class NotificationsController extends BaseController implements Notificat
         FileLog.d("showExtraNotifications: holders.size()=" + holders.size());
         for (int a = 0, size = holders.size(); a < size; a++) {
             NotificationHolder holder = holders.get(a);
+            if (NotificationsHelper.shouldSkipNotify(currentAccount, holder.id, inu_signatures.get(holder.id))) {
+                FileLog.d("showExtraNotifications: holders["+a+"] skipped, unchanged");
+                continue;
+            }
             ids.clear();
             if (Build.VERSION.SDK_INT >= 29 && !DialogObject.isEncryptedDialog(holder.dialogId)) {
                 String shortcutId = createNotificationShortcut(holder.notification, holder.dialogId, holder.name, holder.user, holder.chat, personCache.get(holder.dialogId), !holder.story);
@@ -5824,10 +6054,12 @@ public class NotificationsController extends BaseController implements Notificat
             }
             FileLog.d("showExtraNotifications: holders["+a+"].call()");
             holder.call();
+            desu.inugram.helpers.NotificationDebugHelper.onNotificationPosted(holder.id, holder.dialogId);
             if (!unsupportedNotificationShortcut() && !ids.isEmpty()) {
                 ShortcutManagerCompat.removeDynamicShortcuts(ApplicationLoader.applicationContext, ids);
             }
         }
+        NotificationsHelper.saveWearNotificationIds(currentAccount, wearNotificationsIds);
     }
 
     private String cutLastName(String name) {
@@ -5861,7 +6093,7 @@ public class NotificationsController extends BaseController implements Notificat
             if (user1 != null) {
                 username = UserObject.getUserName(user1);
                 if (user1 != null && user1.photo != null && user1.photo.photo_small != null && user1.photo.photo_small.volume_id != 0 && user1.photo.photo_small.local_id != 0) {
-                    File file = getFileLoader().getPathToAttach(user1.photo.photo_small, true);
+                    File file = inu_getAvatarFile(user1.photo.photo_small, user1);
                     if (!file.exists()) {
                         file = null;
                         if (user1.photo.photo_big != null) {
@@ -5896,6 +6128,18 @@ public class NotificationsController extends BaseController implements Notificat
         return new Pair<>(storiesCount, hidden);
     }
 
+    // the system evicts cache files oldest-download-first (noatime), regardless of recent use
+    private File inu_getAvatarFile(TLRPC.FileLocation location, TLObject owner) {
+        File file = getFileLoader().getPathToAttach(location, true);
+        if (!file.exists()) {
+            ImageLocation imageLocation = ImageLocation.getForUserOrChat(currentAccount, owner, ImageLocation.TYPE_SMALL);
+            if (imageLocation != null && inu_pendingAvatarLoads.add(FileLoader.getAttachFileName(location))) {
+                getFileLoader().loadFile(imageLocation, owner, "jpg", FileLoader.PRIORITY_HIGH, 1);
+            }
+        }
+        return file;
+    }
+
     public static Person.Builder loadRoundAvatar(long dialogId, File avatar, Person.Builder personBuilder) {
         if (dialogId == UserObject.OAUTH) {
             personBuilder.setIcon(IconCompat.createWithResource(ApplicationLoader.applicationContext, R.drawable.ic_launcher_dr));
@@ -5920,8 +6164,8 @@ public class NotificationsController extends BaseController implements Notificat
                 });
                 IconCompat icon = IconCompat.createWithBitmap(bitmap);
                 personBuilder.setIcon(icon);
-            } catch (Throwable ignore) {
-
+            } catch (Throwable e) {
+                desu.inugram.helpers.NotificationDebugHelper.onAvatarDecodeFailed(dialogId, avatar, e);
             }
         }
         return personBuilder;

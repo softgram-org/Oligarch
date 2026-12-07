@@ -32,6 +32,7 @@ import java.util.List;
 public class CameraSession {
 
     public CameraInfo cameraInfo;
+    public boolean inu_attachRecorder;
     private String currentFlashMode;
     private OrientationEventListener orientationEventListener;
     private int lastOrientation = -1;
@@ -48,7 +49,7 @@ public class CameraSession {
     private int jpegOrientation;
     private boolean sameTakePictureOrientation;
     private boolean flipFront = true;
-    private float currentZoom;
+    public float currentZoom;
     private boolean optimizeForBarcode;
     private boolean useTorch;
     private boolean isRound;

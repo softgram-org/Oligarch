@@ -42,7 +42,7 @@ import android.text.TextPaint;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -304,6 +304,8 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
     public void setDelegate(FragmentContextViewDelegate fragmentContextViewDelegate) {
         delegate = fragmentContextViewDelegate;
     }
+
+    public boolean inu_flat;
 
     public CapsuleBlobDrawable getCapsuleBlobDrawable() {
         return capsuleBlobDrawable;
@@ -768,9 +770,9 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
                     if (messageObject.isMusic()) {
                         final Activity activity = AndroidUtilities.findActivity(getContext());
                         if (activity instanceof LaunchActivity) {
-                            new AudioPlayerAlert(activity, resourcesProvider).show();
+                            desu.inugram.helpers.player.Md3PlayerHelper.create(activity, resourcesProvider).show();
                         } else if (AndroidUtilities.isContextSafe(LaunchActivity.instance)) {
-                            new AudioPlayerAlert(LaunchActivity.instance, resourcesProvider).show();
+                            desu.inugram.helpers.player.Md3PlayerHelper.create(LaunchActivity.instance, resourcesProvider).show();
                         }
                     } else {
                         long dialogId = 0;
@@ -954,6 +956,9 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
     }
 
     private void showSpeedHint() {
+        if (desu.inugram.helpers.theme.NonIslandHelper.chatElements()) {
+            return;
+        }
         if (fragment != null && speedHintViewParent != null) {
             final HintView2 hint = speedHintView = new HintView2(getContext(), HintView2.DIRECTION_TOP)
                 .setMultilineText(true)
@@ -1195,6 +1200,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
             }
         }
         currentStyle = style;
+        desu.inugram.helpers.player.Md3PlayerHelper.onStyle(this, style == STYLE_AUDIO_PLAYER);
         frameLayout.setWillNotDraw(currentStyle != STYLE_INACTIVE_GROUP_CALL);
         if (style != STYLE_INACTIVE_GROUP_CALL) {
             notifyButtonEnabled = false;
@@ -1297,7 +1303,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
                 titleTextView.setLayoutParams(LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 36, Gravity.LEFT | Gravity.TOP, 37, 0, (isSideMenued ? 64 : 0) + 36, 0));
                 createPlaybackSpeedButton();
                 if (playbackSpeedButton != null) {
-                    playbackSpeedButton.setVisibility(VISIBLE);
+                    playbackSpeedButton.setVisibility(desu.inugram.helpers.player.Md3PlayerHelper.isBarActive(this) ? INVISIBLE : VISIBLE);
                     playbackSpeedButton.setTag(1);
                 }
                 closeButton.setContentDescription(getString(R.string.AccDescrClosePlayer));
@@ -1375,7 +1381,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
             importingImageView.setVisibility(GONE);
             importingImageView.stopAnimation();
             Theme.getFragmentContextViewWavesDrawable().addParent(this);
-            capsuleBlobDrawable.start();
+            if (!inu_flat) capsuleBlobDrawable.start();
             invalidate();
 
             for (int i = 0; i < 2; i++) {
@@ -1631,6 +1637,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
     float micAmplitude;
 
     public int getStyleHeight() {
+        if (desu.inugram.helpers.player.Md3PlayerHelper.isBarActive(this)) return desu.inugram.helpers.player.Md3PlayerHelper.BAR_HEIGHT_DP;
         return currentStyle == STYLE_INACTIVE_GROUP_CALL ? 48 : 36;
     }
 
@@ -1854,7 +1861,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
             }
         }
         boolean wasVisible = visible;
-        if (messageObject == null || messageObject.getId() == 0 || messageObject.isVideo()) {
+        if (messageObject == null || messageObject.getId() == 0 || messageObject.isVideo() || desu.inugram.helpers.player.Md3PlayerHelper.hidesContextPlayer(fragment, messageObject)) {
             lastMessageObject = null;
             boolean callAvailable = supportsCalls && VoIPService.getSharedInstance() != null && !VoIPService.getSharedInstance().isHangingUp() && VoIPService.getSharedInstance().getCallState() != VoIPService.STATE_WAITING_INCOMING && !GroupCallPip.isShowing();
             if (!isPlayingVoice() && !callAvailable && chatActivity != null && !GroupCallPip.isShowing()) {
@@ -1925,7 +1932,8 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
                 return;
             }
             int prevStyle = currentStyle;
-            updateStyle(STYLE_AUDIO_PLAYER);
+            updateStyle(STYLE_AUDIO_PLAYER, desu.inugram.helpers.player.Md3PlayerHelper.barChanged(this));
+            desu.inugram.helpers.player.Md3PlayerHelper.syncBar(this, resourcesProvider);
             if (create && topPadding == 0) {
                 setTopPadding(AndroidUtilities.dp2(getStyleHeight()));
                 if (delegate != null) {
@@ -2675,15 +2683,15 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
             float progress = topPadding / dp((getStyleHeight()));
 
             if (collapseTransition) {
-                Theme.getFragmentContextViewWavesDrawable().draw(0, 0 + extraHeight, getMeasuredWidth(), getMeasuredHeight(), canvas, null, Math.min(progress, (1f - collapseProgress)));
+                Theme.getFragmentContextViewWavesDrawable().draw(0, 0 + extraHeight, getMeasuredWidth(), getMeasuredHeight(), canvas, null, Math.min(progress, (1f - collapseProgress)), inu_flat ? 0 : dp(18));
             } else {
-                Theme.getFragmentContextViewWavesDrawable().draw(0, 0, getMeasuredWidth(), getMeasuredHeight(), canvas, this, progress);
+                Theme.getFragmentContextViewWavesDrawable().draw(0, 0, getMeasuredWidth(), getMeasuredHeight(), canvas, this, progress, inu_flat ? 0 : dp(18));
             }
             invalidate();
         }
         super.dispatchDraw(canvas);
 
-        if (currentStyle == STYLE_AUDIO_PLAYER) {
+        if (currentStyle == STYLE_AUDIO_PLAYER && !desu.inugram.helpers.player.Md3PlayerHelper.isBarActive(this)) {
             MessageObject playingMessageObject = MediaController.getInstance().getPlayingMessageObject();
             if (playingMessageObject != null) {
                 final float left = -dpf2(1);

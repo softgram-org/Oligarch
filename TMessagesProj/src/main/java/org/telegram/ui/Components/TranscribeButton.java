@@ -76,7 +76,6 @@ public class TranscribeButton {
     private Rect bounds, pressBounds;
     private boolean clickedToOpen = false;
 
-    private boolean premium;
     private boolean isOpen, shouldBeOpen;
 
     public TranscribeButton(ChatMessageCell parent, SeekBarWaveform seekBar) {
@@ -90,6 +89,7 @@ public class TranscribeButton {
         outIconDrawable = new RLottieDrawable(R.raw.transcribe_out, dp(26), dp(26));
         outIconDrawable.setCurrentFrame(0);
         outIconDrawable.setCallback(parent);
+        outIconDrawable.setMasterParent(parent);
         outIconDrawable.setOnFinishCallback(() -> {
             outIconDrawable.stop();
             inIconDrawable.stop();
@@ -112,10 +112,22 @@ public class TranscribeButton {
 
         this.isOpen = false;
         this.shouldBeOpen = false;
-        premium = parent.getMessageObject() != null && UserConfig.getInstance(parent.getMessageObject().currentAccount).isPremium();
 
         loadingFloat = new AnimatedFloat(parent, 250, CubicBezierInterpolator.EASE_OUT_QUINT);
         animatedDrawLock = new AnimatedFloat(parent, 250, CubicBezierInterpolator.EASE_OUT_QUINT);
+    }
+
+    // inu: this replaces a `premium` field that was captured once in the constructor. The
+    // AI transcription toggle can be flipped while a chat is open, and cells built before the
+    // switch kept the old answer - so the button went on offering Telegram's Premium upsell for a
+    // feature the user had just made free for themselves. Read live instead; it is three cheap
+    // reads per tap, not per frame.
+    private boolean inu_unlocked() {
+        if (desu.inugram.InuConfig.AI_TRANSCRIBE_ENABLED.getValue()) {
+            return true;
+        }
+        return parent != null && parent.getMessageObject() != null
+            && UserConfig.getInstance(parent.getMessageObject().currentAccount).isPremium();
     }
 
     public void setLock(boolean drawLock, boolean animated) {
@@ -209,7 +221,7 @@ public class TranscribeButton {
         boolean processClick, toOpen = !shouldBeOpen;
         if (!shouldBeOpen) {
             processClick = !loading;
-            if ((premium || canTranscribeTrial(parent.getMessageObject()) || useLocal(parent.getMessageObject())) && parent.getMessageObject().isSent()) {
+            if ((inu_unlocked() || canTranscribeTrial(parent.getMessageObject()) || useLocal(parent.getMessageObject())) && parent.getMessageObject().isSent()) {
                 setLoading(true, true);
             }
         } else {
@@ -223,7 +235,7 @@ public class TranscribeButton {
         }
         pressed = false;
         if (processClick) {
-            if (!premium && toOpen) {
+            if (!inu_unlocked() && toOpen) {
                 if (canTranscribeTrial(parent.getMessageObject()) || useLocal(parent.getMessageObject()) || parent.getMessageObject() != null && parent.getMessageObject().messageOwner != null && !TextUtils.isEmpty(parent.getMessageObject().messageOwner.voiceTranscription)) {
                     transcribePressed(parent.getMessageObject(), toOpen, parent.getDelegate());
                 } else {
@@ -249,7 +261,7 @@ public class TranscribeButton {
     }
 
     public void setColor(int color, int grayColor, boolean isOut, float bgBack) {
-        boolean disabled = !premium;
+        boolean disabled = !inu_unlocked();
 //        if (disabled) {
 //            color = ColorUtils.blendARGB(color, grayColor, isOut ? .6f : .8f);
 //            color = ColorUtils.setAlphaComponent(color, (int) (Color.alpha(color) * .6f));
@@ -665,6 +677,9 @@ public class TranscribeButton {
     }
 
     public static boolean isTranscribing(MessageObject messageObject) {
+        if (desu.inugram.helpers.chat.TranscribeHelper.isTranscribing(messageObject)) {
+            return true;
+        }
         return (
             (transcribeOperationsByDialogPosition != null && (transcribeOperationsByDialogPosition.containsValue(messageObject) || transcribeOperationsByDialogPosition.containsKey((Integer) reqInfoHash(messageObject)))) ||
             (transcribeOperationsById != null && messageObject != null && messageObject.messageOwner != null && transcribeOperationsById.containsKey(messageObject.messageOwner.voiceTranscriptionId))
@@ -688,7 +703,7 @@ public class TranscribeButton {
                 AndroidUtilities.runOnUIThread(() -> {
                     NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject, null, null, (Boolean) true, (Boolean) true);
                 });
-            } else if (useLocal(messageObject)) {
+            } else if (!desu.inugram.helpers.chat.TranscribeHelper.shouldUseCustomTranscribe(account) && useLocal(messageObject)) {
                 // [DICTATION] the model isn't here and won't download by itself (auto-download off for this network):
                 // nothing would transcribe — the speech settings instead, where it's downloaded by hand
                 final org.telegram.ui.Dictation.DictationAsr.Route route = org.telegram.ui.Dictation.DictationAsr.route(
@@ -701,6 +716,10 @@ public class TranscribeButton {
             } else if (isSecret(messageObject)) {
                 localFailed(messageObject); // nothing to ask the server about: it has no such message
             } else {
+                if (desu.inugram.helpers.chat.TranscribeHelper.shouldUseCustomTranscribe(account)) {
+                    desu.inugram.helpers.chat.TranscribeHelper.transcribe(account, messageObject, delegate);
+                    return;
+                }
                 if (BuildVars.LOGS_ENABLED) {
                     FileLog.d("sending Transcription request, msg_id=" + messageId + " dialog_id=" + dialogId);
                 }
@@ -1211,6 +1230,9 @@ public class TranscribeButton {
     }
 
     public static boolean showTranscribeLock(MessageObject messageObject) {
+        if (desu.inugram.InuConfig.AI_TRANSCRIBE_ENABLED.getValue()) {
+            return false;
+        }
         if (messageObject == null || messageObject.messageOwner == null) {
             return false;
         }

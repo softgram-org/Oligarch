@@ -94,6 +94,9 @@ public class BotHelpCell extends View {
 
     private boolean animating;
 
+    public Runnable inu_onPhotoClick;
+    private boolean inu_photoPressed;
+
     public interface BotHelpCellDelegate {
         void didPressUrl(String url);
     }
@@ -242,6 +245,10 @@ public class BotHelpCell extends View {
         }
     }
 
+    public ImageReceiver inu_getPhotoImage() {
+        return isPhotoVisible && !"setup".equals(currentPhotoKey) ? imageReceiver : null;
+    }
+
     public CharSequence getText() {
         if (textLayout == null) {
             return null;
@@ -253,6 +260,19 @@ public class BotHelpCell extends View {
     public boolean onTouchEvent(MotionEvent event) {
         float x = event.getX();
         float y = event.getY();
+
+        if (event.getAction() == MotionEvent.ACTION_DOWN) {
+            inu_photoPressed = inu_onPhotoClick != null && inu_getPhotoImage() != null && imageReceiver.isInsideImage(x - getSideMenuWidth() / 2f, y);
+        }
+        if (inu_photoPressed) {
+            if (event.getAction() == MotionEvent.ACTION_UP) {
+                inu_onPhotoClick.run();
+            }
+            if (event.getAction() == MotionEvent.ACTION_UP || event.getAction() == MotionEvent.ACTION_CANCEL) {
+                inu_photoPressed = false;
+            }
+            return true;
+        }
 
         boolean result = false;
         if (textLayout != null) {

@@ -76,6 +76,7 @@ import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.ItemTouchHelper;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
+import desu.inugram.helpers.theme.NonIslandHelper;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.AnimationNotificationsLocker;
@@ -450,7 +451,22 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             for (int i = 0; i < mediaPages.length; i++) {
                 updateFastScrollVisibility(mediaPages[i], true);
             }
+            if (scrollSlidingTextTabStrip != null && scrollSlidingTextTabStrip.inu_pill != null) {
+                scrollSlidingTextTabStrip.inu_pill.setDocked(pinnedToTop);
+            }
         }
+    }
+
+    public boolean inu_tabsPillMode() {
+        return viewType == VIEW_TYPE_PROFILE_ACTIVITY && NonIslandHelper.sharedMediaTabs();
+    }
+
+    public int inu_dockOffset() {
+        return inu_tabsPillMode() ? dp(7) : 0;
+    }
+
+    private boolean inu_flatTabBar() {
+        return NonIslandHelper.sharedMediaTabs() && !inu_tabsPillMode();
     }
 
     @Override
@@ -753,6 +769,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
     private ActionBarMenuItem gotoItem;
     private ActionBarMenuItem pinItem;
     private ActionBarMenuItem unpinItem;
+    private desu.inugram.helpers.chat.ChatActionsHelper.SelectionMenu inu_selectionMenu;
     private int searchItemState;
     private Drawable pinnedHeaderShadowDrawable;
     private boolean ignoreSearchCollapse;
@@ -1349,8 +1366,6 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                     if (message.getId() == messageObject.getId()) {
                         imageReceiver = cell.imageReceiver;
                         cell.getLocationInWindow(coords);
-                        coords[0] += Math.round(cell.imageReceiver.getImageX());
-                        coords[1] += Math.round(cell.imageReceiver.getImageY());
                     }
                 } else if (view instanceof SharedDocumentCell) {
                     SharedDocumentCell cell = (SharedDocumentCell) view;
@@ -1380,7 +1395,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                     object.viewX = coords[0];
                     object.viewY = coords[1] - (Build.VERSION.SDK_INT >= 21 ? 0 : AndroidUtilities.statusBarHeight);
                     object.parentView = listView;
-                    object.animatingImageView = mediaPages[0].animatingImageView;
+                    object.animatingImageView = null; // inu: matching photo-viewer-keyboard-dismiss
                     mediaPages[0].listView.getLocationInWindow(coords);
                     object.animatingImageViewYOffset = -coords[1];
                     object.imageReceiver = imageReceiver;
@@ -1606,6 +1621,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
     private SharedMediaPreloader sharedMediaPreloader;
 
     private final static int forward = 100;
+    private final static int inu_saveFiles = 1905;
     private final static int delete = 101;
     private final static int gotochat = 102;
     private final static int pin = 103;
@@ -1618,6 +1634,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
     private boolean maybeStartTracking;
     private int startedTrackingX;
     private int startedTrackingY;
+    private float inu_additionalOffset;
     private VelocityTracker velocityTracker;
 
     protected boolean isActionModeShowed;
@@ -1645,10 +1662,17 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
     private final NotificationCenter.ObserversGroup observersGroup;
 
     public SharedMediaLayout(Context context, long did, SharedMediaPreloader preloader, int commonGroupsCount, ArrayList<Integer> sortedUsers, TLRPC.ChatFull chatInfo, TLRPC.UserFull userInfo, int initialTab, int initialStoryAlbumId, BaseFragment parent, Delegate delegate, int viewType, Theme.ResourcesProvider resourcesProvider, BlurredBackgroundDrawableViewFactory iBlur3FactoryLiquidGlass) {
+        this(context, did, preloader, commonGroupsCount, sortedUsers, chatInfo, userInfo, initialTab, initialStoryAlbumId, parent, delegate, viewType, resourcesProvider, iBlur3FactoryLiquidGlass, null);
+    }
+
+    private final BlurredBackgroundDrawableViewFactory inu_frostedFactory;
+
+    public SharedMediaLayout(Context context, long did, SharedMediaPreloader preloader, int commonGroupsCount, ArrayList<Integer> sortedUsers, TLRPC.ChatFull chatInfo, TLRPC.UserFull userInfo, int initialTab, int initialStoryAlbumId, BaseFragment parent, Delegate delegate, int viewType, Theme.ResourcesProvider resourcesProvider, BlurredBackgroundDrawableViewFactory iBlur3FactoryLiquidGlass, BlurredBackgroundDrawableViewFactory inu_frostedFactory) {
         super(context);
 
         iBlur3SourceColor = new GlassSourceColor();
         iBlur3SourceColor.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
+        this.inu_frostedFactory = inu_frostedFactory != null ? inu_frostedFactory : new BlurredBackgroundDrawableViewFactory(iBlur3SourceColor);
 
         if (iBlur3FactoryLiquidGlass == null) {
             iBlur3FactoryLiquidGlass = new BlurredBackgroundDrawableViewFactory(iBlur3SourceColor);
@@ -1666,12 +1690,16 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         int[] mediaCount = preloader.getLastMediaCount();
         topicId = sharedMediaPreloader.topicId;
         hasMedia = new int[]{mediaCount[0], mediaCount[1], mediaCount[2], mediaCount[3], mediaCount[4], mediaCount[5], topicId == 0 ? commonGroupsCount : 0, mediaCount[7], mediaCount[8]};
-        final TLRPC.ProfileTab main_tab;
+        TLRPC.ProfileTab main_tab;
         if (userInfo != null) {
             main_tab = userInfo.main_tab;
         } else if (chatInfo != null) {
             main_tab = chatInfo.main_tab;
         } else {
+            main_tab = null;
+        }
+        final boolean inuPreferMediaTab = desu.inugram.helpers.profile.ProfileHelper.preferMediaTab() && !isStoriesView();
+        if (inuPreferMediaTab) {
             main_tab = null;
         }
         if (initialTab == TAB_GIFTS || initialTab == TAB_RECOMMENDED_CHANNELS || initialTab == TAB_SAVED_DIALOGS || initialTab == TAB_COMMON_GROUPS) {
@@ -1680,7 +1708,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             this.initialTab = TAB_BOT_PREVIEWS;
         } else if (userInfo != null && userInfo.bot_info != null && userInfo.bot_info.has_preview_medias) {
             this.initialTab = TAB_STORIES;
-        } else if (main_tab instanceof TLRPC.TL_profileTabPosts && (userInfo != null && userInfo.stories_pinned_available || chatInfo != null && chatInfo.stories_pinned_available || isStoriesView())) {
+        } else if (main_tab instanceof TLRPC.TL_profileTabPosts && (isStoriesView() || !desu.inugram.InuConfig.HIDE_PROFILE_STORIES_TAB.getValue()) && (userInfo != null && userInfo.stories_pinned_available && !desu.inugram.helpers.security.ParanoiaHelper.hidesStoriesOf(parent.getCurrentAccount(), userInfo.id) || chatInfo != null && chatInfo.stories_pinned_available || isStoriesView())) {
             this.initialTab = TAB_STORIES;
         } else if (main_tab instanceof TLRPC.TL_profileTabGifts && (userInfo != null && userInfo.stargifts_count > 0 || chatInfo != null && chatInfo.stargifts_count > 0)) {
             this.initialTab = TAB_GIFTS;
@@ -1694,9 +1722,9 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             this.initialTab = TAB_AUDIO;
         } else if (main_tab instanceof TLRPC.TL_profileTabVoice && (hasMedia[2] == -1 || hasMedia[2] > 0)) {
             this.initialTab = TAB_VOICE;
-        } else if (userInfo != null && userInfo.stories_pinned_available || chatInfo != null && chatInfo.stories_pinned_available || isStoriesView()) {
+        } else if (!inuPreferMediaTab && (userInfo != null && userInfo.stories_pinned_available && !desu.inugram.helpers.security.ParanoiaHelper.hidesStoriesOf(parent.getCurrentAccount(), userInfo.id) || chatInfo != null && chatInfo.stories_pinned_available || isStoriesView())) {
             this.initialTab = getInitialTab();
-        } else if (userInfo != null && userInfo.stargifts_count > 0 || chatInfo != null && chatInfo.stargifts_count > 0) {
+        } else if (!inuPreferMediaTab && (userInfo != null && userInfo.stargifts_count > 0 || chatInfo != null && chatInfo.stargifts_count > 0)) {
             this.initialTab = TAB_GIFTS;
         } else if (initialTab != -1 && topicId == 0) {
             this.initialTab = initialTab;
@@ -2025,6 +2053,9 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             if (!isStoriesView()) {
                 gotoItem = createActionModeItem(context, gotochat, R.drawable.msg_message, getString(R.string.AccDescrGoToMessage));
                 forwardItem = createActionModeItem(context, forward, R.drawable.msg_forward, getString(R.string.Forward));
+                if (desu.inugram.InuConfig.SAVE_SELECTED_FILES.getValue()) {
+                    createActionModeItem(context, inu_saveFiles, R.drawable.msg_download, getString(R.string.SaveToDownloads));
+                }
             }
 
             pinItem = createActionModeItem(context, pin, R.drawable.msg_pin, getString(R.string.PinMessage));
@@ -2036,6 +2067,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             updateForwardItem();
         }
         deleteItem = createActionModeItem(context, delete, R.drawable.msg_delete, getString("Delete", R.string.Delete));
+        inu_selectionMenu = desu.inugram.helpers.chat.ChatActionsHelper.createSharedMediaMenu(this, profileActivity, dialog_id, topicId, selectedFiles, actionModeLayout, actionModeViews, v -> onActionBarItemClick(v, forward));
 
         photoVideoAdapter = new SharedPhotoVideoAdapter(context) {
             @Override
@@ -2076,7 +2108,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             savedMessagesContainer.chatActivity.setSavedDialog(dialog_id);
             savedMessagesContainer.chatActivity.reversed = true;
             savedMessagesContainer.setClipToOutline(true);
-            savedMessagesContainer.setOutlineProvider(new ViewOutlineProvider() {
+            savedMessagesContainer.setOutlineProvider(inu_flatTabBar() ? null : new ViewOutlineProvider() {
                 @Override
                 public void getOutline(View view, Outline outline) {
                     outline.setRoundRect(0, 0, view.getWidth(), view.getHeight() + dp(24), dp(24));
@@ -2207,9 +2239,6 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                     if (messageObject == null) return false;
                     final int loadIndex = messageObject.getDialogId() == dialog_id ? 0 : 1;
                     if (selectedFiles[loadIndex].indexOfKey(messageObject.getId()) < 0) {
-                        if (selectedFiles[0].size() + selectedFiles[1].size() >= 100) {
-                            return false;
-                        }
                         selectedFiles[loadIndex].put(messageObject.getId(), messageObject);
                         if (!messageObject.canDeleteMessage(false, null)) {
                             cantDeleteMessagesCount++;
@@ -2892,7 +2921,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                     if (view instanceof SharedPhotoVideoCell2) {
                         SharedPhotoVideoCell2 cell = (SharedPhotoVideoCell2) view;
                         final int position = mediaPage.animationSupportingListView.getChildAdapterPosition(cell), spanCount = mediaPage.animationSupportingLayoutManager.getSpanCount();
-                        cell.isTop = position < spanCount;
+                        cell.isTop = position < spanCount && !inu_flatTabBar();
                         cell.isFirst = position % spanCount == 0;
                         cell.isLast = position % spanCount == spanCount - 1;
                         outRect.left = 0;
@@ -2925,7 +2954,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                     } else if (view instanceof SharedPhotoVideoCell2) {
                         SharedPhotoVideoCell2 cell = (SharedPhotoVideoCell2) view;
                         final int position = mediaPage.listView.getChildAdapterPosition(cell), spanCount = mediaPage.layoutManager.getSpanCount();
-                        cell.isTop = position < spanCount;
+                        cell.isTop = position < spanCount && !inu_flatTabBar();
                         cell.isFirst = position % spanCount == 0;
                         cell.isLast = position % spanCount == spanCount - 1;
                         outRect.left = 0;
@@ -3500,7 +3529,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             topPanelLayout.setViewVisible(fragmentContextViewWrapper, true, false);
             topPanelLayout.setOnAnimatedHeightChangedListener(() -> {
                 // the player is above the tabs: the tabs and everything under them go down by its glass and the gap
-                topLayoutPadding = (int) topPanelLayout.getAnimatedHeightWithPadding(PILLS_GAP);
+                topLayoutPadding = (int) topPanelLayout.getAnimatedHeightWithPadding(inu_flatTabBar() ? 0 : PILLS_GAP);
                 applyTopPanelOffset();
 
                 if (giftsContainer != null) {
@@ -3518,9 +3547,16 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                             );
                             final int paddingTopNew = page.listView.getPaddingTop();
                             final int scroll = paddingTopOld - paddingTopNew;
-                            AndroidUtilities.doOnLayout(page.listView, () -> page.listView.scrollBy(0, scroll));
+                            AndroidUtilities.doOnLayout(page.listView, () -> { if (page.listView.computeVerticalScrollOffset() > 0) page.listView.scrollBy(0, scroll); });
+                            if (page.progressView != null) {
+                                updateProgressViewLayout(page);
+                            }
                         }
                     }
+                }
+                if (savedMessagesContainer != null && savedMessagesContainer.getParent() instanceof MediaPage) {
+                    ((FrameLayout.LayoutParams) savedMessagesContainer.getLayoutParams()).topMargin = pagesTabsTop + dp(48 + 8) + topLayoutPadding;
+                    savedMessagesContainer.requestLayout();
                 }
                 // SharedMediaLayout.this.setPadding(0, , 0, 0);
             });
@@ -3531,10 +3567,14 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                 }
             };
             fragmentContextViewWrapper.addView(fragmentContextView);
+            if (inu_flatTabBar()) {
+                topPanelLayout.inu_classicBackground = new desu.inugram.ui.ClassicBarDrawable(this.inu_frostedFactory, topPanelLayout, resourcesProvider);
+                topPanelLayout.setPadding(0, 0, 0, 0);
+            }
             topPanelLayout.setCallFragmentContextView(fragmentContextView);
             // its glass where the glass of the tabs is without it, 6dp from the sides of the screen (the layout's own
             // background is 4dp from its sides, inset by 7dp)
-            addView(topPanelLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, -5, 0, -5, 0));
+            addView(topPanelLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, inu_flatTabBar() ? 0 : -5, 0, inu_flatTabBar() ? 0 : -5, 0));
 
             fragmentContextView.setDelegate((start, show) -> {
                 if (!start) {
@@ -3553,6 +3593,12 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             scrollSlidingTextTabStrip.setOpen(false);
             // the glass of the tabs (inset by its padding) 6dp from the sides of the screen
             addView(scrollSlidingTextTabStrip, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 50, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 6 - TABS_GLASS_INSET_DP, 0, 6 - TABS_GLASS_INSET_DP, 0));
+            if (inu_flatTabBar()) {
+                scrollSlidingTextTabStrip.setLayoutParams(LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 44, Gravity.LEFT | Gravity.TOP, 0, 0, 0, 0));
+                scrollSlidingTextTabStrip.inu_makeNonIsland(new desu.inugram.ui.ClassicBarDrawable(this.inu_frostedFactory, scrollSlidingTextTabStrip, resourcesProvider));
+            } else if (inu_tabsPillMode()) {
+                desu.inugram.ui.TabsPillDrawer.attach(scrollSlidingTextTabStrip, this.inu_frostedFactory, resourcesProvider);
+            }
             searchTagsList = new SearchTagsList(getContext(), profileActivity, profileActivity.getCurrentAccount(), includeSavedDialogs() ? 0 : dialog_id, resourcesProvider) {
                 @Override
                 protected boolean setFilter(ReactionsLayoutInBubble.VisibleReaction reaction) {
@@ -3713,7 +3759,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             for (Integer id1 : ids) {
                 if (id1 > 0) {
                     MessageObject msg = selectedFiles[a].get(id1);
-                    if (msg != null && msg.messageOwner != null && msg.messageOwner.noforwards) {
+                    if (msg != null && msg.messageOwner != null && desu.inugram.helpers.restrictions.RestrictedFeaturesHelper.noforwards(msg.messageOwner)) {
                         hasNoforwardsMessage = true;
                         break;
                     }
@@ -5082,6 +5128,11 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
     }
 
     public void onActionBarItemClick(View v, int id) {
+        if (id == inu_saveFiles) {
+            desu.inugram.helpers.chat.SaveSelectedFilesHelper.save(profileActivity, selectedFiles);
+            closeActionMode(false);
+            return;
+        }
         if (id == delete) {
             if (isAnyStoryPageType(getSelectedTab()) || getSelectedTab() == TAB_BOT_PREVIEWS) {
                 if (selectedFiles[0] != null) {
@@ -5202,6 +5253,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                 cantDeleteMessagesCount = 0;
             }, null, resourcesProvider);
         } else if (id == forward) {
+            desu.inugram.helpers.chat.ChatHelper.clearForwardFlags();
             if (userInfo != null) {
                 if (profileActivity.getMessagesController().isUserNoForwards(userInfo)) {
                     if (fwdRestrictedHint != null) {
@@ -5263,8 +5315,9 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                         if (message != null) {
                             profileActivity.getSendMessagesHelper().sendMessage(SendMessagesHelper.SendMessageParams.of(message.toString(), did, null, null, null, true, null, null, null, true, 0, 0, null, false));
                         }
-                        profileActivity.getSendMessagesHelper().sendMessage(fmessages, did, false, false, true, 0, 0);
+                        profileActivity.getSendMessagesHelper().sendMessage(fmessages, did, desu.inugram.helpers.chat.ChatHelper.pendingHideAuthor, desu.inugram.helpers.chat.ChatHelper.pendingHideCaption, true, 0, 0);
                     }
+                    desu.inugram.helpers.chat.ChatHelper.clearForwardFlags();
                     fragment1.finishFragment();
                     UndoView undoView = null;
                     if (profileActivity instanceof ProfileActivity) {
@@ -5525,7 +5578,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         maybeStartTracking = false;
         startedTracking = true;
         onTabScroll(true);
-        startedTrackingX = (int) ev.getX();
+        startedTrackingX = (int) (ev.getX() + inu_additionalOffset);
         setHeaderEnabled(false);
         scrollSlidingTextTabStrip.setEnabled(false);
         mediaPages[1].selectedType = id;
@@ -5582,6 +5635,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         if (heightSize == 0) {
             heightSize = MeasureSpec.getSize(heightMeasureSpec);
         }
+        heightSize += inu_dockOffset();
 
         setMeasuredDimension(widthSize, heightSize);
 
@@ -5651,10 +5705,56 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
 
     private boolean disableScrolling;
 
-    @Override
+    private void inu_swapMediaPages() {
+        MediaPage tempPage = mediaPages[0];
+        mediaPages[0] = mediaPages[1];
+        mediaPages[1] = tempPage;
+        selectTabWithId(mediaPages[0].selectedType, 1.0f);
+    }
+
     public boolean onTouchEvent(MotionEvent ev) {
         if (disableScrolling) {
             return false;
+        }
+        if (ev != null && ev.getAction() == MotionEvent.ACTION_DOWN && tabsAnimationInProgress
+                && !isInPinchToZoomTouchMode
+                && (profileActivity.getParentLayout() == null || !profileActivity.getParentLayout().checkTransitionAnimation())
+                && ev.getY() >= pagesTabsTop + dp(48 + 42)) {
+            if (velocityTracker == null) {
+                velocityTracker = VelocityTracker.obtain();
+            } else {
+                velocityTracker.clear();
+            }
+            velocityTracker.addMovement(ev);
+            startedTracking = true;
+            startedTrackingPointerId = ev.getPointerId(0);
+            startedTrackingX = (int) ev.getX();
+            startedTrackingY = (int) ev.getY();
+            if (animatingForward) {
+                if (startedTrackingX < mediaPages[0].getMeasuredWidth() + mediaPages[0].getTranslationX()) {
+                    inu_additionalOffset = mediaPages[0].getTranslationX();
+                } else {
+                    inu_swapMediaPages();
+                    animatingForward = false;
+                    inu_additionalOffset = mediaPages[0].getTranslationX();
+                }
+            } else {
+                if (startedTrackingX < mediaPages[1].getMeasuredWidth() + mediaPages[1].getTranslationX()) {
+                    inu_swapMediaPages();
+                    animatingForward = true;
+                    inu_additionalOffset = mediaPages[0].getTranslationX();
+                } else {
+                    inu_additionalOffset = mediaPages[0].getTranslationX();
+                }
+            }
+            if (tabsAnimation != null) {
+                tabsAnimation.removeAllListeners();
+                tabsAnimation.cancel();
+                tabsAnimation = null;
+            }
+            tabsAnimationInProgress = false;
+            getParent().requestDisallowInterceptTouchEvent(true);
+            return true;
         }
         if (profileActivity.getParentLayout() != null && !profileActivity.getParentLayout().checkTransitionAnimation() && !checkTabsAnimationInProgress() && !isInPinchToZoomTouchMode) {
             if (ev != null) {
@@ -5668,13 +5768,14 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                 }
             }
             if (ev != null && ev.getAction() == MotionEvent.ACTION_DOWN && !startedTracking && !maybeStartTracking && ev.getY() >= pagesTabsTop + dp(48 + 42)) {
+                inu_additionalOffset = 0;
                 startedTrackingPointerId = ev.getPointerId(0);
                 maybeStartTracking = true;
                 startedTrackingX = (int) ev.getX();
                 startedTrackingY = (int) ev.getY();
                 velocityTracker.clear();
             } else if (ev != null && ev.getAction() == MotionEvent.ACTION_MOVE && ev.getPointerId(0) == startedTrackingPointerId) {
-                int dx = (int) (ev.getX() - startedTrackingX);
+                int dx = (int) (ev.getX() - startedTrackingX + inu_additionalOffset);
                 int dy = Math.abs((int) ev.getY() - startedTrackingY);
                 if (startedTracking && (animatingForward && dx > 0 || !animatingForward && dx < 0)) {
                     if (!prepareForMoving(ev, dx < 0)) {
@@ -5685,6 +5786,10 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                         mediaPages[1].setTranslationX(animatingForward ? mediaPages[0].getMeasuredWidth() : -mediaPages[0].getMeasuredWidth());
                         selectTabWithId(mediaPages[1].selectedType, 0);
                         onTabProgress(getTabProgress());
+                        if (inu_additionalOffset != 0) {
+                            inu_additionalOffset = 0;
+                            getParent().requestDisallowInterceptTouchEvent(false);
+                        }
                     }
                 }
                 if (maybeStartTracking && !startedTracking) {
@@ -5750,7 +5855,24 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         if (startedTracking) {
             float x = mediaPages[0].getX();
             tabsAnimation = new AnimatorSet();
-            backAnimation = Math.abs(x) < mediaPages[0].getMeasuredWidth() / 3.0f && (Math.abs(velX) < 3500 || Math.abs(velX) < Math.abs(velY));
+            if (inu_additionalOffset != 0) {
+                if (Math.abs(velX) > 1500) {
+                    backAnimation = animatingForward ? velX > 0 : velX < 0;
+                } else if (desu.inugram.helpers.SwipeSensitivity.isEnabled()) {
+                    float completionDistance = desu.inugram.helpers.SwipeSensitivity.adjustPixelCompletion(mediaPages[0].getMeasuredWidth() / 2.0f);
+                    if (animatingForward) {
+                        backAnimation = mediaPages[1].getX() > mediaPages[0].getMeasuredWidth() - completionDistance;
+                    } else {
+                        backAnimation = mediaPages[0].getX() < completionDistance;
+                    }
+                } else if (animatingForward) {
+                    backAnimation = mediaPages[1].getX() > (mediaPages[0].getMeasuredWidth() >> 1);
+                } else {
+                    backAnimation = mediaPages[0].getX() < (mediaPages[0].getMeasuredWidth() >> 1);
+                }
+            } else {
+                backAnimation = Math.abs(x) < desu.inugram.helpers.SwipeSensitivity.adjustPixelCompletion(mediaPages[0].getMeasuredWidth() / 3.0f) && (Math.abs(velX) < 3500 || Math.abs(velX) < Math.abs(velY));
+            }
             float dx;
             ValueAnimator invalidate = ValueAnimator.ofFloat(0, 1);
             invalidate.addUpdateListener(anm -> onTabProgress(getTabProgress()));
@@ -5965,6 +6087,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
     }
 
     private void updateStoriesPinButton() {
+        desu.inugram.helpers.chat.ChatActionsHelper.updateSelectionMenu(inu_selectionMenu);
         if (isBot()) {
             if (pinItem != null) {
                 pinItem.setVisibility(View.GONE);
@@ -6649,7 +6772,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             }
         }
         if (info != null && (stories_pinned_available != info.stories_pinned_available)) {
-            if (scrollSlidingTextTabStrip != null) {
+            if (scrollSlidingTextTabStrip != null && (!desu.inugram.helpers.profile.ProfileHelper.preferMediaTab() || isStoriesView())) {
                 scrollSlidingTextTabStrip.setInitialTabId(isArchivedOnlyStoriesView() ? TAB_ARCHIVED_STORIES : TAB_STORIES);
             }
             updateTabs(true);
@@ -6658,10 +6781,10 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
     }
 
     public void setUserInfo(TLRPC.UserFull userInfo) {
-        boolean stories_pinned_available = this.userInfo != null && this.userInfo.stories_pinned_available;
+        boolean stories_pinned_available = this.userInfo != null && this.userInfo.stories_pinned_available && !desu.inugram.helpers.security.ParanoiaHelper.hidesStoriesOf(profileActivity.getCurrentAccount(), this.userInfo.id);
         this.userInfo = userInfo;
         updateTabs(true);
-        if (userInfo != null && (stories_pinned_available != userInfo.stories_pinned_available)) {
+        if (userInfo != null && (stories_pinned_available != (userInfo.stories_pinned_available && !desu.inugram.helpers.security.ParanoiaHelper.hidesStoriesOf(profileActivity.getCurrentAccount(), userInfo.id))) && (!desu.inugram.helpers.profile.ProfileHelper.preferMediaTab() || isStoriesView())) {
             scrollToPage(TAB_STORIES);
         }
     }
@@ -6738,6 +6861,29 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         }
     }
 
+    public void inu_selectAllLoaded() {
+        final int type = mediaPages[0].selectedType;
+        if (!isActionModeShowed || type < 0 || type > TAB_GIF || sharedMediaData[type] == null) {
+            return;
+        }
+        for (MessageObject message : sharedMediaData[type].messages) {
+            final int loadIndex = message.getDialogId() == dialog_id ? 0 : 1;
+            if (message.getId() == 0 || selectedFiles[loadIndex].indexOfKey(message.getId()) >= 0) {
+                continue;
+            }
+            selectedFiles[loadIndex].put(message.getId(), message);
+            if (!message.canDeleteMessage(false, null)) {
+                cantDeleteMessagesCount++;
+            }
+        }
+        onActionModeSelectedUpdate(selectedFiles[0]);
+        setSelectedMessagesCount(selectedFiles[0].size() + selectedFiles[1].size(), true);
+        deleteItem.setVisibility(cantDeleteMessagesCount == 0 ? View.VISIBLE : View.GONE);
+        if (mediaPages[0].listView.getAdapter() != null) {
+            mediaPages[0].listView.getAdapter().notifyDataSetChanged();
+        }
+    }
+
     private void updateRowsSelection(boolean animated) {
         for (int i = 0; i < mediaPages.length; i++) {
             int count = mediaPages[i].listView.getChildCount();
@@ -6774,14 +6920,17 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         if (!delegate.isFragmentOpened()) {
             animated = false;
         }
+        if (desu.inugram.helpers.profile.ProfileHelper.reduceMotion()) {
+            animated = false;
+        }
         boolean hasRecommendations = false;
         boolean hasSavedDialogs = false;
         boolean hasSavedMessages = savedMessagesContainer != null && sharedMediaPreloader != null && sharedMediaPreloader.hasSavedMessages;
         final TLRPC.User user = dialog_id <= 0 || profileActivity == null ? null : profileActivity.getMessagesController().getUser(dialog_id);
         boolean hasEditBotPreviews = user != null && user.bot && user.bot_has_main_app && user.bot_can_edit;
         boolean hasBotPreviews = user != null && user.bot && !user.bot_can_edit && (userInfo != null && userInfo.bot_info != null && userInfo.bot_info.has_preview_medias) && !hasEditBotPreviews;
-        boolean hasStories = (DialogObject.isUserDialog(dialog_id) || DialogObject.isChatDialog(dialog_id)) && !DialogObject.isEncryptedDialog(dialog_id) && (userInfo != null && userInfo.stories_pinned_available || info != null && info.stories_pinned_available || isStoriesView()) && includeStories();
-        boolean hasGifts = giftsContainer != null && (userInfo != null && userInfo.stargifts_count > 0 || info != null && info.stargifts_count > 0);
+        boolean hasStories = (isStoriesView() || !desu.inugram.InuConfig.HIDE_PROFILE_STORIES_TAB.getValue()) && (DialogObject.isUserDialog(dialog_id) || DialogObject.isChatDialog(dialog_id)) && !DialogObject.isEncryptedDialog(dialog_id) && (userInfo != null && userInfo.stories_pinned_available && !desu.inugram.helpers.security.ParanoiaHelper.hidesStoriesOf(profileActivity.getCurrentAccount(), userInfo.id) || info != null && info.stories_pinned_available || isStoriesView()) && includeStories();
+        boolean hasGifts = !desu.inugram.InuConfig.HIDE_PROFILE_GIFTS_TAB.getValue() && giftsContainer != null && (userInfo != null && userInfo.stargifts_count > 0 || info != null && info.stargifts_count > 0);
         final TLRPC.ProfileTab main_tab = info != null ? info.main_tab : userInfo != null ? userInfo.main_tab : null;
         int changed = 0;
         if (wasReordering != scrollSlidingTextTabStrip.isReordering()) {
@@ -6835,7 +6984,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             if ((hasMedia[6] <= 0) == scrollSlidingTextTabStrip.hasTab(TAB_COMMON_GROUPS)) {
                 changed++;
             }
-            hasRecommendations = !channelRecommendationsAdapter.chats.isEmpty();
+            hasRecommendations = !desu.inugram.InuConfig.HIDE_SIMILAR_CHANNELS_TAB.getValue() && !channelRecommendationsAdapter.chats.isEmpty();
             if (hasRecommendations != scrollSlidingTextTabStrip.hasTab(TAB_RECOMMENDED_CHANNELS)) {
                 changed++;
             }
@@ -6894,7 +7043,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             }
             if (hasBotPreviews) {
                 tabs.add(new Pair(TAB_STORIES, getString(R.string.ProfileBotPreviewTab)));
-            } else if ((DialogObject.isUserDialog(dialog_id) || DialogObject.isChatDialog(dialog_id)) && !DialogObject.isEncryptedDialog(dialog_id) && (userInfo != null && userInfo.stories_pinned_available || info != null && info.stories_pinned_available || isStoriesView()) && includeStories()) {
+            } else if ((DialogObject.isUserDialog(dialog_id) || DialogObject.isChatDialog(dialog_id)) && !DialogObject.isEncryptedDialog(dialog_id) && (userInfo != null && userInfo.stories_pinned_available && !desu.inugram.helpers.security.ParanoiaHelper.hidesStoriesOf(profileActivity.getCurrentAccount(), userInfo.id) || info != null && info.stories_pinned_available || isStoriesView()) && includeStories()) {
                 if (isArchivedOnlyStoriesView()) {
                     tabs.add(new Pair(TAB_ARCHIVED_STORIES, getString(R.string.ProfileArchivedStories)));
                     scrollSlidingTextTabStrip.animationDuration = 420;
@@ -7284,7 +7433,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                 if (savedMessagesContainer.getParent() != mediaPages[a]) {
                     AndroidUtilities.removeFromParent(savedMessagesContainer);
                     mediaPages[a].addView(savedMessagesContainer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL, 0, 48 + 8, 0, 0));
-                    setTopMargin(savedMessagesContainer, pagesTabsTop + dp(48 + 8));
+                    setTopMargin(savedMessagesContainer, pagesTabsTop + dp(48 + 8) + topLayoutPadding);
                 }
             } else if (mediaPages[a].selectedType == TAB_BOT_PREVIEWS) {
                 if (currentAdapter != null) {
@@ -7684,9 +7833,6 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                     cantDeleteMessagesCount--;
                 }
             } else {
-                if (selectedFiles[0].size() + selectedFiles[1].size() >= 100) {
-                    return;
-                }
                 selectedFiles[loadIndex].put(message.getId(), message);
                 if (!message.canDeleteMessage(false, null)) {
                     cantDeleteMessagesCount++;
@@ -10157,6 +10303,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                     }
                     profileActivity.getNotificationCenter().postNotificationName(NotificationCenter.channelRecommendationsLoaded, -dialog_id);
                     profileActivity.getMessagesController().addUserToChat(chat.id, profileActivity.getUserConfig().getCurrentUser(), 0, null, profileActivity, () -> {
+                        if (desu.inugram.helpers.dialogs.FolderHelper.canSuggestJoinFolder(profileActivity.getCurrentAccount(), chat.id, profileActivity)) return;
                         BulletinFactory.of(profileActivity).createSimpleBulletin(R.raw.contact_check, LocaleController.formatString(R.string.YouJoinedChannel, chat == null ? "" : chat.title)).show(true);
                     });
                 });
@@ -10922,6 +11069,15 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
 
         public ChatUsersAdapter(Context context) {
             mContext = context;
+            setHasStableIds(true);
+        }
+
+        @Override
+        public long getItemId(int position) {
+            if (chatInfo == null || chatInfo.participants.participants.isEmpty()) {
+                return 0;
+            }
+            return chatInfo.participants.participants.get(sortedUsers.isEmpty() ? position : sortedUsers.get(position)).user_id;
         }
 
         @Override
@@ -11664,6 +11820,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             boolean a = isAnyStoryPageType(mediaPages[0].selectedType) && mediaPages[0].selectedType != TAB_ARCHIVED_STORIES;
             boolean b = (mediaPages[1].getVisibility() == VISIBLE) ?
                 isAnyStoryPageType(mediaPages[1].selectedType) && mediaPages[1].selectedType != TAB_ARCHIVED_STORIES: a;
+            storiesContainer.setVisibility(a || b ? View.VISIBLE : View.INVISIBLE);
             if (a == b) {
                 newSubTabsVisibilityFactor = a ? 1f : 0f;
                 storiesContainer.setTranslationX(a ? 0 : mediaPages[0].getMeasuredWidth());
@@ -11792,7 +11949,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         if (profileActivity == null) return;
 
 //        final long now = System.currentTimeMillis();
-//        if (now - ConnectionsManager.lastPremiumFloodWaitShown < 1000L * MessagesController.getInstance(currentAccount).uploadPremiumSpeedupNotifyPeriod) {
+//        if (now - ConnectionsManager.lastPremiumFloodWaitShown < 1000L * MessagesController.getInstance(currentAccount).config.uploadPremiumSpeedupNotifyPeriod.get()) {
 //            return;
 //        }
 //        ConnectionsManager.lastPremiumFloodWaitShown = now;
@@ -12047,7 +12204,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             } else {
                 page.setWallpaper(null);
                 page.setBackground(wallpaper);
-                page.setOutlineProvider(new ViewOutlineProvider() {
+                page.setOutlineProvider(inu_flatTabBar() ? null : new ViewOutlineProvider() {
                     @Override
                     public void getOutline(View view, Outline outline) {
                         outline.setRoundRect(0, dp(50), view.getWidth(), view.getHeight() + dp(24), dp(24));
@@ -12064,7 +12221,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
 
     private void updateGiftsPaddingTop() {
         if (giftsContainer != null) {
-            giftsContainer.setPaddingTop(pagesTabsTop + dp(48) + (topPanelLayout != null ? (int) topPanelLayout.getAnimatedHeightWithPadding(dp(7)) : 0));
+            giftsContainer.setPaddingTop(pagesTabsTop + dp(48) + (topPanelLayout != null ? (int) topPanelLayout.getAnimatedHeightWithPadding(inu_flatTabBar() ? 0 : dp(7)) : 0));
         }
     }
 
@@ -12114,12 +12271,17 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
     /** The player at the top under the header, the tabs and what is under them below it. */
     private void applyTopPanelOffset() {
         final int tabsTop = pagesTabsTop, shift = topLayoutPadding;
+        final int tabsShift = NonIslandHelper.sharedMediaTabs() ? 0 : shift;
         // the player's glass where the glass of the tabs is without it
-        setTopMargin(topPanelLayout, tabsTop + dp(TABS_GLASS_INSET_DP) - TOP_PANEL_GLASS_TOP);
-        setTopMargin(scrollSlidingTextTabStrip, tabsTop + shift);
-        setTopMargin(actionModeLayout, tabsTop + shift);
+        if (!NonIslandHelper.sharedMediaTabs()) {
+            setTopMargin(topPanelLayout, tabsTop + dp(TABS_GLASS_INSET_DP) - TOP_PANEL_GLASS_TOP);
+        } else {
+            setTopMargin(topPanelLayout, inu_flatTabBar() ? tabsTop + dp(44) : tabsTop + dp(50) - TOP_PANEL_GLASS_TOP);
+        }
+        setTopMargin(scrollSlidingTextTabStrip, tabsTop + tabsShift);
+        setTopMargin(actionModeLayout, tabsTop + tabsShift);
         setTopMargin(floatingDateView, tabsTop + dp(48 + 4) + shift);
-        setTopMargin(searchTagsList, tabsTop + dp(4) + shift);
+        setTopMargin(searchTagsList, tabsTop + dp(4) + tabsShift);
         setTopMargin(storiesContainer, tabsTop + dp(48) + shift);
         if (appliedTopPanelShift != shift) {
             appliedTopPanelShift = shift;
@@ -12143,7 +12305,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
     private void updateProgressViewLayout(MediaPage page) {
         final boolean photos = page.selectedType == TAB_PHOTOVIDEO || isAnyStoryPageType(page.selectedType);
         final FrameLayout.LayoutParams lp = LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL, photos ? 0 : 12, 48 + (photos ? 8 : 12), photos ? 0 : 12, photos ? 0 : 12);
-        lp.topMargin += getStoriesTabsPadding(page.selectedType);
+        lp.topMargin += getStoriesTabsPadding(page.selectedType) + topLayoutPadding;
         final ViewGroup.LayoutParams oldLp = page.progressView.getLayoutParams();
         if (oldLp instanceof FrameLayout.LayoutParams) {
             final FrameLayout.LayoutParams o = (FrameLayout.LayoutParams) oldLp;
@@ -13037,7 +13199,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             });
             o.add(R.drawable.msg_delete, getString(R.string.DeleteAll), false, true, () -> {
                 TLRPC.User currentUser = profileActivity.getUserConfig().getCurrentUser();
-                AlertsCreator.createClearOrDeleteDialogAlert(profileActivity, false, null, currentUser, false, true, false, true, (param) -> {
+                AlertsCreator.createClearOrDeleteDialogAlert(profileActivity, false, null, currentUser, false, true, false, true, (param) -> desu.inugram.helpers.security.BiometricHelper.gate(profileActivity.getParentActivity(), desu.inugram.InuConfig.BIOMETRIC_CONFIRM_DELETE_CHAT.getValue(), () -> {
                     profileActivity.finishFragment();
                     if (profileActivity instanceof NotificationCenter.NotificationCenterDelegate) {
                         profileActivity.getNotificationCenter().removeObserver((NotificationCenter.NotificationCenterDelegate) profileActivity, NotificationCenter.closeChats);
@@ -13045,7 +13207,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                     profileActivity.getNotificationCenter().postNotificationName(NotificationCenter.closeChats);
                     profileActivity.getNotificationCenter().postNotificationName(NotificationCenter.needDeleteDialog, dialog_id, currentUser, null, param);
                     profileActivity.getMessagesController().setSavedViewAs(false);
-                });
+                }));
             });
             return true;
         }

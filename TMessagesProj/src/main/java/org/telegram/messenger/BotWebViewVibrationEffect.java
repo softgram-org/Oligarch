@@ -42,6 +42,7 @@ public enum BotWebViewVibrationEffect {
     }
 
     public void vibrate() {
+        if (desu.inugram.helpers.vibration.VibrationHelper.blocked()) return;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             AndroidUtilities.getVibrator().vibrate(getVibrationEffectForOreo());
         } else {

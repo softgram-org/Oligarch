@@ -76,6 +76,7 @@ import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.ContactsController;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.DownloadController;
+import org.telegram.messenger.Emoji;
 import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.FileRefController;
@@ -127,6 +128,9 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+
+import desu.inugram.helpers.media.SleepTimerHelper;
+import desu.inugram.ui.SleepTimerDialog;
 
 public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.NotificationCenterDelegate, DownloadController.FileDownloadProgressListener {
 
@@ -315,8 +319,32 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             private int lastMeasturedHeight;
             private int lastMeasturedWidth;
 
+            private float inu_downX, inu_downY;
+            private boolean inu_headerTracking, inu_headerForwarding, inu_backdropTracking;
+
+            private void inu_forwardToListView(MotionEvent e, int action) {
+                MotionEvent forwarded = MotionEvent.obtain(e);
+                if (action != -1) {
+                    forwarded.setAction(action);
+                }
+                forwarded.offsetLocation(-listView.getX(), -listView.getY());
+                listView.dispatchTouchEvent(forwarded);
+                forwarded.recycle();
+            }
+
             @Override
             public boolean onTouchEvent(MotionEvent e) {
+                if (inu_headerForwarding) {
+                    if (!isDismissed()) {
+                        inu_forwardToListView(e, -1);
+                    }
+                    int action = e.getActionMasked();
+                    if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                        inu_headerForwarding = false;
+                        inu_headerTracking = false;
+                    }
+                    return true;
+                }
                 return !isDismissed() && super.onTouchEvent(e);
             }
 
@@ -348,6 +376,9 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                 int contentSize = dp(179 + (!isMyList() && !noforwards ? 52 : 0));
                 if (playlist.size() > 1) {
                     contentSize += backgroundPaddingTop + playlist.size() * dp(56);
+                    if (isProfilePlaylist) {
+                        contentSize += ActionBar.getCurrentActionBarHeight();
+                    }
                 }
                 int padding;
                 if (searching || keyboardVisible) {
@@ -384,6 +415,45 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
 
             @Override
             public boolean onInterceptTouchEvent(MotionEvent ev) {
+                final boolean inu_profileSheet = isProfilePlaylist && !searching && !keyboardVisible;
+                final float inu_sheetTop = actionBar.getY() + AndroidUtilities.statusBarHeight;
+                switch (ev.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        inu_headerTracking = inu_profileSheet
+                            && ev.getY() >= actionBar.getY()
+                            && ev.getY() <= actionBar.getY() + actionBar.getMeasuredHeight();
+                        inu_backdropTracking = inu_profileSheet && scrollOffsetY != 0
+                            && actionBarBackground.getAlpha() == 0.0f
+                            && ev.getY() < inu_sheetTop;
+                        inu_downX = ev.getX();
+                        inu_downY = ev.getY();
+                        break;
+                    case MotionEvent.ACTION_MOVE: {
+                        final float dx = ev.getX() - inu_downX;
+                        final float dy = ev.getY() - inu_downY;
+                        final int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
+                        if (inu_backdropTracking && Math.hypot(dx, dy) > slop) {
+                            inu_backdropTracking = false;
+                        }
+                        if (inu_headerTracking && !inu_headerForwarding && Math.abs(dy) > slop && Math.abs(dy) > Math.abs(dx)) {
+                            inu_headerForwarding = true;
+                            inu_forwardToListView(ev, MotionEvent.ACTION_DOWN);
+                            return true;
+                        }
+                        break;
+                    }
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        inu_headerTracking = false;
+                        if (inu_backdropTracking) {
+                            inu_backdropTracking = false;
+                            if (ev.getActionMasked() == MotionEvent.ACTION_UP && !isDismissed()) {
+                                dismiss();
+                                return true;
+                            }
+                        }
+                        break;
+                }
                 if (ev.getAction() == MotionEvent.ACTION_DOWN && scrollOffsetY != 0 && actionBar.getAlpha() == 0.0f) {
                     boolean dismiss;
                     if (listAdapter.getItemCount() > 0) {
@@ -645,6 +715,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             }
         };
         seekBarView.setLineWidth(4);
+        desu.inugram.helpers.theme.M3SliderHelper.setWavyPlaying(seekBarView, !MediaController.getInstance().isMessagePaused(), false);
         seekBarView.setDelegate(new SeekBarView.SeekBarViewDelegate() {
             @Override
             public void onSeekBarDrag(boolean stop, float progress) {
@@ -1347,6 +1418,10 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             actionBar.setAlpha(1.0f);
             actionBarBackground.setAlpha(0.0f);
             actionBarSlideProperty.set(actionBar, 0.0f);
+        } else {
+            // menuOccupyBack=true makes the search container lay out at x=0; without
+            // this seed the search field overlaps the back button when search opens.
+            actionBarSlideProperty.set(actionBar, 1.0f);
         }
 
         listAdapter.setup();
@@ -1559,7 +1634,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                     idx++;
                 }
                 if (idx >= 0) {
-                    if (SharedConfig.playOrderReversed) {
+                    if (MediaController.getInstance().isPlaylistOrderReversed()) {
                         layoutManager.scrollToPosition(idx);
                     } else {
                         layoutManager.scrollToPosition(playlist.size() - idx);
@@ -2086,6 +2161,11 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
     }
 
     @Override
+    public boolean inu_canPredictiveBack() {
+        return inu_canPredictiveBack(AudioPlayerAlert.class) && (actionBar == null || !actionBar.isSearchFieldVisible()) && blurredView.getTag() == null;
+    }
+
+    @Override
     public void onBackPressed() {
         if (actionBar != null && actionBar.isSearchFieldVisible()) {
             actionBar.closeSearchField();
@@ -2266,7 +2346,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             final boolean noforwards = (
                 dialogId < 0 && MessagesController.getInstance(currentAccount).isPeerNoForwards(dialogId) ||
                 MessagesController.getInstance(currentAccount).isPeerNoForwards(messageObject.getDialogId()) ||
-                messageObject.messageOwner.noforwards
+                desu.inugram.helpers.restrictions.RestrictedFeaturesHelper.noforwards(messageObject.messageOwner)
             );
             if (noforwards != this.noforwards) {
                 this.noforwards = noforwards;
@@ -2296,6 +2376,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             updateProgress(messageObject, !sameMessageObject);
             updateCover(messageObject, !sameMessageObject);
 
+            desu.inugram.helpers.theme.M3SliderHelper.setWavyPlaying(seekBarView, !MediaController.getInstance().isMessagePaused(), true);
             if (MediaController.getInstance().isMessagePaused()) {
                 playPauseDrawable.setPause(false);
                 playButton.setContentDescription(LocaleController.getString(R.string.AccActionPlay));
@@ -2344,8 +2425,8 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             TLRPC.Document document = messageObject.getDocument();
             currentFile = FileLoader.getAttachFileName(document);
             currentAudioFinishedLoading = false;
-            String artworkUrl = messageObject.getArtworkUrl(false);
             final ImageLocation thumbImageLocation = getArtworkThumbImageLocation(messageObject);
+            String artworkUrl = thumbImageLocation != null && thumbImageLocation.path == null ? null : messageObject.getArtworkUrl(false);
             if (!TextUtils.isEmpty(artworkUrl)) {
                 imageView.setImage(ImageLocation.getForPath(artworkUrl), null, thumbImageLocation, null, null, 0, 1, messageObject);
             } else if (thumbImageLocation != null) {
@@ -2873,6 +2954,11 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             o.dismiss();
             onSubItemClick(7);
         });
+        final String sleepTimerText = getString(R.string.InuSleepTimer) + " · " + (SleepTimerHelper.isActive() ? SleepTimerHelper.formatRemaining() : getString(R.string.InuSleepTimerOff));
+        o.add(R.drawable.menu_feature_hourglass, sleepTimerText, () -> {
+            o.dismiss();
+            SleepTimerDialog.show(getContext(), resourcesProvider);
+        });
         o.setTranslationY(dp(64));
         o.show();
     }
@@ -3332,6 +3418,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                     textViews[i].setAlpha(0f);
                     textViews[i].setVisibility(GONE);
                 }
+                NotificationCenter.listenEmojiLoading(textViews[i]);
                 addView(textViews[i], LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT));
             }
             gradientMatrix = new Matrix();
@@ -3435,6 +3522,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         }
 
         public void setText(CharSequence text, boolean animated) {
+            text = Emoji.replaceEmoji(text, textViews[activeIndex].getPaint().getFontMetricsInt(), false);
             final CharSequence currentText = textViews[activeIndex].getText();
 
             if (TextUtils.isEmpty(currentText) || !animated) {

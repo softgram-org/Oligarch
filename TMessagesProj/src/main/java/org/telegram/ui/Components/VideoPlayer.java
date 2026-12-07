@@ -42,6 +42,7 @@ import androidx.media3.common.util.UnstableApi;
 import androidx.media3.datasource.DataSource;
 import androidx.media3.datasource.DataSpec;
 import androidx.media3.datasource.TransferListener;
+import androidx.media3.exoplayer.DecoderReuseEvaluation;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
@@ -207,6 +208,33 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
 
     boolean audioDisabled;
 
+    private long inu_mediaDurationMs;
+
+    public void inu_setMediaDurationMs(long durationMs) {
+        inu_mediaDurationMs = durationMs;
+    }
+
+    /**
+     * The platform never starts a MODE_STREAM AudioTrack whose buffer has not filled, so a buffer
+     * longer than the remaining audio stalls forever: after a near-end seek on a looping video only
+     * a couple seconds of audio remain before the loop point. Sizing for AudioTrack playback params
+     * multiplies the buffer by MAX_PLAYBACK_SPEED (8x), so cap it at ~1s (or half the media).
+     */
+    private final DefaultAudioSink.AudioTrackBufferSizeProvider inu_bufferSizeProvider =
+            (minBufferSizeInBytes, encoding, outputMode, pcmFrameSize, sampleRate, bitrate, maxAudioTrackPlaybackSpeed) -> {
+                final DefaultAudioSink.AudioTrackBufferSizeProvider provider = DefaultAudioSink.AudioTrackBufferSizeProvider.DEFAULT;
+                final int size = provider.getBufferSizeInBytes(minBufferSizeInBytes, encoding, outputMode, pcmFrameSize, sampleRate, bitrate, maxAudioTrackPlaybackSpeed);
+                if (inu_mediaDurationMs <= 0 || outputMode != DefaultAudioSink.OUTPUT_MODE_PCM) {
+                    return size;
+                }
+                final int unscaled = provider.getBufferSizeInBytes(minBufferSizeInBytes, encoding, outputMode, pcmFrameSize, sampleRate, bitrate, 1.0);
+                final long oneSecond = (long) pcmFrameSize * sampleRate;
+                final long halfMedia = (long) pcmFrameSize * sampleRate * inu_mediaDurationMs / 2000L;
+                final long cap = Math.min(oneSecond, halfMedia);
+                final long alignedCap = cap - cap % Math.max(pcmFrameSize, 1);
+                return (int) Math.max(unscaled, Math.min(size, alignedCap));
+            };
+
     public VideoPlayer() {
         this(true, false);
     }
@@ -264,10 +292,11 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
             if (audioVisualizerDelegate != null) {
                 factory = new AudioVisualizerRenderersFactory(ApplicationLoader.applicationContext);
             } else {
-                factory = new DefaultRenderersFactory(ApplicationLoader.applicationContext);
+                factory = new InuRenderersFactory(ApplicationLoader.applicationContext);
             }
             factory.setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON);
             // factory.setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER);
+            factory.setEnableAudioTrackPlaybackParams(false); // entiny: playback-params path leaves audio playing after pause near stream end on MIUI (HAL drains deep buffer)
             ExoPlayer.Builder builder = new ExoPlayer.Builder(ApplicationLoader.applicationContext).setRenderersFactory(factory)
                     .setTrackSelector(trackSelector)
                     .setLoadControl(loadControl);
@@ -613,22 +642,18 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
     public int getCurrentQualityIndex() {
         if (selectedQualityIndex == QUALITY_AUTO) {
             try {
-                if (autoIsOriginal) {
-                    for (int j = 0; j < getQualitiesCount(); ++j) {
-                        final Quality q = getQuality(j);
-                        if (q.original) {
-                            return j;
-                        }
-                    }
+                if (!currentStreamIsHls && videoQualityToSelect != null && videoQualities != null) {
+                    return videoQualities.indexOf(videoQualityToSelect);
                 }
 
                 if (player == null) return -1;
                 final Format format = player.getVideoFormat();
                 if (format == null) return -1;
                 for (int j = 0; j < getQualitiesCount(); ++j) {
-                    final Quality q = getQuality(j);
-                    if (!q.original && format.width == q.width && format.height == q.height && format.bitrate == (int) Math.floor(q.uris.get(0).bitrate * 8)) {
-                        return j;
+                    for (VideoUri uri : getQuality(j).uris) {
+                        if (uri.docId == format.documentId) {
+                            return j;
+                        }
                     }
                 }
 
@@ -1350,6 +1375,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
 
     public void releasePlayer(boolean async) {
         activePlayers.remove(playerId);
+        inu_audioFocus.release();
         if (player != null) {
             player.release();
             player = null;
@@ -1483,7 +1509,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
     public void setPlaybackSpeed(float speed) {
         try {
             if (player != null) {
-                player.setPlaybackParameters(new PlaybackParameters(speed, speed > 1.0f ? 0.98f : 1.0f));
+                player.setPlaybackParameters(new PlaybackParameters(speed, 1.0f));
             }
         } catch (Exception ignore) {}
     }
@@ -1643,6 +1669,12 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
     }
 
 
+    private final desu.inugram.helpers.media.TransientAudioFocus inu_audioFocus = new desu.inugram.helpers.media.TransientAudioFocus(this);
+
+    public void inu_setTransientAudioFocus(boolean enabled) {
+        inu_audioFocus.setEnabled(enabled);
+    }
+
     private boolean handleAudioFocus = false;
     public void handleAudioFocus(boolean handleAudioFocus) {
         this.handleAudioFocus = handleAudioFocus;
@@ -1688,6 +1720,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
     @Override
     public void onPlayerStateChanged(boolean playWhenReady, int playbackState) {
         maybeReportPlayerState();
+        inu_audioFocus.onPlayerStateChanged(playWhenReady, playbackState);
         if (playWhenReady && playbackState == Player.STATE_READY && !isMuted() && shouldPauseOther) {
             NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.playerDidStartPlaying, this);
         }
@@ -1821,7 +1854,33 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
         return repeatCount;
     }
 
-    private class AudioVisualizerRenderersFactory extends DefaultRenderersFactory {
+    private class InuRenderersFactory extends DefaultRenderersFactory {
+
+        public InuRenderersFactory(Context context) {
+            super(context);
+        }
+
+        @Nullable
+        protected AudioProcessor[] getAudioProcessors() {
+            return null;
+        }
+
+        @Nullable
+        @Override
+        protected AudioSink buildAudioSink(@NonNull Context context, boolean enableFloatOutput, boolean enableAudioTrackPlaybackParams) {
+            DefaultAudioSink.Builder builder = new DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .setAudioTrackBufferSizeProvider(inu_bufferSizeProvider);
+            AudioProcessor[] audioProcessors = getAudioProcessors();
+            if (audioProcessors != null) {
+                builder.setAudioProcessors(audioProcessors);
+            }
+            return builder.build();
+        }
+    }
+
+    private class AudioVisualizerRenderersFactory extends InuRenderersFactory {
 
         public AudioVisualizerRenderersFactory(Context context) {
             super(context);
@@ -1829,17 +1888,8 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
 
         @Nullable
         @Override
-        protected AudioSink buildAudioSink(
-                @NonNull Context context,
-                boolean enableFloatOutput,
-                boolean enableAudioTrackPlaybackParams) {
-            return new DefaultAudioSink.Builder(context)
-                    .setEnableFloatOutput(enableFloatOutput)
-                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                    .setAudioProcessors(new AudioProcessor[]{
-                            new TeeAudioProcessor(new VisualizerBufferSink())
-                    })
-                    .build();
+        protected AudioProcessor[] getAudioProcessors() {
+            return new AudioProcessor[] {new TeeAudioProcessor(new VisualizerBufferSink())};
         }
     }
 
@@ -2014,6 +2064,13 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
 
     public void setIsStory() {
         isStory = true;
+    }
+
+    @Override
+    public void onVideoInputFormatChanged(EventTime eventTime, Format format, @Nullable DecoderReuseEvaluation decoderReuseEvaluation) {
+        if (onQualityChangeListener != null) {
+            AndroidUtilities.runOnUIThread(onQualityChangeListener);
+        }
     }
 
     @Override

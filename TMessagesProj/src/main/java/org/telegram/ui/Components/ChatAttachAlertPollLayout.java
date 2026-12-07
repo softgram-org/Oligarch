@@ -297,6 +297,12 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
             allowAddingOptions = !quizPoll;
             allowRevoting = !quizPoll;
         }
+        if (!todo) {
+            android.content.SharedPreferences inuPrefs = desu.inugram.InuConfig.INSTANCE.getPrefs();
+            multipleChoise = inuPrefs.getBoolean("poll_last_multiple", false);
+            allowAddingOptions = !quizPoll && inuPrefs.getBoolean("poll_last_open_answers", false);
+            shuffleOptions = inuPrefs.getBoolean("poll_last_shuffle", false);
+        }
         updateRows();
 
         checkboxPaint.setColor(getThemedColor(Theme.key_telegram_color));
@@ -877,6 +883,13 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
         poll.poll.open_answers = allowAddingOptions;
         poll.poll.revoting_disabled = !allowRevoting;
         poll.poll.shuffle_answers = shuffleOptions;
+        if (!quizPoll) {
+            desu.inugram.InuConfig.INSTANCE.getPrefs().edit()
+                .putBoolean("poll_last_multiple", multipleChoise)
+                .putBoolean("poll_last_open_answers", allowAddingOptions)
+                .putBoolean("poll_last_shuffle", shuffleOptions)
+                .apply();
+        }
         poll.poll.subscribers_only = poll2vSubscribersOnlyRow.checked;
         if (poll2vLimitByCountryRow.checked && !countriesList.isEmpty()) {
             poll.poll.flags |= TLObject.FLAG_12;

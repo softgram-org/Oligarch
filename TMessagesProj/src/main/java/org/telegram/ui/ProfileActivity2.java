@@ -972,6 +972,7 @@ public class ProfileActivity2 extends BaseFragment implements
         public AvatarImage(Context context, Theme.ResourcesProvider resourcesProvider) {
             super(context);
             this.resourcesProvider = resourcesProvider;
+            imageReceiver.inu_isAvatarImage = true;
         }
 
         @Override
@@ -1008,7 +1009,8 @@ public class ProfileActivity2 extends BaseFragment implements
             final float avatarCy =     lerp3(dpf2(28), dpf2(59), expandedHeight / 2.0f, relativeTop);
             final float avatarW =      lerp3(dpf2(42), dpf2(90), getWidth(), relativeTop);
             final float avatarH =      lerp3(dpf2(42), dpf2(90), expandedHeight, relativeTop);
-            final float avatarRadius = lerp3(avatarW / 2.0f, avatarW / 2.0f, 0, relativeTop);
+            final float baseRadius =   desu.inugram.InuConfig.AVATAR_CORNERS.getValue() < 28.0f ? desu.inugram.helpers.theme.AvatarShapeHelper.resolveRadius((int) (avatarW / 2.0f)) : avatarW / 2.0f;
+            final float avatarRadius = lerp3(baseRadius, baseRadius, 0, relativeTop);
 
             avatarRect.set(
                 avatarCx - avatarW / 2.0f,
@@ -1017,6 +1019,7 @@ public class ProfileActivity2 extends BaseFragment implements
                 avatarCy + avatarH / 2.0f
             );
 
+            avatarDrawable.setRoundRadius((int) avatarRadius);
             imageReceiver.setImageCoords(avatarRect);
             imageReceiver.setRoundRadius((int) avatarRadius);
             imageReceiver.draw(canvas);

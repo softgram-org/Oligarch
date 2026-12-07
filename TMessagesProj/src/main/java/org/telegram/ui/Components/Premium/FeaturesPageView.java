@@ -7,6 +7,8 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PathMeasure;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.Shader;
@@ -372,14 +374,36 @@ public class FeaturesPageView extends BaseListPageView {
                 AndroidUtilities.rectTmp.inset(-dp(5), -dp(5));
                 gradientTools.setBounds(AndroidUtilities.rectTmp);
                 int storiesCount = 7;
-                float step = 360 / (float) storiesCount;
-                int gapLen = 5;
-                for (int i = 0; i < storiesCount; i++) {
-                    float startAngle = step * i - 90;
-                    float endAngle = startAngle + step;
-                    startAngle += gapLen;
-                    endAngle -= gapLen;
-                    canvas.drawArc(AndroidUtilities.rectTmp, startAngle, (endAngle - startAngle), false, gradientTools.paint);
+                float r = AndroidUtilities.rectTmp.height() / 2f;
+                if (desu.inugram.InuConfig.AVATAR_CORNERS.getValue() < 28.0f) {
+                    r = desu.inugram.helpers.theme.AvatarShapeHelper.resolveRadius((int) r, (int) r);
+                }
+                if (r < AndroidUtilities.rectTmp.height() / 2f) {
+                    Path path = new Path();
+                    path.addRoundRect(AndroidUtilities.rectTmp, r, r, Path.Direction.CW);
+                    PathMeasure pm = new PathMeasure(path, false);
+                    float len = pm.getLength();
+                    float step = len / (float) storiesCount;
+                    float gap = dp(3.5f);
+                    Path segment = new Path();
+                    for (int i = 0; i < storiesCount; i++) {
+                        float start = step * i + gap / 2f;
+                        float end = step * (i + 1) - gap / 2f;
+                        segment.reset();
+                        pm.getSegment(start, end, segment, true);
+                        segment.rLineTo(0, 0);
+                        canvas.drawPath(segment, gradientTools.paint);
+                    }
+                } else {
+                    float step = 360 / (float) storiesCount;
+                    int gapLen = 5;
+                    for (int i = 0; i < storiesCount; i++) {
+                        float startAngle = step * i - 90;
+                        float endAngle = startAngle + step;
+                        startAngle += gapLen;
+                        endAngle -= gapLen;
+                        canvas.drawArc(AndroidUtilities.rectTmp, startAngle, (endAngle - startAngle), false, gradientTools.paint);
+                    }
                 }
             }
             super.dispatchDraw(canvas);

@@ -1285,6 +1285,9 @@ public class AnimatedEmojiDrawable extends Drawable {
                     if (((AnimatedEmojiDrawable) drawables[0]).imageReceiver != null) {
                         ((AnimatedEmojiDrawable) drawables[0]).imageReceiver.setRoundRadius(dp(4));
                     }
+                    if (cacheType == CACHE_TYPE_EMOJI_STATUS && desu.inugram.helpers.badges.BadgeRegistry.isBadgeEmoji(((AnimatedEmojiDrawable) drawables[0]).getDocumentId())) {
+                        canvas.scale(1.18f, 1.18f, bounds.centerX(), bounds.centerY());
+                    }
                     if (progress < 1) {
                         float scale = overshootInterpolator.getInterpolation(progress);
                         canvas.scale(scale, scale, bounds.centerX(), bounds.centerY());

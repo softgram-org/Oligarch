@@ -22,11 +22,6 @@ abstract class TelegramAppExtension {
 
 class TelegramBuildAppPlugin : Plugin<Project> {
 
-    private companion object {
-        // Last digit of the APK/AAB version code, by the "minApi" flavor.
-        val ABI_VERSION_CODES = mapOf("bundleAfat" to 1, "afat" to 9)
-    }
-
     override fun apply(project: Project) {
         val telegramModule = project.project(":TMessagesProj")
         val androidComponents =
@@ -34,23 +29,12 @@ class TelegramBuildAppPlugin : Plugin<Project> {
                 ?: error("Apply com.android.application before org.telegram.build-app-plugin")
         val telegramApp = project.extensions.create("telegramApp", TelegramAppExtension::class.java)
 
-        // Only release is built for every flavor; other build types only for afat.
-        androidComponents.beforeVariants { variant ->
-            val flavors = variant.productFlavors.map { it.second }
-            if (variant.buildType != "release" && "afat" !in flavors) {
-                variant.enable = false
-            }
-        }
-
         androidComponents.onVariants { variant ->
-            val flavor = variant.productFlavors.single { it.first == "minApi" }.second
-            val abiVersionCode = ABI_VERSION_CODES[flavor]
-                ?: error("No version code digit for flavor '$flavor' in ${project.path}")
             val baseVersionCode = project.extensions.getByType(ApplicationExtension::class.java)
                 .defaultConfig.versionCode
                 ?: error("defaultConfig.versionCode is not set in ${project.path}")
             (variant as ApplicationVariant).outputs.forEach { output ->
-                output.versionCode.set(baseVersionCode * 10 + abiVersionCode)
+                output.versionCode.set(baseVersionCode)
                 if (telegramApp.apkName.isPresent) {
                     output.outputFileName.set(telegramApp.apkName)
                 }

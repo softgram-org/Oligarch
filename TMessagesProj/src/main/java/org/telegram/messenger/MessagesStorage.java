@@ -79,6 +79,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import desu.inugram.helpers.dialogs.FolderHelper;
 
 import me.vkryl.core.BitwiseUtils;
 
@@ -391,6 +392,7 @@ public class MessagesStorage extends BaseController {
                     }
                 }
             }
+            desu.inugram.helpers.InuDatabaseHelper.migrate(MessagesStorage.this);
             databaseCreated = true;
         } catch (Exception e) {
             FileLog.e(e);
@@ -1238,9 +1240,12 @@ public class MessagesStorage extends BaseController {
         buildDeferredIndexesDuringMigration();
 
         FileLog.d("MessagesStorage db migration finished to varsion " + version + " in " + (System.currentTimeMillis() - migrationStart) + "ms");
+    }
+
+    public void inu_startDatabaseMigration() {
         AndroidUtilities.runOnUIThread(() -> {
-            databaseMigrationInProgress = false;
-            NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.onDatabaseMigration, false);
+            databaseMigrationInProgress = true;
+            NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.onDatabaseMigration, true);
         });
     }
 
@@ -1925,6 +1930,7 @@ public class MessagesStorage extends BaseController {
         public TL_feed.FeedPosition offset;
         public TL_feed.FeedPosition readPosition;
         public long updatedAt;
+        public java.util.Map<TLRPC.Message, MessageObject> inu_messageObjects;
     }
 
     public void putNewsFeedCache(int feedType, ArrayList<TLRPC.Message> messages, TL_feed.FeedPosition offset, TL_feed.FeedPosition readPosition) {
@@ -2089,6 +2095,7 @@ public class MessagesStorage extends BaseController {
             } finally {
                 if (cursor != null) cursor.dispose();
             }
+            cache.inu_messageObjects = desu.inugram.helpers.news.NewsFeedHelper.buildMessageObjects(currentAccount, cache.messages, cache.users, cache.chats);
             AndroidUtilities.runOnUIThread(() -> callback.run(cache));
         });
     }
@@ -3479,6 +3486,8 @@ public class MessagesStorage extends BaseController {
                     return 0;
                 });
 
+                FolderHelper.loadMeta(MessagesStorage.this, currentAccount, dialogFilters);
+
                 if (updateCounters) {
                     calcUnreadCounters(true);
                 }
@@ -3573,6 +3582,9 @@ public class MessagesStorage extends BaseController {
             while (cursor.next()) {
                 int folderId = cursor.intValue(1);
                 long did = cursor.longValue(0);
+                if (FolderHelper.shouldExcludeFromCounter(currentAccount, did)) {
+                    continue;
+                }
                 int unread;
                 int mentions = 0;
                 if (isForum(did, FORUM_TYPE_CHAT | FORUM_TYPE_BOT | FORUM_TYPE_DIRECT)) {
@@ -3593,7 +3605,8 @@ public class MessagesStorage extends BaseController {
                 /*if (BuildVars.DEBUG_VERSION) {
                     FileLog.d("unread chat " + did + " counters = " + unread + " and " + mentions);
                 }*/
-                dialogsByFolders.put(did, folderId);
+                // entiny: stale rows can carry folder_id -1, keep the array index in range
+                dialogsByFolders.put(did, folderId < 0 || folderId > 1 ? 0 : folderId);
                 if (DialogObject.isEncryptedDialog(did)) {
                     int encryptedChatId = DialogObject.getEncryptedChatId(did);
                     if (!encryptedToLoad.contains(encryptedChatId)) {
@@ -3619,6 +3632,11 @@ public class MessagesStorage extends BaseController {
                 getUsersInternal(usersToLoad, users, true);
                 for (int a = 0, N = users.size(); a < N; a++) {
                     TLRPC.User user = users.get(a);
+                    if (FolderHelper.shouldExcludeFromCounter(currentAccount, user.id, user)) {
+                        dialogsWithUnread.remove(user.id);
+                        dialogsWithMentions.remove(user.id);
+                        continue;
+                    }
                     boolean muted = getMessagesController().isDialogMuted(user.id, 0);
                     int idx1 = dialogsByFolders.get(user.id);
                     int idx2 = muted ? 1 : 0;
@@ -3719,7 +3737,8 @@ public class MessagesStorage extends BaseController {
                     FileLog.d("bots = " + bots[b][0] + ", " + bots[b][1]);
                 }
             }*/
-            for (int a = 0, N = dialogFilters.size(); a < N + 2; a++) {
+            final ArrayList<MessagesController.DialogFilter> inu_filters = desu.inugram.helpers.dialogs.SystemFoldersHelper.withSystem(currentAccount, dialogFilters);
+            for (int a = 0, N = inu_filters.size(); a < N + 2; a++) {
                 final boolean isFilter = a < N;
                 final boolean isMain = a == N;
                 final boolean isArchive = a == N + 1;
@@ -3727,7 +3746,7 @@ public class MessagesStorage extends BaseController {
                 MessagesController.DialogFilter filter;
                 int flags;
                 if (a < N) {
-                    filter = dialogFilters.get(a);
+                    filter = inu_filters.get(a);
                     if (filter.pendingUnreadCount >= 0) {
                         continue;
                     }
@@ -4067,6 +4086,9 @@ public class MessagesStorage extends BaseController {
                 SparseArray<MessagesController.DialogFilter> filtersToDelete = new SparseArray<>();
                 for (int a = 0, N = dialogFilters.size(); a < N; a++) {
                     MessagesController.DialogFilter filter = dialogFilters.get(a);
+                    if (desu.inugram.helpers.dialogs.LocalFoldersHelper.isLocal(filter.id)) {
+                        continue;
+                    }
                     filtersToDelete.put(filter.id, filter);
                 }
                 ArrayList<Integer> filtersOrder = new ArrayList<>();
@@ -4129,6 +4151,10 @@ public class MessagesStorage extends BaseController {
                         if (filter.title_noanimate != newFilter.title_noanimate) {
                             changed = true;
                             filter.title_noanimate= newFilter.title_noanimate;
+                        }
+                        if (!TextUtils.equals(filter.inu_emoticon, newFilter.emoticon)) {
+                            changed = true;
+                            filter.inu_emoticon = newFilter.emoticon;
                         }
                         final int color = (newFilter.flags & 134217728) != 0 ? newFilter.color : -1;
                         if (filter.color != color) {
@@ -4208,10 +4234,10 @@ public class MessagesStorage extends BaseController {
                             existingIds.remove(id);
                             if (!existingDialogsIds.remove(id)) {
                                 changed = true;
-                                if (!dialogsToLoadMap.containsKey(id)) {
-                                    dialogsToLoad.add(id);
-                                    dialogsToLoadMap.put(id, peer);
-                                }
+                            }
+                            if (!dialogsToLoadMap.containsKey(id)) {
+                                dialogsToLoad.add(id);
+                                dialogsToLoadMap.put(id, peer);
                             }
                         }
                         if (secretChatsMap != null) {
@@ -4271,6 +4297,7 @@ public class MessagesStorage extends BaseController {
                         filter.name = newFilter.title.text;
                         filter.entities = newFilter.title.entities;
                         filter.title_noanimate = newFilter.title_noanimate;
+                        filter.inu_emoticon = newFilter.emoticon;
                         filter.color = (newFilter.flags & 134217728) != 0 ? newFilter.color : -1;
                         filter.pendingUnreadCount = -1;
                         for (int c = 0; c < 2; c++) {
@@ -4326,19 +4353,17 @@ public class MessagesStorage extends BaseController {
                 TLRPC.messages_Dialogs dialogs;
                 if (!dialogsToLoad.isEmpty()) {
                     dialogs = loadDialogsByIds(TextUtils.join(",", dialogsToLoad), usersToLoad, chatsToLoad, new ArrayList<>());
-                    for (int a = 0, N = dialogs.dialogs.size(); a < N; a++) {
-                        TLRPC.Dialog dialog = dialogs.dialogs.get(a);
-                        dialogsToLoadMap.remove(dialog.id);
-                    }
                 } else {
                     dialogs = new TLRPC.TL_messages_dialogs();
                 }
+                HashSet<Long> loadedPeerIds = new HashSet<>();
                 ArrayList<TLRPC.User> users = new ArrayList<>();
                 if (!usersToLoad.isEmpty()) {
                     getUsersInternal(usersToLoad, users);
                     for (int a = 0, N = users.size(); a < N; a++) {
                         TLRPC.User user = users.get(a);
                         usersToLoadMap.remove(user.id);
+                        loadedPeerIds.add(user.id);
                     }
                 }
                 ArrayList<TLRPC.Chat> chats = new ArrayList<>();
@@ -4347,6 +4372,20 @@ public class MessagesStorage extends BaseController {
                     for (int a = 0, N = chats.size(); a < N; a++) {
                         TLRPC.Chat chat = chats.get(a);
                         chatsToLoadMap.remove(chat.id);
+                        loadedPeerIds.add(-chat.id);
+                    }
+                }
+                for (int a = dialogs.dialogs.size() - 1; a >= 0; a--) {
+                    TLRPC.Dialog dialog = dialogs.dialogs.get(a);
+                    if (loadedPeerIds.contains(dialog.id)) {
+                        dialogsToLoadMap.remove(dialog.id);
+                    } else {
+                        dialogs.dialogs.remove(a);
+                    }
+                }
+                for (int a = dialogs.messages.size() - 1; a >= 0; a--) {
+                    if (dialogsToLoadMap.containsKey(dialogs.messages.get(a).dialog_id)) {
+                        dialogs.messages.remove(a);
                     }
                 }
 
@@ -4390,9 +4429,13 @@ public class MessagesStorage extends BaseController {
             saveDialogFilterInternal(filtersToSave.get(a), false, true);
             anythingChanged = true;
         }
+        FolderHelper.saveMeta(MessagesStorage.this, dialogFilters);
         boolean orderChanged = false;
         for (int a = 0, N = dialogFilters.size(); a < N; a++) {
             MessagesController.DialogFilter filter = dialogFilters.get(a);
+            if (desu.inugram.helpers.dialogs.LocalFoldersHelper.isLocal(filter.id)) {
+                continue;
+            }
             int order = filtersOrder.indexOf(filter.id);
             if (filter.order != order) {
                 filter.order = order;
@@ -4437,7 +4480,16 @@ public class MessagesStorage extends BaseController {
         storageQueue.postRunnable(() -> deleteDialogFilterInternal(filter));
     }
 
+    public void inu_recalcUnread() {
+        storageQueue.postRunnable(() -> {
+            resetAllUnreadCounters(false);
+        });
+    }
+
     public void saveDialogFilter(MessagesController.DialogFilter filter, boolean atBegin, boolean peers) {
+        if (desu.inugram.helpers.dialogs.SystemFoldersHelper.isSystem(filter.id)) {
+            return;
+        }
         storageQueue.postRunnable(() -> {
             saveDialogFilterInternal(filter, atBegin, peers);
             calcUnreadCounters(false);
@@ -4477,6 +4529,7 @@ public class MessagesStorage extends BaseController {
     }
 
     public void saveDialogFiltersOrder() {
+        desu.inugram.helpers.dialogs.SystemFoldersHelper.captureOrder(currentAccount);
         ArrayList<MessagesController.DialogFilter> filtersFinal = new ArrayList<>(getMessagesController().dialogFilters);
         storageQueue.postRunnable(() -> {
             dialogFilters.clear();
@@ -5119,6 +5172,7 @@ public class MessagesStorage extends BaseController {
         if (message == null) {
             return false;
         }
+        if (desu.inugram.helpers.security.SelfDestructHelper.shouldPreserveMedia(MessageObject.getDialogId(message))) return false;
         int type = 0;
         long id = 0;
         TLRPC.Document document = MessageObject.getDocument(message);
@@ -5536,6 +5590,7 @@ public class MessagesStorage extends BaseController {
     }
 
     public void emptyMessagesMedia(long dialogId, ArrayList<Integer> mids) {
+        if (desu.inugram.helpers.security.SelfDestructHelper.shouldPreserveMedia(dialogId)) return;
         storageQueue.postRunnable(() -> {
             SQLiteCursor cursor = null;
             SQLitePreparedStatement state = null;
@@ -5993,7 +6048,7 @@ public class MessagesStorage extends BaseController {
                             groupmessage.readAttachPath(data, selfId);
                             data.reuse();
                             addUsersAndChatsFromMessage(groupmessage, usersToLoad, chatsToLoad, animatedEmojiToLoad);
-                            MessageObject messageObject = new MessageObject(currentAccount, groupmessage, null, null, null, null, null, true, true, 0, false, false, true);
+                            MessageObject messageObject = new MessageObject(currentAccount, groupmessage, null, null, null, null, null, false, true, 0, false, false, true);
                             if (groupmessage.reactions != null) {
                                 messageObject.isPrimaryGroupMessage = true;
                             }
@@ -6022,7 +6077,7 @@ public class MessagesStorage extends BaseController {
                                     }
                                 }
                             }
-                            MessageObject messageObject = new MessageObject(currentAccount, message, null, null, null, null, null, true, true, 0, false, false, true);
+                            MessageObject messageObject = new MessageObject(currentAccount, message, null, null, null, null, null, false, true, 0, false, false, true);
                             messageObjects.add(messageObject);
                         }
                     }
@@ -6143,7 +6198,10 @@ public class MessagesStorage extends BaseController {
                                     pastReactions = message.reactions;
                                     topicId = MessageObject.getSavedDialogId(selfId, message);
                                 }
-                                MessageObject.updateReactions(message, reactions);
+                                if (desu.inugram.helpers.chat.ReactionDebugHelper.isEnabled()) {
+                                    FileLog.d("InuRx db update reactions did=" + dialogId + " mid=" + msgId + " table=" + i + " stored=" + desu.inugram.helpers.chat.ReactionDebugHelper.describe(message.reactions) + " incoming=" + desu.inugram.helpers.chat.ReactionDebugHelper.describe(reactions));
+                                }
+                                MessageObject.updateReactions(currentAccount, message, reactions);
                                 SQLitePreparedStatement state;
                                 if (i == 0) {
                                     state = database.executeFast("UPDATE messages_v2 SET data = ? WHERE mid = ? AND uid = ?");
@@ -6682,15 +6740,26 @@ public class MessagesStorage extends BaseController {
         storageQueue.postRunnable(() -> {
             SQLiteCursor cursor = null;
             try {
+                cursor = database.queryFinalized(String.format(Locale.US, "SELECT read_state FROM messages_v2 WHERE mid = %d AND uid = %d", messageId, dialogId));
+                final int inu_readState = cursor.next() ? cursor.intValue(0) : -1;
+                final int inu_delta = inu_readState >= 2 ? 0 : 1;
+                cursor.dispose();
+                cursor = null;
+                if (inu_delta == 0 && desu.inugram.helpers.DebugLogUtils.isEnabled()) {
+                    FileLog.d("InuMn db mark read not counted, row already read did=" + did + " mid=" + messageId + " readState=" + inu_readState);
+                }
                 database.executeFast(String.format(Locale.US, "UPDATE messages_v2 SET read_state = read_state | 2 WHERE mid = %d AND uid = %d", messageId, dialogId)).stepThis().dispose();
                 cursor = database.queryFinalized("SELECT unread_count_i FROM dialogs WHERE did = " + did);
                 int old_mentions_count = 0;
                 if (cursor.next()) {
-                    old_mentions_count = Math.max(0, cursor.intValue(0) - 1);
+                    old_mentions_count = Math.max(0, cursor.intValue(0) - inu_delta);
                 }
                 cursor.dispose();
                 cursor = null;
                 database.executeFast(String.format(Locale.US, "UPDATE dialogs SET unread_count_i = %d WHERE did = %d", old_mentions_count, did)).stepThis().dispose();
+                if (desu.inugram.helpers.DebugLogUtils.isEnabled()) {
+                    FileLog.d("InuMn db mark read did=" + did + " mid=" + messageId + " count=" + old_mentions_count);
+                }
                 LongSparseIntArray sparseArray = new LongSparseIntArray(1);
                 sparseArray.put(did, old_mentions_count);
                 if (old_mentions_count == 0) {
@@ -6716,7 +6785,7 @@ public class MessagesStorage extends BaseController {
                     int topicMentionsCount = 0;
                     cursor = database.queryFinalized(String.format(Locale.US, "SELECT unread_mentions FROM topics WHERE did = %d AND topic_id = %d", did, topicId));
                     if (cursor.next()) {
-                        topicMentionsCount = Math.max(0, cursor.intValue(0) - 1);
+                        topicMentionsCount = Math.max(0, cursor.intValue(0) - inu_delta);
                     }
                     cursor.dispose();
                     cursor = null;
@@ -6736,6 +6805,121 @@ public class MessagesStorage extends BaseController {
         });
     }
 
+    private void inu_dropStoredMentions(ArrayList<TLRPC.Message> messages, LongSparseArray<ArrayList<Integer>> dialogMentionsIdsMap) throws Exception {
+        SQLiteCursor cursor = null;
+        try {
+            for (int b = 0; b < dialogMentionsIdsMap.size(); b++) {
+                long did = dialogMentionsIdsMap.keyAt(b);
+                ArrayList<Integer> ids = dialogMentionsIdsMap.valueAt(b);
+                if (ids.isEmpty()) {
+                    continue;
+                }
+                cursor = database.queryFinalized(String.format(Locale.US, "SELECT mid, read_state FROM messages_v2 WHERE uid = %d AND mid IN(%s)", did, TextUtils.join(",", ids)));
+                while (cursor.next()) {
+                    int mid = cursor.intValue(0);
+                    boolean contentRead = (cursor.intValue(1) & 2) != 0;
+                    ids.remove((Integer) mid);
+                    if (desu.inugram.helpers.DebugLogUtils.isEnabled()) {
+                        FileLog.d("InuMn db stored mention not counted did=" + did + " mid=" + mid + " contentRead=" + contentRead);
+                    }
+                    if (!contentRead) {
+                        continue;
+                    }
+                    for (int a = 0; a < messages.size(); a++) {
+                        TLRPC.Message message = messages.get(a);
+                        if (message != null && message.dialog_id == did && message.id == mid) {
+                            message.media_unread = false;
+                        }
+                    }
+                }
+                cursor.dispose();
+                cursor = null;
+            }
+        } finally {
+            if (cursor != null) {
+                cursor.dispose();
+            }
+        }
+    }
+
+    private void inu_applyOverwrittenMentionReads(ArrayList<TLRPC.Message> messages) throws Exception {
+        LongSparseArray<ArrayList<Integer>> readMentions = new LongSparseArray<>();
+        for (int a = 0; a < messages.size(); a++) {
+            TLRPC.Message message = messages.get(a);
+            if (message == null || !message.mentioned || message.media_unread || MessageObject.isOut(message)) {
+                continue;
+            }
+            ArrayList<Integer> ids = readMentions.get(message.dialog_id);
+            if (ids == null) {
+                ids = new ArrayList<>();
+                readMentions.put(message.dialog_id, ids);
+            }
+            ids.add(message.id);
+        }
+        if (readMentions.size() == 0) {
+            return;
+        }
+        LongSparseIntArray counts = new LongSparseIntArray();
+        LongSparseIntArray clearedCounts = new LongSparseIntArray();
+        ArrayList<long[]> topicReads = new ArrayList<>();
+        SQLiteCursor cursor = null;
+        try {
+            for (int b = 0; b < readMentions.size(); b++) {
+                long did = readMentions.keyAt(b);
+                String ids = TextUtils.join(",", readMentions.valueAt(b));
+                cursor = database.queryFinalized(String.format(Locale.US, "SELECT COUNT(*) FROM messages_v2 WHERE uid = %d AND mid IN(%s) AND mention = 1 AND read_state < 2 AND out = 0", did, ids));
+                int read = cursor.next() ? cursor.intValue(0) : 0;
+                cursor.dispose();
+                cursor = null;
+                if (read > 0) {
+                    cursor = database.queryFinalized("SELECT unread_count_i FROM dialogs WHERE did = " + did);
+                    if (cursor.next() && cursor.intValue(0) > 0) {
+                        int count = Math.max(0, cursor.intValue(0) - read);
+                        counts.put(did, count);
+                        if (count == 0) {
+                            clearedCounts.put(did, 0);
+                        }
+                    }
+                    cursor.dispose();
+                    cursor = null;
+                }
+                cursor = database.queryFinalized(String.format(Locale.US, "SELECT topic_id, COUNT(*) FROM messages_topics WHERE uid = %d AND mid IN(%s) AND mention = 1 AND read_state < 2 AND out = 0 GROUP BY topic_id", did, ids));
+                while (cursor.next()) {
+                    topicReads.add(new long[]{did, cursor.longValue(0), cursor.intValue(1)});
+                }
+                cursor.dispose();
+                cursor = null;
+            }
+            for (int a = 0; a < counts.size(); a++) {
+                database.executeFast(String.format(Locale.US, "UPDATE dialogs SET unread_count_i = %d WHERE did = %d", counts.valueAt(a), counts.keyAt(a))).stepThis().dispose();
+                if (desu.inugram.helpers.DebugLogUtils.isEnabled()) {
+                    FileLog.d("InuMn db overwritten mention read did=" + counts.keyAt(a) + " count=" + counts.valueAt(a));
+                }
+            }
+            for (int a = 0; a < topicReads.size(); a++) {
+                long[] topicRead = topicReads.get(a);
+                cursor = database.queryFinalized(String.format(Locale.US, "SELECT unread_mentions FROM topics WHERE did = %d AND topic_id = %d", topicRead[0], topicRead[1]));
+                if (cursor.next()) {
+                    int count = (int) Math.max(0, cursor.intValue(0) - topicRead[2]);
+                    database.executeFast(String.format(Locale.US, "UPDATE topics SET unread_mentions = %d WHERE did = %d AND topic_id = %d", count, topicRead[0], topicRead[1])).stepThis().dispose();
+                    getMessagesController().getTopicsController().updateMentionsUnread(topicRead[0], topicRead[1], count);
+                }
+                cursor.dispose();
+                cursor = null;
+            }
+        } finally {
+            if (cursor != null) {
+                cursor.dispose();
+            }
+        }
+        if (clearedCounts.size() > 0) {
+            updateFiltersReadCounter(null, clearedCounts, true);
+        }
+        if (counts.size() > 0) {
+            getMessagesController().processDialogsUpdateRead(null, counts);
+        }
+    }
+
     public void markMessageAsMention(long dialogId, int mid) {
         storageQueue.postRunnable(() -> {
             try {
@@ -6747,6 +6931,9 @@ public class MessagesStorage extends BaseController {
     }
 
     public void resetMentionsCount(long did, long topicId, int count) {
+        if (desu.inugram.helpers.DebugLogUtils.isEnabled()) {
+            FileLog.d("InuMn db reset did=" + did + " topic=" + topicId + " count=" + count + " from " + desu.inugram.helpers.DebugLogUtils.getCaller());
+        }
         storageQueue.postRunnable(() -> {
             SQLiteCursor cursor = null;
             try {
@@ -6758,6 +6945,9 @@ public class MessagesStorage extends BaseController {
                     }
                     cursor.dispose();
                     cursor = null;
+                    if (desu.inugram.helpers.DebugLogUtils.isEnabled()) {
+                        FileLog.d("InuMn db reset applied did=" + did + " prev=" + prevUnreadCount + " count=" + count + " rows=" + inu_debugUnreadMentions(did, Integer.MAX_VALUE));
+                    }
                     if (prevUnreadCount != 0 || count != 0) {
                         if (count == 0) {
                             database.executeFast(String.format(Locale.US, "UPDATE messages_v2 SET read_state = read_state | 2 WHERE uid = %d AND mention = 1 AND read_state IN(0, 1)", did)).stepThis().dispose();
@@ -7004,6 +7194,17 @@ public class MessagesStorage extends BaseController {
                     continue;
                 }
                 long did = array.keyAt(a);
+                boolean inu_excluded = FolderHelper.shouldExcludeFromCounter(currentAccount, did);
+                if (inu_excluded && read) {
+                    if (b == 0) {
+                        dialogsWithUnread.remove(did);
+                    } else {
+                        dialogsWithMentions.remove(did);
+                    }
+                }
+                if (inu_excluded) {
+                    continue;
+                }
                 if (read) {
                     if (b == 0) {
                         dialogsWithUnread.remove(did);
@@ -7067,6 +7268,11 @@ public class MessagesStorage extends BaseController {
             getUsersInternal(usersToLoad, users);
             for (int a = 0, N = users.size(); a < N; a++) {
                 TLRPC.User user = users.get(a);
+                if (FolderHelper.shouldExcludeFromCounter(currentAccount, user.id, user)) {
+                    dialogsWithUnread.remove(user.id);
+                    dialogsWithMentions.remove(user.id);
+                    continue;
+                }
                 boolean muted = getMessagesController().isDialogMuted(user.id, 0);
                 Integer folderId = dialogsByFolders.get(user.id);
                 int idx1 = folderId == null || folderId < 0 || folderId > 1 ? 0 : folderId;
@@ -7077,6 +7283,7 @@ public class MessagesStorage extends BaseController {
                 if (idx1 == 1) {
                     archivedDialogs.put(user.id, true);
                 }
+                if (!read || dialogsWithUnread.indexOfKey(user.id) < 0 && dialogsWithMentions.indexOfKey(user.id) < 0) {
                 if (isUserCollapsedInCommunity(chatsDict, user)) {
                     communities[idx1][idx2]++;
                 } else if (user.bot) {
@@ -7085,6 +7292,7 @@ public class MessagesStorage extends BaseController {
                     contacts[idx1][idx2]++;
                 } else {
                     nonContacts[idx1][idx2]++;
+                }
                 }
                 usersDict.put(user.id, user);
             }
@@ -7183,7 +7391,8 @@ public class MessagesStorage extends BaseController {
             }
         }*/
 
-        for (int a = 0, N = dialogFilters.size(); a < N + 2; a++) {
+        final ArrayList<MessagesController.DialogFilter> inu_filters = desu.inugram.helpers.dialogs.SystemFoldersHelper.withSystem(currentAccount, dialogFilters);
+        for (int a = 0, N = inu_filters.size(); a < N + 2; a++) {
             final boolean isFilter = a < N;
             final boolean isMain = a == N;
             final boolean isArchive = a == N + 1;
@@ -7192,7 +7401,7 @@ public class MessagesStorage extends BaseController {
             MessagesController.DialogFilter filter;
             int flags;
             if (a < N) {
-                filter = dialogFilters.get(a);
+                filter = inu_filters.get(a);
                 if (filter.pendingUnreadCount < 0) {
                     continue;
                 }
@@ -7748,14 +7957,18 @@ public class MessagesStorage extends BaseController {
                 }
                 if (!isEmpty(mentions)) {
                     for (int b = 0, N = mentions.size(); b < N; b++) {
+                        long inu_key = mentions.keyAt(b);
                         ArrayList<Integer> arrayList = mentions.valueAt(b);
                         ArrayList<Integer> notFoundMentions = new ArrayList<>(arrayList);
                         String ids = TextUtils.join(",", arrayList);
-                        long channelId = 0;
-                        SQLiteCursor cursor = database.queryFinalized(String.format(Locale.US, "SELECT uid, read_state, out, mention, mid, is_channel FROM messages_v2 WHERE mid IN(%s)", ids));
+                        long channelId = -inu_key;
+                        SQLiteCursor cursor = database.queryFinalized(String.format(Locale.US, "SELECT uid, read_state, out, mention, mid, is_channel FROM messages_v2 WHERE mid IN(%s) AND " + (inu_key != 0 ? "uid = " + inu_key : "is_channel = 0"), ids));
                         while (cursor.next()) {
                             long did = cursor.longValue(0);
                             notFoundMentions.remove((Integer) cursor.intValue(4));
+                            if (desu.inugram.helpers.DebugLogUtils.isEnabled()) {
+                                FileLog.d("InuMn db read contents row did=" + did + " mid=" + cursor.intValue(4) + " readState=" + cursor.intValue(1) + " out=" + cursor.intValue(2) + " mention=" + cursor.intValue(3));
+                            }
                             if (cursor.intValue(1) < 2 && cursor.intValue(2) == 0 && cursor.intValue(3) == 1) {
                                 int unread_count = dialogsToUpdateMentions.get(did, -1);
                                 if (unread_count < 0) {
@@ -7770,9 +7983,11 @@ public class MessagesStorage extends BaseController {
                                     dialogsToUpdateMentions.put(did, Math.max(0, unread_count - 1));
                                 }
                             }
-                            channelId = cursor.longValue(5);
                         }
                         cursor.dispose();
+                        if (desu.inugram.helpers.DebugLogUtils.isEnabled()) {
+                            FileLog.d("InuMn db read contents ids=" + arrayList + " notFound=" + notFoundMentions + " channel=" + channelId);
+                        }
                         if (!notFoundMentions.isEmpty() && channelId != 0) {
                             if (!channelMentionsToReload.contains(channelId)) {
                                 channelMentionsToReload.add(channelId);
@@ -9792,20 +10007,23 @@ public class MessagesStorage extends BaseController {
         return result[0];
     }
 
-    public void getUnreadMention(long dialog_id, long topicId, IntCallback callback) {
+    public void getUnreadMention(long dialog_id, long topicId, int expectedCount, IntCallback callback) {
         storageQueue.postRunnable(() -> {
             SQLiteCursor cursor = null;
             try {
                 int result;
                 if (topicId != 0) {
-                    cursor = database.queryFinalized(String.format(Locale.US, "SELECT MIN(+mid) FROM messages_topics WHERE uid = %d AND topic_id = %d AND mention = 1 AND read_state IN(0, 1)", dialog_id, topicId));
+                    cursor = database.queryFinalized(String.format(Locale.US, "SELECT MIN(+mid), COUNT(mid) FROM messages_topics WHERE uid = %d AND topic_id = %d AND mention = 1 AND read_state IN(0, 1)", dialog_id, topicId));
                 } else {
-                    cursor = database.queryFinalized(String.format(Locale.US, "SELECT MIN(+mid) FROM messages_v2 WHERE uid = %d AND mention = 1 AND read_state IN(0, 1)", dialog_id));
+                    cursor = database.queryFinalized(String.format(Locale.US, "SELECT MIN(+mid), COUNT(mid) FROM messages_v2 WHERE uid = %d AND mention = 1 AND read_state IN(0, 1)", dialog_id));
                 }
-                if (cursor.next()) {
+                if (cursor.next() && cursor.intValue(1) == expectedCount) {
                     result = cursor.intValue(0);
                 } else {
                     result = 0;
+                }
+                if (desu.inugram.helpers.DebugLogUtils.isEnabled()) {
+                    FileLog.d("InuMn db next local did=" + dialog_id + " topic=" + topicId + " result=" + result + " expected=" + expectedCount + " rows=" + inu_debugUnreadMentions(dialog_id, Integer.MAX_VALUE));
                 }
                 cursor.dispose();
                 AndroidUtilities.runOnUIThread(() -> callback.run(result));
@@ -9841,6 +10059,57 @@ public class MessagesStorage extends BaseController {
                 }
             }
         });
+    }
+
+    private int inu_queryPositiveMessages(String aggregate, long dialogId, long threadMessageId, int fromMid, int toMid) throws SQLiteException {
+        SQLiteCursor cursor = null;
+        try {
+            if (threadMessageId != 0) {
+                cursor = database.queryFinalized(String.format(Locale.US, "SELECT %s FROM messages_topics WHERE uid = %d AND topic_id = %d AND mid >= %d AND mid <= %d", aggregate, dialogId, threadMessageId, Math.max(fromMid, 1), toMid));
+            } else {
+                cursor = database.queryFinalized(String.format(Locale.US, "SELECT %s FROM messages_v2 WHERE uid = %d AND mid >= %d AND mid <= %d", aggregate, dialogId, Math.max(fromMid, 1), toMid));
+            }
+            return cursor.next() ? cursor.intValue(0) : 0;
+        } finally {
+            if (cursor != null) {
+                cursor.dispose();
+            }
+        }
+    }
+
+    private SQLiteCursor inu_queryTrailingUnsent(String messageSelect, long dialogId, long threadMessageId, int pageMaxId, ArrayList<TLRPC.Message> loaded) throws SQLiteException {
+        if (pageMaxId <= 0 || pageMaxId != inu_queryPositiveMessages("max(mid)", dialogId, threadMessageId, 1, Integer.MAX_VALUE)) {
+            return null;
+        }
+        SQLiteCursor cursor = null;
+        try {
+            if (threadMessageId != 0) {
+                cursor = database.queryFinalized(String.format(Locale.US, "SELECT 1 FROM messages_holes_topics WHERE uid = %d AND topic_id = %d AND end > %d LIMIT 1", dialogId, threadMessageId, pageMaxId));
+            } else {
+                cursor = database.queryFinalized(String.format(Locale.US, "SELECT 1 FROM messages_holes WHERE uid = %d AND end > %d LIMIT 1", dialogId, pageMaxId));
+            }
+            if (cursor.next()) {
+                return null;
+            }
+        } finally {
+            if (cursor != null) {
+                cursor.dispose();
+            }
+        }
+        StringBuilder loadedUnsent = new StringBuilder();
+        for (TLRPC.Message message : loaded) {
+            if (message.id < 0) {
+                if (loadedUnsent.length() > 0) {
+                    loadedUnsent.append(',');
+                }
+                loadedUnsent.append(message.id);
+            }
+        }
+        String condition = "m.mid < 0 AND m.date >= " + inu_queryPositiveMessages("max(date)", dialogId, threadMessageId, pageMaxId, pageMaxId) + (loadedUnsent.length() > 0 ? " AND m.mid NOT IN(" + loadedUnsent + ")" : "");
+        if (threadMessageId != 0) {
+            return database.queryFinalized(String.format(Locale.US, messageSelect + " WHERE m.uid = %d AND m.topic_id = %d AND " + condition, dialogId, threadMessageId));
+        }
+        return database.queryFinalized(String.format(Locale.US, messageSelect + " WHERE m.uid = %d AND " + condition, dialogId));
     }
 
     public Runnable getMessagesInternal(long dialogId, long mergeDialogId, int count, int max_id, int offset_date, int minDate, int classGuid, int load_type, int mode, long threadMessageId, int loadIndex, boolean processMessages, boolean isTopic, Timer loaderLogger) {
@@ -10347,24 +10616,27 @@ public class MessagesStorage extends BaseController {
                             }
                             cursor.dispose();
                             cursor = null;
+                            int inu_anchorDate = inu_queryPositiveMessages("max(date)", dialogId, threadMessageId, 1, messageMaxId);
+                            String inu_unsentOlder = "m.mid < 0 AND m.date <= " + inu_anchorDate + (holeMessageMinId != 1 ? " AND m.date >= " + inu_queryPositiveMessages("min(date)", dialogId, threadMessageId, holeMessageMinId, Integer.MAX_VALUE) : "");
+                            String inu_unsentNewer = "m.mid < 0 AND m.date > " + inu_anchorDate + (holeMessageMaxId != 0 ? " AND m.date <= " + inu_queryPositiveMessages("max(date)", dialogId, threadMessageId, 1, holeMessageMaxId) : "");
                             if (holeMessageMaxId != 0 || holeMessageMinId != 1) {
                                 if (holeMessageMaxId == 0) {
                                     holeMessageMaxId = 1000000000;
                                 }
                                 if (threadMessageId != 0) {
-                                    cursor = database.queryFinalized(String.format(Locale.US, "SELECT * FROM (" + messageSelect + " WHERE m.uid = %d AND m.topic_id = %d AND m.mid <= %d AND (m.mid >= %d OR m.mid < 0) ORDER BY m.date DESC, m.mid DESC LIMIT %d) UNION " +
-                                            "SELECT * FROM (" + messageSelect + " WHERE m.uid = %d AND m.topic_id = %d AND m.mid > %d AND (m.mid <= %d OR m.mid < 0) ORDER BY m.date ASC, m.mid ASC LIMIT %d)", dialogId, threadMessageId, messageMaxId, holeMessageMinId, count_query / 2, dialogId, threadMessageId, messageMaxId, holeMessageMaxId, count_query / 2));
+                                    cursor = database.queryFinalized(String.format(Locale.US, "SELECT * FROM (" + messageSelect + " WHERE m.uid = %d AND m.topic_id = %d AND (m.mid <= %d AND m.mid >= %d OR " + inu_unsentOlder + ") ORDER BY m.date DESC, m.mid DESC LIMIT %d) UNION " +
+                                            "SELECT * FROM (" + messageSelect + " WHERE m.uid = %d AND m.topic_id = %d AND (m.mid > %d AND m.mid <= %d OR " + inu_unsentNewer + ") ORDER BY m.date ASC, m.mid ASC LIMIT %d)", dialogId, threadMessageId, messageMaxId, holeMessageMinId, count_query / 2, dialogId, threadMessageId, messageMaxId, holeMessageMaxId, count_query / 2));
                                 } else {
-                                    cursor = database.queryFinalized(String.format(Locale.US, "SELECT * FROM (" + messageSelect + " WHERE m.uid = %d AND m.mid <= %d AND (m.mid >= %d OR m.mid < 0) ORDER BY m.date DESC, m.mid DESC LIMIT %d) UNION " +
-                                            "SELECT * FROM (" + messageSelect + " WHERE m.uid = %d AND m.mid > %d AND (m.mid <= %d OR m.mid < 0) ORDER BY m.date ASC, m.mid ASC LIMIT %d)", dialogId, messageMaxId, holeMessageMinId, count_query / 2, dialogId, messageMaxId, holeMessageMaxId, count_query / 2));
+                                    cursor = database.queryFinalized(String.format(Locale.US, "SELECT * FROM (" + messageSelect + " WHERE m.uid = %d AND (m.mid <= %d AND m.mid >= %d OR " + inu_unsentOlder + ") ORDER BY m.date DESC, m.mid DESC LIMIT %d) UNION " +
+                                            "SELECT * FROM (" + messageSelect + " WHERE m.uid = %d AND (m.mid > %d AND m.mid <= %d OR " + inu_unsentNewer + ") ORDER BY m.date ASC, m.mid ASC LIMIT %d)", dialogId, messageMaxId, holeMessageMinId, count_query / 2, dialogId, messageMaxId, holeMessageMaxId, count_query / 2));
                                 }
                             } else {
                                 if (threadMessageId != 0) {
-                                    cursor = database.queryFinalized(String.format(Locale.US, "SELECT * FROM (" + messageSelect + " WHERE m.uid = %d AND m.topic_id = %d AND m.mid <= %d ORDER BY m.date DESC, m.mid DESC LIMIT %d) UNION " +
-                                            "SELECT * FROM (" + messageSelect + " WHERE m.uid = %d AND m.topic_id = %d AND m.mid > %d ORDER BY m.date ASC, m.mid ASC LIMIT %d)", dialogId, threadMessageId, messageMaxId, count_query / 2, dialogId, threadMessageId, messageMaxId, count_query / 2));
+                                    cursor = database.queryFinalized(String.format(Locale.US, "SELECT * FROM (" + messageSelect + " WHERE m.uid = %d AND m.topic_id = %d AND (m.mid > 0 AND m.mid <= %d OR " + inu_unsentOlder + ") ORDER BY m.date DESC, m.mid DESC LIMIT %d) UNION " +
+                                            "SELECT * FROM (" + messageSelect + " WHERE m.uid = %d AND m.topic_id = %d AND (m.mid > %d OR " + inu_unsentNewer + ") ORDER BY m.date ASC, m.mid ASC LIMIT %d)", dialogId, threadMessageId, messageMaxId, count_query / 2, dialogId, threadMessageId, messageMaxId, count_query / 2));
                                 } else {
-                                    cursor = database.queryFinalized(String.format(Locale.US, "SELECT * FROM (" + messageSelect + " WHERE m.uid = %d AND m.mid <= %d ORDER BY m.date DESC, m.mid DESC LIMIT %d) UNION " +
-                                            "SELECT * FROM (" + messageSelect + " WHERE m.uid = %d AND m.mid > %d ORDER BY m.date ASC, m.mid ASC LIMIT %d)", dialogId, messageMaxId, count_query / 2, dialogId, messageMaxId, count_query / 2));
+                                    cursor = database.queryFinalized(String.format(Locale.US, "SELECT * FROM (" + messageSelect + " WHERE m.uid = %d AND (m.mid > 0 AND m.mid <= %d OR " + inu_unsentOlder + ") ORDER BY m.date DESC, m.mid DESC LIMIT %d) UNION " +
+                                            "SELECT * FROM (" + messageSelect + " WHERE m.uid = %d AND (m.mid > %d OR " + inu_unsentNewer + ") ORDER BY m.date ASC, m.mid ASC LIMIT %d)", dialogId, messageMaxId, count_query / 2, dialogId, messageMaxId, count_query / 2));
                                 }
                             }
                         } else {
@@ -10382,12 +10654,13 @@ public class MessagesStorage extends BaseController {
                                 cursor = null;
                                 if (existingUnreadCount == count_unread) {
                                     unreadCountIsLocal = true;
+                                    int inu_anchorDate = inu_queryPositiveMessages("max(date)", dialogId, threadMessageId, 1, messageMaxId);
                                     if (threadMessageId != 0) {
-                                        cursor = database.queryFinalized(String.format(Locale.US, "SELECT * FROM (" + messageSelect + " WHERE m.uid = %d AND m.topic_id = %d AND m.mid <= %d ORDER BY m.date DESC, m.mid DESC LIMIT %d) UNION " +
-                                                "SELECT * FROM (" + messageSelect + " WHERE m.uid = %d AND m.topic_id = %d AND m.mid > %d ORDER BY m.date ASC, m.mid ASC LIMIT %d)", dialogId, threadMessageId, messageMaxId, count_query / 2, dialogId, threadMessageId, messageMaxId, count_query / 2));
+                                        cursor = database.queryFinalized(String.format(Locale.US, "SELECT * FROM (" + messageSelect + " WHERE m.uid = %d AND m.topic_id = %d AND (m.mid > 0 AND m.mid <= %d OR m.mid < 0 AND m.date <= %d) ORDER BY m.date DESC, m.mid DESC LIMIT %d) UNION " +
+                                                "SELECT * FROM (" + messageSelect + " WHERE m.uid = %d AND m.topic_id = %d AND (m.mid > %d OR m.mid < 0 AND m.date > %d) ORDER BY m.date ASC, m.mid ASC LIMIT %d)", dialogId, threadMessageId, messageMaxId, inu_anchorDate, count_query / 2, dialogId, threadMessageId, messageMaxId, inu_anchorDate, count_query / 2));
                                     } else {
-                                        cursor = database.queryFinalized(String.format(Locale.US, "SELECT * FROM (" + messageSelect + " WHERE m.uid = %d AND m.mid <= %d ORDER BY m.date DESC, m.mid DESC LIMIT %d) UNION " +
-                                                "SELECT * FROM (" + messageSelect + " WHERE m.uid = %d AND m.mid > %d ORDER BY m.date ASC, m.mid ASC LIMIT %d)", dialogId, messageMaxId, count_query / 2, dialogId, messageMaxId, count_query / 2));
+                                        cursor = database.queryFinalized(String.format(Locale.US, "SELECT * FROM (" + messageSelect + " WHERE m.uid = %d AND (m.mid > 0 AND m.mid <= %d OR m.mid < 0 AND m.date <= %d) ORDER BY m.date DESC, m.mid DESC LIMIT %d) UNION " +
+                                                "SELECT * FROM (" + messageSelect + " WHERE m.uid = %d AND (m.mid > %d OR m.mid < 0 AND m.date > %d) ORDER BY m.date ASC, m.mid ASC LIMIT %d)", dialogId, messageMaxId, inu_anchorDate, count_query / 2, dialogId, messageMaxId, inu_anchorDate, count_query / 2));
                                     }
                                 }
                             }
@@ -10406,15 +10679,15 @@ public class MessagesStorage extends BaseController {
                         cursor = null;
                         if (threadMessageId != 0) {
                             if (holeMessageId != 0) {
-                                cursor = database.queryFinalized(String.format(Locale.US, "" + messageSelect + " WHERE m.uid = %d AND m.topic_id = %d AND m.date >= %d AND m.mid > %d AND m.mid <= %d ORDER BY m.date ASC, m.mid ASC LIMIT %d", dialogId, threadMessageId, minDate, messageMaxId, holeMessageId, count_query));
+                                cursor = database.queryFinalized(String.format(Locale.US, "" + messageSelect + " WHERE m.uid = %d AND m.topic_id = %d AND m.date >= %d AND (m.mid > %d AND m.mid <= %d OR m.mid < 0 AND m.date <= %d) ORDER BY m.date ASC, m.mid ASC LIMIT %d", dialogId, threadMessageId, minDate, messageMaxId, holeMessageId, inu_queryPositiveMessages("max(date)", dialogId, threadMessageId, 1, holeMessageId), count_query));
                             } else {
-                                cursor = database.queryFinalized(String.format(Locale.US, "" + messageSelect + " WHERE m.uid = %d AND m.topic_id = %d AND m.date >= %d AND m.mid > %d ORDER BY m.date ASC, m.mid ASC LIMIT %d", dialogId, threadMessageId, minDate, messageMaxId, count_query));
+                                cursor = database.queryFinalized(String.format(Locale.US, "" + messageSelect + " WHERE m.uid = %d AND m.topic_id = %d AND m.date >= %d AND (m.mid > %d OR m.mid < 0) ORDER BY m.date ASC, m.mid ASC LIMIT %d", dialogId, threadMessageId, minDate, messageMaxId, count_query));
                             }
                         } else {
                             if (holeMessageId != 0) {
-                                cursor = database.queryFinalized(String.format(Locale.US, "" + messageSelect + " WHERE m.uid = %d AND m.date >= %d AND m.mid > %d AND m.mid <= %d ORDER BY m.date ASC, m.mid ASC LIMIT %d", dialogId, minDate, messageMaxId, holeMessageId, count_query));
+                                cursor = database.queryFinalized(String.format(Locale.US, "" + messageSelect + " WHERE m.uid = %d AND m.date >= %d AND (m.mid > %d AND m.mid <= %d OR m.mid < 0 AND m.date <= %d) ORDER BY m.date ASC, m.mid ASC LIMIT %d", dialogId, minDate, messageMaxId, holeMessageId, inu_queryPositiveMessages("max(date)", dialogId, threadMessageId, 1, holeMessageId), count_query));
                             } else {
-                                cursor = database.queryFinalized(String.format(Locale.US, "" + messageSelect + " WHERE m.uid = %d AND m.date >= %d AND m.mid > %d ORDER BY m.date ASC, m.mid ASC LIMIT %d", dialogId, minDate, messageMaxId, count_query));
+                                cursor = database.queryFinalized(String.format(Locale.US, "" + messageSelect + " WHERE m.uid = %d AND m.date >= %d AND (m.mid > %d OR m.mid < 0) ORDER BY m.date ASC, m.mid ASC LIMIT %d", dialogId, minDate, messageMaxId, count_query));
                             }
                         }
                     } else if (minDate != 0) {
@@ -10433,13 +10706,13 @@ public class MessagesStorage extends BaseController {
                             cursor = null;
                             if (threadMessageId != 0) {
                                 if (holeMessageId != 0) {
-                                    cursor = database.queryFinalized(String.format(Locale.US, "" + messageSelect + " WHERE m.uid = %d AND m.topic_id = %d AND m.date <= %d AND m.mid < %d AND (m.mid >= %d OR m.mid < 0) ORDER BY m.date DESC, m.mid DESC LIMIT %d", dialogId, threadMessageId, minDate, messageMaxId, holeMessageId, count_query));
+                                    cursor = database.queryFinalized(String.format(Locale.US, "" + messageSelect + " WHERE m.uid = %d AND m.topic_id = %d AND m.date <= %d AND m.mid < %d AND (m.mid >= %d OR m.mid < 0 AND m.date >= %d) ORDER BY m.date DESC, m.mid DESC LIMIT %d", dialogId, threadMessageId, minDate, messageMaxId, holeMessageId, inu_queryPositiveMessages("min(date)", dialogId, threadMessageId, holeMessageId, Integer.MAX_VALUE), count_query));
                                 } else {
                                     cursor = database.queryFinalized(String.format(Locale.US, "" + messageSelect + " WHERE m.uid = %d AND m.topic_id = %d AND m.date <= %d AND m.mid < %d ORDER BY m.date DESC, m.mid DESC LIMIT %d", dialogId, threadMessageId, minDate, messageMaxId, count_query));
                                 }
                             } else {
                                 if (holeMessageId != 0) {
-                                    cursor = database.queryFinalized(String.format(Locale.US, "" + messageSelect + " WHERE m.uid = %d AND m.date <= %d AND m.mid < %d AND (m.mid >= %d OR m.mid < 0) ORDER BY m.date DESC, m.mid DESC LIMIT %d", dialogId, minDate, messageMaxId, holeMessageId, count_query));
+                                    cursor = database.queryFinalized(String.format(Locale.US, "" + messageSelect + " WHERE m.uid = %d AND m.date <= %d AND m.mid < %d AND (m.mid >= %d OR m.mid < 0 AND m.date >= %d) ORDER BY m.date DESC, m.mid DESC LIMIT %d", dialogId, minDate, messageMaxId, holeMessageId, inu_queryPositiveMessages("min(date)", dialogId, threadMessageId, holeMessageId, Integer.MAX_VALUE), count_query));
                                 } else {
                                     cursor = database.queryFinalized(String.format(Locale.US, "" + messageSelect + " WHERE m.uid = %d AND m.date <= %d AND m.mid < %d ORDER BY m.date DESC, m.mid DESC LIMIT %d", dialogId, minDate, messageMaxId, count_query));
                                 }
@@ -10477,13 +10750,13 @@ public class MessagesStorage extends BaseController {
                         cursor = null;
                         if (threadMessageId != 0) {
                             if (holeMessageId != 0) {
-                                cursor = database.queryFinalized(String.format(Locale.US, "" + messageSelect + " WHERE m.uid = %d AND m.topic_id = %d AND (m.mid >= %d OR m.mid < 0) ORDER BY m.date DESC, m.mid DESC LIMIT %d,%d", dialogId, threadMessageId, holeMessageId, offset_query, count_query));
+                                cursor = database.queryFinalized(String.format(Locale.US, "" + messageSelect + " WHERE m.uid = %d AND m.topic_id = %d AND (m.mid >= %d OR m.mid < 0 AND m.date >= %d) ORDER BY m.date DESC, m.mid DESC LIMIT %d,%d", dialogId, threadMessageId, holeMessageId, inu_queryPositiveMessages("min(date)", dialogId, threadMessageId, holeMessageId, Integer.MAX_VALUE), offset_query, count_query));
                             } else {
                                 cursor = database.queryFinalized(String.format(Locale.US, "" + messageSelect + " WHERE m.uid = %d AND m.topic_id = %d ORDER BY m.date DESC, m.mid DESC LIMIT %d,%d", dialogId, threadMessageId, offset_query, count_query));
                             }
                         } else {
                             if (holeMessageId != 0) {
-                                cursor = database.queryFinalized(String.format(Locale.US, "" + messageSelect + " WHERE m.uid = %d AND (m.mid >= %d OR m.mid < 0) ORDER BY m.date DESC, m.mid DESC LIMIT %d,%d", dialogId, holeMessageId, offset_query, count_query));
+                                cursor = database.queryFinalized(String.format(Locale.US, "" + messageSelect + " WHERE m.uid = %d AND (m.mid >= %d OR m.mid < 0 AND m.date >= %d) ORDER BY m.date DESC, m.mid DESC LIMIT %d,%d", dialogId, holeMessageId, inu_queryPositiveMessages("min(date)", dialogId, threadMessageId, holeMessageId, Integer.MAX_VALUE), offset_query, count_query));
                             } else {
                                 cursor = database.queryFinalized(String.format(Locale.US, "" + messageSelect + " WHERE m.uid = %d ORDER BY m.date DESC, m.mid DESC LIMIT %d,%d", dialogId, offset_query, count_query));
                             }
@@ -10581,8 +10854,9 @@ public class MessagesStorage extends BaseController {
                 int minId = Integer.MAX_VALUE;
                 int maxId = Integer.MIN_VALUE;
                 ArrayList<Long> messageIdsToFix = null;
+                boolean inu_trailingUnsentQueried = !processMessages || DialogObject.isEncryptedDialog(dialogId);
 
-                if (cursor != null) {
+                while (cursor != null) {
                     while (cursor.next()) {
                         messagesCount++;
                         if (!processMessages) {
@@ -10709,6 +10983,10 @@ public class MessagesStorage extends BaseController {
                     }
                     cursor.dispose();
                     cursor = null;
+                    if (!inu_trailingUnsentQueried) {
+                        inu_trailingUnsentQueried = true;
+                        cursor = inu_queryTrailingUnsent(messageSelect, dialogId, threadMessageId, maxId, res.messages);
+                    }
                 }
 
                 if (withEphemeralMessages && dialogId < 0) {
@@ -10912,7 +11190,19 @@ public class MessagesStorage extends BaseController {
                 runnable.run();
             };
         } else {*/
-        int finalMessagesCount = scheduled ? res.messages.size() : messagesCount;
+        if (processMessages && load_type == LOAD_FORWARD && !scheduled && !DialogObject.isEncryptedDialog(dialogId)) {
+            boolean inu_hasPositive = false;
+            for (TLRPC.Message message : res.messages) {
+                if (message.id > 0 && !MessageObject.isEphemeralMessageId(message.id)) {
+                    inu_hasPositive = true;
+                    break;
+                }
+            }
+            if (!inu_hasPositive) {
+                res.messages.clear();
+            }
+        }
+        int finalMessagesCount = scheduled || processMessages ? res.messages.size() : messagesCount;
         return () -> getMessagesController().processLoadedMessages(res, finalMessagesCount, dialogId, mergeDialogId, countQueryFinal, maxIdOverrideFinal, offset_date, true, classGuid, minUnreadIdFinal, lastMessageIdFinal, countUnreadFinal, maxUnreadDateFinal, load_type, isEndFinal, mode, threadMessageId, loadIndex, queryFromServerFinal, mentionsUnreadFinal, processMessages, isTopic, loaderLogger);
         //}
     }
@@ -11108,6 +11398,7 @@ public class MessagesStorage extends BaseController {
                     if (id == -1) {
                         continue;
                     }
+                    if (desu.inugram.helpers.security.ParanoiaHelper.isHidden(currentAccount, id)) continue;
                     dids.add(id);
                     if (users != null && chats != null) {
                         if (DialogObject.isUserDialog(id)) {
@@ -11193,6 +11484,7 @@ public class MessagesStorage extends BaseController {
                     if (id == -1) {
                         continue;
                     }
+                    if (desu.inugram.helpers.security.ParanoiaHelper.isHidden(currentAccount, id)) continue;
                     dids.add(id);
                     if (DialogObject.isUserDialog(id)) {
                         usersToLoad.add(id);
@@ -11227,6 +11519,7 @@ public class MessagesStorage extends BaseController {
                     if (DialogObject.isFolderDialogId(dialogId)) {
                         continue;
                     }
+                    if (desu.inugram.helpers.security.ParanoiaHelper.isHidden(currentAccount, dialogId)) continue;
                     if (add) {
                         dids.add(dialogId);
                     }
@@ -12372,7 +12665,7 @@ public class MessagesStorage extends BaseController {
 
                 database.executeFast("DELETE FROM chat_pinned_count WHERE uid = " + did).stepThis().dispose();
                 database.executeFast("DELETE FROM chat_pinned_v2 WHERE uid = " + did).stepThis().dispose();
-                database.executeFast("DELETE FROM messages_v2 WHERE uid = " + did).stepThis().dispose();
+                inu_keepStaleChannelHistory(did, difference.dialog);
                 database.executeFast("DELETE FROM bot_keyboard WHERE uid = " + did).stepThis().dispose();
                 database.executeFast("DELETE FROM bot_keyboard_topics WHERE uid = " + did).stepThis().dispose();
                 database.executeFast("UPDATE media_counts_v2 SET old = 1 WHERE uid = " + did).stepThis().dispose();
@@ -12424,6 +12717,59 @@ public class MessagesStorage extends BaseController {
             if (onDone != null) {
                 onDone.run();
             }
+        });
+    }
+
+    private void inu_keepStaleChannelHistory(long did, TLRPC.Dialog dialog) throws Exception {
+        database.executeFast(String.format(Locale.US, "DELETE FROM messages_v2 WHERE uid = %d AND mid > %d", did, dialog.top_message)).stepThis().dispose();
+        database.executeFast(String.format(Locale.US, "UPDATE messages_v2 SET read_state = read_state | 1 WHERE uid = %d AND mid > 0 AND mid <= %d AND read_state IN(0,2) AND out = 0", did, dialog.read_inbox_max_id)).stepThis().dispose();
+        database.executeFast(String.format(Locale.US, "UPDATE messages_v2 SET read_state = read_state | 1 WHERE uid = %d AND mid > 0 AND mid <= %d AND read_state IN(0,2) AND out = 1", did, dialog.read_outbox_max_id)).stepThis().dispose();
+        if (dialog.unread_mentions_count == 0) {
+            database.executeFast(String.format(Locale.US, "UPDATE messages_v2 INDEXED BY uid_mention_idx_messages_v2 SET read_state = read_state | 2 WHERE uid = %d AND mention = 1 AND read_state IN(0,1) AND out = 0", did)).stepThis().dispose();
+        }
+    }
+
+    public void inu_deleteMessagesMissingFromHistory(long dialogId, ArrayList<TLRPC.Message> history) {
+        HashSet<Integer> ids = new HashSet<>();
+        int minId = Integer.MAX_VALUE;
+        int maxId = 0;
+        for (TLRPC.Message message : history) {
+            if (message.id > 0) {
+                ids.add(message.id);
+                minId = Math.min(minId, message.id);
+                maxId = Math.max(maxId, message.id);
+            }
+        }
+        if (ids.size() < 2) {
+            return;
+        }
+        final int fromId = minId;
+        final int toId = maxId;
+        storageQueue.postRunnable(() -> {
+            TL_update.TL_updateDeleteChannelMessages update = new TL_update.TL_updateDeleteChannelMessages();
+            update.channel_id = -dialogId;
+            SQLiteCursor cursor = null;
+            try {
+                cursor = database.queryFinalized(String.format(Locale.US, "SELECT mid FROM messages_v2 WHERE uid = %d AND mid > %d AND mid < %d", dialogId, fromId, toId));
+                while (cursor.next()) {
+                    int mid = cursor.intValue(0);
+                    if (!ids.contains(mid)) {
+                        update.messages.add(mid);
+                    }
+                }
+            } catch (Exception e) {
+                checkSQLException(e);
+            } finally {
+                if (cursor != null) {
+                    cursor.dispose();
+                }
+            }
+            if (update.messages.isEmpty()) {
+                return;
+            }
+            ArrayList<TLRPC.Update> updates = new ArrayList<>();
+            updates.add(update);
+            Utilities.stageQueue.postRunnable(() -> getMessagesController().processUpdateArray(updates, null, null, false, 0));
         });
     }
 
@@ -13448,6 +13794,8 @@ public class MessagesStorage extends BaseController {
                     }
                 }
 
+                inu_dropStoredMentions(messages, dialogMentionsIdsMap);
+                inu_applyOverwrittenMentionReads(messages);
                 if (!messageIdsMap.isEmpty()) {
                     for (int b = 0, N2 = messageIdsMap.size(); b < N2; b++) {
                         long dialogId = messageIdsMap.keyAt(b);
@@ -13612,7 +13960,12 @@ public class MessagesStorage extends BaseController {
                         if (isTopic) {
                             statement.bindLong(pointer++, topicId);
                         }
-                        statement.bindInteger(pointer++, MessageObject.getUnreadFlags(message));
+                        int inu_unreadFlags = MessageObject.getUnreadFlags(message);
+                        ArrayList<Integer> inu_countedMentions = isTopic ? topicMentionsIdsMap.get(TopicKey.of(dialogId, topicId)) : dialogMentionsIdsMap.get(dialogId);
+                        if (inu_countedMentions != null && inu_countedMentions.contains(message.id)) {
+                            inu_unreadFlags &= ~2;
+                        }
+                        statement.bindInteger(pointer++, inu_unreadFlags);
                         statement.bindInteger(pointer++, message.send_state);
                         statement.bindInteger(pointer++, message.date);
                         statement.bindByteBuffer(pointer++, data);
@@ -13916,6 +14269,9 @@ public class MessagesStorage extends BaseController {
                         mentions_count = 0;
                     } else {
                         mentionCounts.put(key, mentions_count + old_mentions_count);
+                        if (desu.inugram.helpers.DebugLogUtils.isEnabled()) {
+                            FileLog.d("InuMn db new mentions did=" + key + " " + old_mentions_count + " + " + mentions_count);
+                        }
                     }
                     int messageId = message != null ? message.id : last_mid;
                     if (message != null) {
@@ -14810,6 +15166,9 @@ public class MessagesStorage extends BaseController {
                 }
             }
         } else if (_oldId > 0) {
+            if (_oldId == newId) {
+                return null;
+            }
             TL_update.TL_updateDeleteScheduledMessages update = new TL_update.TL_updateDeleteScheduledMessages();
             update.messages.add(oldMessageId);
             if (DialogObject.isChatDialog(dialogId)) {
@@ -15206,6 +15565,25 @@ public class MessagesStorage extends BaseController {
         }
     }
 
+    private String inu_debugUnreadMentions(long did, int maxId) {
+        StringBuilder result = new StringBuilder();
+        try {
+            SQLiteCursor cursor = database.queryFinalized(String.format(Locale.US, "SELECT mid FROM messages_v2 INDEXED BY uid_mention_idx_messages_v2 WHERE uid = %d AND mention = 1 AND read_state IN(0,1) AND mid <= %d LIMIT 20", did, maxId));
+            while (cursor.next()) {
+                result.append(cursor.intValue(0)).append(' ');
+            }
+            cursor.dispose();
+            cursor = database.queryFinalized("SELECT unread_count_i FROM dialogs WHERE did = " + did);
+            if (cursor.next()) {
+                result.append("counter=").append(cursor.intValue(0));
+            }
+            cursor.dispose();
+        } catch (Exception e) {
+            result.append(e);
+        }
+        return "[" + result.toString().trim() + "]";
+    }
+
     private void markMessagesAsReadInternal(LongSparseIntArray inbox, LongSparseIntArray outbox, SparseIntArray encryptedMessages) {
         SQLitePreparedStatement state = null;
         try {
@@ -15215,6 +15593,9 @@ public class MessagesStorage extends BaseController {
                     long key = inbox.keyAt(b);
                     int messageId = inbox.get(key);
                     database.executeFast(String.format(Locale.US, "UPDATE messages_v2" + unreadIndexedBy + " SET read_state = read_state | 1 WHERE uid = %d AND mid > 0 AND mid <= %d AND read_state IN(0,2) AND out = 0", key, messageId)).stepThis().dispose();
+                    if (desu.inugram.helpers.DebugLogUtils.isEnabled()) {
+                        FileLog.d("InuMn db inbox read did=" + key + " max=" + messageId + " unreadMentionsUpToMax=" + inu_debugUnreadMentions(key, messageId));
+                    }
 
                     state.requery();
                     state.bindLong(1, key);
@@ -15430,6 +15811,16 @@ public class MessagesStorage extends BaseController {
         });
     }
 
+    public void inu_deletePushMessagesUpTo(long dialogId, int maxId) {
+        storageQueue.postRunnable(() -> {
+            try {
+                database.executeFast(String.format(Locale.US, "DELETE FROM unread_push_messages WHERE uid = %d AND mid <= %d", dialogId, maxId)).stepThis().dispose();
+            } catch (Exception e) {
+                checkSQLException(e);
+            }
+        });
+    }
+
     protected void deletePushMessages(long dialogId, ArrayList<Integer> messages) {
         try {
             database.executeFast(String.format(Locale.US, "DELETE FROM unread_push_messages WHERE uid = %d AND mid IN(%s)", dialogId, TextUtils.join(",", messages))).stepThis().dispose();
@@ -15465,6 +15856,10 @@ public class MessagesStorage extends BaseController {
     }
 
     private ArrayList<Long> markMessagesAsDeletedInternal(long dialogId, ArrayList<Integer> messages, boolean deleteFiles, int mode, int threadMessageId) {
+        return markMessagesAsDeletedInternal(dialogId, messages, deleteFiles, mode, threadMessageId, false);
+    }
+
+    private ArrayList<Long> markMessagesAsDeletedInternal(long dialogId, ArrayList<Integer> messages, boolean deleteFiles, int mode, int threadMessageId, boolean userInitiated) {
         SQLiteCursor cursor = null;
         SQLitePreparedStatement state = null;
         try {
@@ -15547,6 +15942,8 @@ public class MessagesStorage extends BaseController {
                 ArrayList<Pair<Long, Integer>> idsToDelete = new ArrayList<>();
                 ArrayList<TopicsController.TopicUpdate> topicUpdatesInUi = null;
                 ArrayList<TLRPC.Message> deletedMessages = currentUser == dialogId || dialogId == 0 ? new ArrayList<>() : null;
+                LongSparseArray<ArrayList<Integer>> inuKeptMids = new LongSparseArray<>();
+                desu.inugram.helpers.archive.DeletedMessagesHelper.restoreMissingMessages(this, database, currentAccount, dialogId, messages, userInitiated);
 
                 if (dialogId != 0) {
                     cursor = database.queryFinalized(String.format(Locale.US, "SELECT uid, data, read_state, out, mention, mid FROM messages_v2 WHERE mid IN(%s) AND uid = %d", ids, dialogId));
@@ -15581,18 +15978,21 @@ public class MessagesStorage extends BaseController {
                                 }
                             }
                         }
-                        if (!DialogObject.isEncryptedDialog(did) && !deleteFiles && did != currentUser) {
+                        if (!DialogObject.isEncryptedDialog(did) && !deleteFiles && did != currentUser && !desu.inugram.helpers.archive.DeletedMessagesHelper.isSaveDeletedEnabled()) {
                             continue;
                         }
                         NativeByteBuffer data = cursor.byteBufferValue(1);
                         if (data != null) {
                             TLRPC.Message message = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
                             message.readAttachPath(data, currentUser);
+                            message.id = mid;
+                            message.dialog_id = did;
+                            boolean inuArchived = desu.inugram.helpers.archive.DeletedMessagesHelper.onStorageDelete(database, currentAccount, did, message, userInitiated, inuKeptMids);
                             if (deletedMessages != null) {
                                 deletedMessages.add(message);
                             }
                             data.reuse();
-                            if (DialogObject.isEncryptedDialog(did) || deleteFiles) {
+                            if ((DialogObject.isEncryptedDialog(did) || deleteFiles) && !inuArchived) {
                                 addFilesToDelete(message, filesToDelete, idsToDelete, namesToDelete, false);
                             }
 
@@ -15634,7 +16034,7 @@ public class MessagesStorage extends BaseController {
                             TLRPC.Message message = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
                             message.readAttachPath(data, getUserConfig().clientUserId);
                             data.reuse();
-                            addFilesToDelete(message, filesToDelete, idsToDelete, namesToDelete, false);
+                            if (!desu.inugram.helpers.archive.DeletedMessagesHelper.isKept(currentAccount, did, mid)) addFilesToDelete(message, filesToDelete, idsToDelete, namesToDelete, false);
                             if (message.action instanceof TLRPC.TL_messageActionTopicCreate) {
                                 if (topicsToDelete == null) {
                                     topicsToDelete = new ArrayList<>();
@@ -15673,25 +16073,25 @@ public class MessagesStorage extends BaseController {
                 for (int i = 0; i < 5; i++) {
                     if (i == 0) {
                         if (dialogId != 0) {
-                            state = getMessagesStorage().getDatabase().executeFast("UPDATE messages_v2 SET replydata = ? WHERE reply_to_message_id IN(?) AND +uid = ?");
+                            state = getMessagesStorage().getDatabase().executeFast("UPDATE messages_v2 SET replydata = ? WHERE reply_to_message_id IN(" + ids + ") AND +uid = ?");
                         } else {
-                            state = getMessagesStorage().getDatabase().executeFast("UPDATE messages_v2 SET replydata = ? WHERE reply_to_message_id IN(?) AND is_channel = 0");
+                            state = getMessagesStorage().getDatabase().executeFast("UPDATE messages_v2 SET replydata = ? WHERE reply_to_message_id IN(" + ids + ") AND is_channel = 0");
                         }
                     } else if (i == 1) {
                         if (dialogId != 0) {
-                            state = getMessagesStorage().getDatabase().executeFast("UPDATE scheduled_messages_v2 SET replydata = ? WHERE reply_to_message_id IN(?) AND uid = ?");
+                            state = getMessagesStorage().getDatabase().executeFast("UPDATE scheduled_messages_v2 SET replydata = ? WHERE reply_to_message_id IN(" + ids + ") AND uid = ?");
                         } else {
-                            state = getMessagesStorage().getDatabase().executeFast("UPDATE scheduled_messages_v2 SET replydata = ? WHERE reply_to_message_id IN(?)");
+                            state = getMessagesStorage().getDatabase().executeFast("UPDATE scheduled_messages_v2 SET replydata = ? WHERE reply_to_message_id IN(" + ids + ")");
                         }
                     } else if (i == 2) {
-                        state = getMessagesStorage().getDatabase().executeFast("UPDATE quick_replies_messages SET replydata = ? WHERE reply_to_message_id IN(?)");
+                        state = getMessagesStorage().getDatabase().executeFast("UPDATE quick_replies_messages SET replydata = ? WHERE reply_to_message_id IN(" + ids + ")");
                     } else if (i == 3) {
-                        state = getMessagesStorage().getDatabase().executeFast("UPDATE welcome_messages SET replydata = ? WHERE reply_to_message_id IN(?) AND dialog_id = ?");
+                        state = getMessagesStorage().getDatabase().executeFast("UPDATE welcome_messages SET replydata = ? WHERE reply_to_message_id IN(" + ids + ") AND dialog_id = ?");
                     } else {
                         if (dialogId == 0) {
                             continue;
                         }
-                        state = getMessagesStorage().getDatabase().executeFast("UPDATE messages_topics SET replydata = ? WHERE reply_to_message_id IN(?) AND +uid = ?");
+                        state = getMessagesStorage().getDatabase().executeFast("UPDATE messages_topics SET replydata = ? WHERE reply_to_message_id IN(" + ids + ") AND +uid = ?");
                     }
                     TLRPC.TL_messageEmpty emptyMessage = new TLRPC.TL_messageEmpty();
                     NativeByteBuffer data = new NativeByteBuffer(emptyMessage.getObjectSize());
@@ -15699,9 +16099,8 @@ public class MessagesStorage extends BaseController {
 
                     state.requery();
                     state.bindByteBuffer(1, data);
-                    state.bindString(2, ids);
                     if (dialogId != 0 && i != 2) {
-                        state.bindLong(3, dialogId);
+                        state.bindLong(2, dialogId);
                     }
                     state.step();
                     state.dispose();
@@ -15733,6 +16132,9 @@ public class MessagesStorage extends BaseController {
                     state.requery();
                     state.bindInteger(1, Math.max(0, old_unread_count - counts[0]));
                     state.bindInteger(2, Math.max(0, old_mentions_count - counts[1]));
+                    if (counts[1] != 0 && desu.inugram.helpers.DebugLogUtils.isEnabled()) {
+                        FileLog.d("InuMn db delete did=" + did + " " + old_mentions_count + " - " + counts[1]);
+                    }
                     state.bindLong(3, did);
                     state.step();
                     state.dispose();
@@ -15836,13 +16238,14 @@ public class MessagesStorage extends BaseController {
                         cursor.dispose();
                         cursor = null;
                     }
-                    database.executeFast(String.format(Locale.US, "DELETE FROM messages_v2 WHERE mid IN(%s) AND uid = %d", ids, did)).stepThis().dispose();
-                    database.executeFast(String.format(Locale.US, "DELETE FROM messages_topics WHERE mid IN(%s) AND uid = %d", ids, did)).stepThis().dispose();
-                    database.executeFast(String.format(Locale.US, "DELETE FROM polls_v2 WHERE mid IN(%s) AND uid = %d", ids, did)).stepThis().dispose();
-                    database.executeFast(String.format(Locale.US, "DELETE FROM widget_state WHERE mid IN(%s) AND uid = %d", ids, did)).stepThis().dispose();
-                    database.executeFast(String.format(Locale.US, "DELETE FROM widget_heights WHERE mid IN(%s) AND uid = %d", ids, did)).stepThis().dispose();
-                    database.executeFast(String.format(Locale.US, "DELETE FROM bot_keyboard WHERE mid IN(%s) AND uid = %d", ids, did)).stepThis().dispose();
-                    database.executeFast(String.format(Locale.US, "DELETE FROM bot_keyboard_topics WHERE mid IN(%s) AND uid = %d", ids, did)).stepThis().dispose();
+                    String inuDeleteIds = desu.inugram.helpers.archive.DeletedMessagesHelper.idsToDelete(ids, messages, inuKeptMids.get(did));
+                    database.executeFast(String.format(Locale.US, "DELETE FROM messages_v2 WHERE mid IN(%s) AND uid = %d", inuDeleteIds, did)).stepThis().dispose();
+                    database.executeFast(String.format(Locale.US, "DELETE FROM messages_topics WHERE mid IN(%s) AND uid = %d", inuDeleteIds, did)).stepThis().dispose();
+                    database.executeFast(String.format(Locale.US, "DELETE FROM polls_v2 WHERE mid IN(%s) AND uid = %d", inuDeleteIds, did)).stepThis().dispose();
+                    database.executeFast(String.format(Locale.US, "DELETE FROM widget_state WHERE mid IN(%s) AND uid = %d", inuDeleteIds, did)).stepThis().dispose();
+                    database.executeFast(String.format(Locale.US, "DELETE FROM widget_heights WHERE mid IN(%s) AND uid = %d", inuDeleteIds, did)).stepThis().dispose();
+                    database.executeFast(String.format(Locale.US, "DELETE FROM bot_keyboard WHERE mid IN(%s) AND uid = %d", inuDeleteIds, did)).stepThis().dispose();
+                    database.executeFast(String.format(Locale.US, "DELETE FROM bot_keyboard_topics WHERE mid IN(%s) AND uid = %d", inuDeleteIds, did)).stepThis().dispose();
                     if (unknownMessages.isEmpty()) {
                         cursor = database.queryFinalized(String.format(Locale.US, "SELECT uid, type FROM media_v4 WHERE mid IN(%s) AND uid = %d", ids, did));
                         SparseArray<LongSparseArray<Integer>> mediaCounts = null;
@@ -16265,13 +16668,17 @@ public class MessagesStorage extends BaseController {
     }
 
     public ArrayList<Long> markMessagesAsDeleted(long dialogId, ArrayList<Integer> messages, boolean useQueue, boolean deleteFiles, int mode, int topicId) {
+        return markMessagesAsDeleted(dialogId, messages, useQueue, deleteFiles, mode, topicId, false);
+    }
+
+    public ArrayList<Long> markMessagesAsDeleted(long dialogId, ArrayList<Integer> messages, boolean useQueue, boolean deleteFiles, int mode, int topicId, boolean userInitiated) {
         if (messages.isEmpty()) {
             return null;
         }
         if (useQueue) {
-            storageQueue.postRunnable(() -> markMessagesAsDeletedInternal(dialogId, messages, deleteFiles, mode, topicId));
+            storageQueue.postRunnable(() -> markMessagesAsDeletedInternal(dialogId, messages, deleteFiles, mode, topicId, userInitiated));
         } else {
-            return markMessagesAsDeletedInternal(dialogId, messages, deleteFiles, mode, topicId);
+            return markMessagesAsDeletedInternal(dialogId, messages, deleteFiles, mode, topicId, userInitiated);
         }
         return null;
     }
@@ -16287,8 +16694,9 @@ public class MessagesStorage extends BaseController {
             ArrayList<String> namesToDelete = new ArrayList<>();
             ArrayList<Pair<Long, Integer>> idsToDelete = new ArrayList<>();
             long currentUser = getUserConfig().getClientUserId();
+            ArrayList<Integer> inuKeptMids = new ArrayList<>();
 
-            cursor = database.queryFinalized(String.format(Locale.US, "SELECT uid, data, read_state, out, mention FROM messages_v2 WHERE uid = %d AND mid <= %d", -channelId, mid));
+            cursor = database.queryFinalized(String.format(Locale.US, "SELECT uid, data, read_state, out, mention, mid, date FROM messages_v2 WHERE uid = %d AND mid <= %d", -channelId, mid));
 
             try {
                 while (cursor.next()) {
@@ -16309,15 +16717,24 @@ public class MessagesStorage extends BaseController {
                             }
                         }
                     }
-                    if (!DialogObject.isEncryptedDialog(did) && !deleteFiles) {
+                    if (!DialogObject.isEncryptedDialog(did) && !deleteFiles && !desu.inugram.helpers.archive.DeletedMessagesHelper.isSaveDeletedEnabled()) {
                         continue;
                     }
                     NativeByteBuffer data = cursor.byteBufferValue(1);
                     if (data != null) {
                         TLRPC.Message message = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
                         message.readAttachPath(data, getUserConfig().clientUserId);
+                        message.id = cursor.intValue(5);
+                        message.dialog_id = did;
+                        message.date = cursor.intValue(6);
+                        boolean inuArchived = desu.inugram.helpers.archive.DeletedMessagesHelper.archiveMessage(database, currentAccount, did, message);
+                        if (inuArchived && desu.inugram.helpers.archive.DeletedMessagesHelper.keepInChat(currentAccount, did, message, false)) {
+                            inuKeptMids.add(message.id);
+                        }
                         data.reuse();
-                        addFilesToDelete(message, filesToDelete, idsToDelete, namesToDelete, false);
+                        if ((DialogObject.isEncryptedDialog(did) || deleteFiles) && !inuArchived) {
+                            addFilesToDelete(message, filesToDelete, idsToDelete, namesToDelete, false);
+                        }
                     }
                 }
             } catch (Exception e) {
@@ -16349,6 +16766,9 @@ public class MessagesStorage extends BaseController {
                 state.requery();
                 state.bindInteger(1, Math.max(0, old_unread_count - counts[0]));
                 state.bindInteger(2, Math.max(0, old_mentions_count - counts[1]));
+                if (counts[1] != 0 && desu.inugram.helpers.DebugLogUtils.isEnabled()) {
+                    FileLog.d("InuMn db delete did=" + did + " " + old_mentions_count + " - " + counts[1]);
+                }
                 state.bindLong(3, did);
                 state.step();
                 state.dispose();
@@ -16381,10 +16801,11 @@ public class MessagesStorage extends BaseController {
                 cursor = null;
             }
 
-            database.executeFast(String.format(Locale.US, "DELETE FROM messages_v2 WHERE uid = %d AND mid <= %d", -channelId, mid)).stepThis().dispose();
-            database.executeFast(String.format(Locale.US, "DELETE FROM widget_state WHERE uid = %d AND mid <= %d", -channelId, mid)).stepThis().dispose();
-            database.executeFast(String.format(Locale.US, "DELETE FROM widget_heights WHERE uid = %d AND mid <= %d", -channelId, mid)).stepThis().dispose();
-            database.executeFast(String.format(Locale.US, "DELETE FROM messages_topics WHERE uid = %d AND mid <= %d", -channelId, mid)).stepThis().dispose();
+            String inuNotIn = inuKeptMids.isEmpty() ? "" : " AND mid NOT IN(" + TextUtils.join(",", inuKeptMids) + ")";
+            database.executeFast(String.format(Locale.US, "DELETE FROM messages_v2 WHERE uid = %d AND mid <= %d" + inuNotIn, -channelId, mid)).stepThis().dispose();
+            database.executeFast(String.format(Locale.US, "DELETE FROM widget_state WHERE uid = %d AND mid <= %d" + inuNotIn, -channelId, mid)).stepThis().dispose();
+            database.executeFast(String.format(Locale.US, "DELETE FROM widget_heights WHERE uid = %d AND mid <= %d" + inuNotIn, -channelId, mid)).stepThis().dispose();
+            database.executeFast(String.format(Locale.US, "DELETE FROM messages_topics WHERE uid = %d AND mid <= %d" + inuNotIn, -channelId, mid)).stepThis().dispose();
             database.executeFast(String.format(Locale.US, "DELETE FROM media_v4 WHERE uid = %d AND mid <= %d", -channelId, mid)).stepThis().dispose();
             database.executeFast(String.format(Locale.US, "UPDATE media_counts_v2 SET old = 1 WHERE uid = %d", -channelId)).stepThis().dispose();
             database.executeFast(String.format(Locale.US, "UPDATE media_counts_topics SET old = 1 WHERE uid = %d", -channelId)).stepThis().dispose();
@@ -17167,8 +17588,9 @@ public class MessagesStorage extends BaseController {
 
                     if (load_type == LOAD_BACKWARD) {
                         int minId = messages.messages.get(messages.messages.size() - 1).id;
-                        closeHolesInTable(holesTableName, dialogId, minId, max_id, threadMessageId);
-                        closeHolesInMedia(dialogId, minId, max_id, -1, threadMessageId);
+                        int maxId = max_id == 0 ? Integer.MAX_VALUE : max_id;
+                        closeHolesInTable(holesTableName, dialogId, minId, maxId, threadMessageId);
+                        closeHolesInMedia(dialogId, minId, maxId, -1, threadMessageId);
                     } else if (load_type == LOAD_FORWARD) {
                         int maxId = messages.messages.get(0).id;
                         closeHolesInTable(holesTableName, dialogId, max_id, maxId, threadMessageId);
@@ -17180,6 +17602,7 @@ public class MessagesStorage extends BaseController {
                         closeHolesInMedia(dialogId, minId, maxId, -1, threadMessageId);
                     }
                     int count = messages.messages.size();
+                    if (load_type != -2) desu.inugram.helpers.archive.EditHistoryHelper.onStoredHistory(database, currentAccount, dialogId, messages.messages);
 
                     //load_type == 0 ? backward loading
                     //load_type == 1 ? forward loading
@@ -17234,6 +17657,7 @@ public class MessagesStorage extends BaseController {
                                     TLRPC.Message oldMessage = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
                                     oldMessage.readAttachPath(data, getUserConfig().clientUserId);
                                     data.reuse();
+                                    desu.inugram.helpers.archive.EditHistoryHelper.onStoredEdit(currentAccount, oldMessage, message);
                                     if (reactionUpdates != null) {
                                         reactionUpdates.add(new SavedReactionsUpdate(selfId, oldMessage, message));
                                     }
@@ -17286,10 +17710,26 @@ public class MessagesStorage extends BaseController {
                                         }
                                     }
                                 }
+                                if (oldMention && message.mentioned && desu.inugram.helpers.DebugLogUtils.isEnabled()) {
+                                    FileLog.d("InuMn db edit row did=" + dialogId + " mid=" + message.id + " readState=" + readState + " mediaUnread=" + message.media_unread + " unread=" + message.unread);
+                                }
+                                if (oldMention && message.mentioned && readState <= 1 && !message.media_unread) {
+                                    if (mentionCountUpdate == Integer.MAX_VALUE) {
+                                        SQLiteCursor cursor2 = database.queryFinalized("SELECT unread_count_i FROM dialogs WHERE did = " + dialogId);
+                                        if (cursor2.next()) {
+                                            mentionCountUpdate = cursor2.intValue(0);
+                                        }
+                                        cursor2.dispose();
+                                    }
+                                    if (mentionCountUpdate != Integer.MAX_VALUE) {
+                                        mentionCountUpdate = Math.max(0, mentionCountUpdate - 1);
+                                    }
+                                }
                             }
                             cursor.dispose();
                             cursor = null;
                             if (!exist) {
+                                desu.inugram.helpers.archive.EditHistoryHelper.onStoredEdit(currentAccount, null, message);
                                 continue;
                             }
                         }
@@ -17586,6 +18026,9 @@ public class MessagesStorage extends BaseController {
                     putChatsInternal(messages.chats);
 
                     if (mentionCountUpdate != Integer.MAX_VALUE) {
+                        if (desu.inugram.helpers.DebugLogUtils.isEnabled()) {
+                            FileLog.d("InuMn db edit count did=" + dialogId + " count=" + mentionCountUpdate);
+                        }
                         database.executeFast(String.format(Locale.US, "UPDATE dialogs SET unread_count_i = %d WHERE did = %d", mentionCountUpdate, dialogId)).stepThis().dispose();
                         LongSparseIntArray sparseArray = new LongSparseIntArray(1);
                         sparseArray.put(dialogId, mentionCountUpdate);
@@ -17981,6 +18424,9 @@ public class MessagesStorage extends BaseController {
                         }
                         dialog.folder_id = cursor.intValue(17);
                         dialog.unread_reactions_count = cursor.intValue(19);
+                        if (dialog.unread_reactions_count != 0 && desu.inugram.helpers.chat.ReactionDebugHelper.isEnabled()) {
+                            FileLog.d("InuRx db loaded did=" + dialog.id + " unreadReactions=" + dialog.unread_reactions_count);
+                        }
                         long groupMessagesId = cursor.longValue(20);
                         if (groupMessagesId != 0) {
                             dialogsToLoadGroupMessages.add(new Pair<>(dialogId, groupMessagesId));
@@ -18473,6 +18919,39 @@ public class MessagesStorage extends BaseController {
             state6.bindInteger(pointer++, messageId);
             state6.step();
         }
+    }
+
+    public void inu_createFirstHoles(long did, int topMessageId) {
+        storageQueue.postRunnable(() -> {
+            SQLitePreparedStatement state5 = null;
+            SQLitePreparedStatement state6 = null;
+            try {
+                state5 = database.executeFast("REPLACE INTO messages_holes VALUES(?, ?, ?)");
+                state6 = database.executeFast("REPLACE INTO media_holes_v2 VALUES(?, ?, ?, ?)");
+                createFirstHoles(did, state5, state6, topMessageId, 0);
+            } catch (Exception e) {
+                checkSQLException(e);
+            } finally {
+                if (state5 != null) {
+                    state5.dispose();
+                }
+                if (state6 != null) {
+                    state6.dispose();
+                }
+            }
+        });
+    }
+
+    // entiny: a channel previewed before joining is stored with folder_id -1, which the local join message never changes
+    public void inu_listJoinedChannelDialog(long dialogId) {
+        storageQueue.postRunnable(() -> {
+            try {
+                database.executeFast("UPDATE dialogs SET folder_id = 0 WHERE folder_id = -1 AND did = " + dialogId).stepThis().dispose();
+                unknownDialogsIds.remove(dialogId);
+            } catch (Exception e) {
+                checkSQLException(e);
+            }
+        });
     }
 
     public void updateDialogData(TLRPC.Dialog dialog) {
@@ -19082,8 +19561,10 @@ public class MessagesStorage extends BaseController {
     }
 
     public void resetAllUnreadCounters(boolean muted) {
-        for (int a = 0, N = dialogFilters.size(); a < N; a++) {
-            MessagesController.DialogFilter filter = dialogFilters.get(a);
+        if (muted && FolderHelper.isMuteFilteringActive()) muted = false;
+        final ArrayList<MessagesController.DialogFilter> inu_filters = desu.inugram.helpers.dialogs.SystemFoldersHelper.withSystem(currentAccount, dialogFilters);
+        for (int a = 0, N = inu_filters.size(); a < N; a++) {
+            MessagesController.DialogFilter filter = inu_filters.get(a);
             if (muted) {
                 if ((filter.flags & MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_MUTED) != 0) {
                     filter.pendingUnreadCount = -1;
@@ -19101,6 +19582,33 @@ public class MessagesStorage extends BaseController {
             mainUnreadCount = pendingMainUnreadCount;
             archiveUnreadCount = pendingArchiveUnreadCount;
             getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_READ_DIALOG_MESSAGE);
+        });
+    }
+
+    public void inu_loadDialogFromCache(long did) {
+        storageQueue.postRunnable(() -> {
+            try {
+                ArrayList<Long> usersToLoad = new ArrayList<>();
+                ArrayList<Long> chatsToLoad = new ArrayList<>();
+                ArrayList<Integer> encryptedToLoad = new ArrayList<>();
+                TLRPC.messages_Dialogs dialogs = loadDialogsByIds(String.valueOf(did), usersToLoad, chatsToLoad, encryptedToLoad);
+                if (dialogs.dialogs.isEmpty()) {
+                    return;
+                }
+                ArrayList<TLRPC.EncryptedChat> encryptedChats = new ArrayList<>();
+                if (!encryptedToLoad.isEmpty()) {
+                    getEncryptedChatsInternal(TextUtils.join(",", encryptedToLoad), encryptedChats, usersToLoad);
+                }
+                if (!chatsToLoad.isEmpty()) {
+                    getChatsInternal(TextUtils.join(",", chatsToLoad), dialogs.chats);
+                }
+                if (!usersToLoad.isEmpty()) {
+                    getUsersInternal(usersToLoad, dialogs.users);
+                }
+                getMessagesController().processDialogsUpdate(dialogs, encryptedChats, true);
+            } catch (Exception e) {
+                checkSQLException(e);
+            }
         });
     }
 
@@ -19415,6 +19923,7 @@ public class MessagesStorage extends BaseController {
             }
             while (cursor.next()) {
                 long id = cursor.longValue(0);
+                if (desu.inugram.helpers.security.ParanoiaHelper.isHidden(currentAccount, id)) continue;
                 DialogsSearchAdapter.DialogSearchResult dialogSearchResult = new DialogsSearchAdapter.DialogSearchResult();
                 dialogSearchResult.date = cursor.intValue(1);
                 dialogsResult.put(id, dialogSearchResult);
@@ -19690,6 +20199,9 @@ public class MessagesStorage extends BaseController {
                 cursor = getDatabase().queryFinalized("SELECT u.data, u.status, u.name, u.uid FROM contacts as c CROSS JOIN users as u ON u.uid = c.uid");
                 while (cursor.next()) {
                     long uid = cursor.longValue(3);
+                    if (desu.inugram.helpers.security.ParanoiaHelper.isHidden(currentAccount, uid)) {
+                        continue;
+                    }
                     if (dialogsResult.indexOfKey(uid) >= 0) {
                         continue;
                     }
@@ -19770,7 +20282,11 @@ public class MessagesStorage extends BaseController {
     }
 
     public void updateUnreadReactionsCount(long dialogId, long topicId, int count, boolean increment) {
-        updateUnreadReactionsCountInternal("reaction_mentions", "reaction_mentions_topics", "unread_reactions", "unread_reactions", dialogId, topicId, count, increment);
+        updateUnreadReactionsCountInternal("reaction_mentions", "reaction_mentions_topics", "unread_reactions", "unread_reactions", dialogId, topicId, count, increment, true);
+    }
+
+    public void inu_updateUnreadReactionsCountKeepMentions(long dialogId, long topicId, int count) {
+        updateUnreadReactionsCountInternal("reaction_mentions", "reaction_mentions_topics", "unread_reactions", "unread_reactions", dialogId, topicId, count, false, false);
     }
 
     public void updateUnreadPollVotesCount(long dialogId, long topicId, int count) {
@@ -19778,10 +20294,13 @@ public class MessagesStorage extends BaseController {
     }
 
     public void updateUnreadPollVotesCount(long dialogId, long topicId, int count, boolean increment) {
-        updateUnreadReactionsCountInternal("poll_votes_mentions", "poll_votes_mentions_topics", "unread_poll_votes", "unread_poll_votes", dialogId, topicId, count, increment);
+        updateUnreadReactionsCountInternal("poll_votes_mentions", "poll_votes_mentions_topics", "unread_poll_votes", "unread_poll_votes", dialogId, topicId, count, increment, true);
     }
 
-    private void updateUnreadReactionsCountInternal(String tableMentionsForDialogs, String tableMentionsForTopics, String mentionsCounterFieldForDialogs, String mentionsCounterFieldForTopics, long dialogId, long topicId, int count, boolean increment) {
+    private void updateUnreadReactionsCountInternal(String tableMentionsForDialogs, String tableMentionsForTopics, String mentionsCounterFieldForDialogs, String mentionsCounterFieldForTopics, long dialogId, long topicId, int count, boolean increment, boolean clearMentions) {
+        if (desu.inugram.helpers.chat.ReactionDebugHelper.isEnabled()) {
+            FileLog.d("InuRx db setCount field=" + mentionsCounterFieldForDialogs + " did=" + dialogId + " topic=" + topicId + " count=" + count + " increment=" + increment + " clearMentions=" + clearMentions + " from " + desu.inugram.helpers.chat.ReactionDebugHelper.caller());
+        }
         storageQueue.postRunnable(() -> {
             SQLitePreparedStatement state = null;
             if (topicId != 0) {
@@ -19802,7 +20321,7 @@ public class MessagesStorage extends BaseController {
                     state.dispose();
                     state = null;
 
-                    if (count == 0) {
+                    if (count == 0 && clearMentions) {
                         state = database.executeFast(String.format(Locale.ENGLISH, "UPDATE %s SET state = 0 WHERE dialog_id = ? AND topic_id = ? ", tableMentionsForTopics));
                         state.bindLong(1, dialogId);
                         state.bindLong(2, topicId);
@@ -19826,7 +20345,7 @@ public class MessagesStorage extends BaseController {
                     state.dispose();
                     state = null;
 
-                    if (count == 0) {
+                    if (count == 0 && clearMentions) {
                         state = database.executeFast(String.format(Locale.ENGLISH, "UPDATE %s SET state = 0 WHERE dialog_id = ?", tableMentionsForDialogs));
                         state.bindLong(1, dialogId);
                         state.step();
@@ -19852,7 +20371,115 @@ public class MessagesStorage extends BaseController {
         executeInStorageQueue(() -> markMessageReactionsAsReadInternal("poll_votes_mentions", "poll_votes_mentions_topics", dialogId, topicId, messageId, false));
     }
 
+    private String inu_debugMentionStates(String tableMentionsForDialogs, String tableMentionsForTopics, long dialogId, int messageId) {
+        StringBuilder result = new StringBuilder();
+        try {
+            SQLiteCursor cursor = database.queryFinalized(String.format(Locale.US, "SELECT state, 0 FROM %s WHERE message_id = %d AND dialog_id = %d UNION ALL SELECT state, topic_id FROM %s WHERE message_id = %d AND dialog_id = %d", tableMentionsForDialogs, messageId, dialogId, tableMentionsForTopics, messageId, dialogId));
+            while (cursor.next()) {
+                result.append(cursor.intValue(0)).append('@').append(cursor.longValue(1)).append(' ');
+            }
+            cursor.dispose();
+        } catch (Exception e) {
+            result.append(e);
+        }
+        return "[" + result.toString().trim() + "]";
+    }
+
+    public int inu_getUnreadReactionsCountSync(long dialogId, long topicId) {
+        SQLiteCursor cursor = null;
+        try {
+            if (topicId == 0) {
+                cursor = database.queryFinalized(String.format(Locale.US, "SELECT unread_reactions FROM dialogs WHERE did = %d", dialogId));
+            } else {
+                cursor = database.queryFinalized(String.format(Locale.US, "SELECT unread_reactions FROM topics WHERE did = %d AND topic_id = %d", dialogId, topicId));
+            }
+            return cursor.next() ? cursor.intValue(0) : 0;
+        } catch (Exception e) {
+            checkSQLException(e);
+            return 0;
+        } finally {
+            if (cursor != null) {
+                cursor.dispose();
+            }
+        }
+    }
+
+    public int inu_getUnreadReactionRowsCountSync(long dialogId, long topicId) {
+        SQLiteCursor cursor = null;
+        try {
+            if (topicId == 0) {
+                cursor = database.queryFinalized(String.format(Locale.US, "SELECT COUNT(*) FROM reaction_mentions WHERE dialog_id = %d AND state = 1", dialogId));
+            } else {
+                cursor = database.queryFinalized(String.format(Locale.US, "SELECT COUNT(*) FROM reaction_mentions_topics WHERE dialog_id = %d AND topic_id = %d AND state = 1", dialogId, topicId));
+            }
+            return cursor.next() ? cursor.intValue(0) : 0;
+        } catch (Exception e) {
+            checkSQLException(e);
+            return 0;
+        } finally {
+            if (cursor != null) {
+                cursor.dispose();
+            }
+        }
+    }
+
+    public TLRPC.Message inu_getStoredMessageSync(long dialogId, long topicId, int messageId) {
+        SQLiteCursor cursor = null;
+        try {
+            if (topicId == 0) {
+                cursor = database.queryFinalized(String.format(Locale.US, "SELECT data FROM messages_v2 WHERE uid = %d AND mid = %d", dialogId, messageId));
+            } else {
+                cursor = database.queryFinalized(String.format(Locale.US, "SELECT data FROM messages_topics WHERE uid = %d AND mid = %d LIMIT 1", dialogId, messageId));
+            }
+            if (!cursor.next()) {
+                return null;
+            }
+            NativeByteBuffer data = cursor.byteBufferValue(0);
+            if (data == null) {
+                return null;
+            }
+            TLRPC.Message message = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
+            data.reuse();
+            return message;
+        } catch (Exception e) {
+            checkSQLException(e);
+            return null;
+        } finally {
+            if (cursor != null) {
+                cursor.dispose();
+            }
+        }
+    }
+
+    public void inu_markMessageReactionsAsRead(long dialogId, long topicId, int messageId, Utilities.Callback<Integer> onMarked) {
+        executeInStorageQueue(() -> {
+            int rowState = -1;
+            SQLiteCursor cursor = null;
+            try {
+                if (topicId == 0) {
+                    cursor = database.queryFinalized(String.format(Locale.US, "SELECT state FROM reaction_mentions WHERE message_id = %d AND dialog_id = %d", messageId, dialogId));
+                } else {
+                    cursor = database.queryFinalized(String.format(Locale.US, "SELECT state FROM reaction_mentions_topics WHERE message_id = %d AND dialog_id = %d AND topic_id = %d", messageId, dialogId, topicId));
+                }
+                if (cursor.next()) {
+                    rowState = cursor.intValue(0);
+                }
+            } catch (Exception e) {
+                checkSQLException(e);
+            } finally {
+                if (cursor != null) {
+                    cursor.dispose();
+                }
+            }
+            markMessageReactionsAsReadInternal("reaction_mentions", "reaction_mentions_topics", dialogId, topicId, messageId, true);
+            onMarked.run(rowState);
+        });
+    }
+
     private void markMessageReactionsAsReadInternal(String tableMentionsForDialogs, String tableMentionsForTopics, long dialogId, long topicId, int messageId, boolean updateReactions) {
+        if (desu.inugram.helpers.chat.ReactionDebugHelper.isEnabled()) {
+            FileLog.d("InuRx db markRead table=" + tableMentionsForDialogs + " did=" + dialogId + " topic=" + topicId + " mid=" + messageId + " statesBefore=" + inu_debugMentionStates(tableMentionsForDialogs, tableMentionsForTopics, dialogId, messageId) + " from " + desu.inugram.helpers.chat.ReactionDebugHelper.caller());
+        }
         SQLitePreparedStatement state = null;
         SQLiteCursor cursor = null;
         try {
@@ -19937,6 +20564,9 @@ public class MessagesStorage extends BaseController {
     }
 
     private void updateDialogUnreadReactionsInternal(long dialogId, long topicId, int newUnreadCount, boolean increment, boolean isReactions) {
+        if (desu.inugram.helpers.chat.ReactionDebugHelper.isEnabled()) {
+            FileLog.d("InuRx db addCount isReactions=" + isReactions + " did=" + dialogId + " topic=" + topicId + " value=" + newUnreadCount + " increment=" + increment + " from " + desu.inugram.helpers.chat.ReactionDebugHelper.caller());
+        }
         final String mentionsCounterFieldForDialogs = isReactions ? "unread_reactions" : "unread_poll_votes";
         final String mentionsCounterFieldForTopics = isReactions ? "unread_reactions" : "unread_poll_votes";
 
@@ -20154,12 +20784,12 @@ public class MessagesStorage extends BaseController {
         return database.queryFinalized(String.format(Locale.US, "SELECT data, seen, pin FROM profile_stories JOIN profile_stories_albums_links ON profile_stories.story_id = profile_stories_albums_links.story_id WHERE profile_stories.dialog_id = %d AND profile_stories_albums_links.dialog_id = %d  AND profile_stories_albums_links.album_id = %d AND profile_stories.type = %d ORDER BY profile_stories_albums_links.order_index ASC;", dialogId, dialogId, albumId, type));
     }
 
-    private boolean isMonoForum(long dialogId) {
+    public boolean isMonoForum(long dialogId) {
         // todo: inline
         return isForum(dialogId, FORUM_TYPE_DIRECT);
     }
 
-    private int getForumTypeFlags(long dialogId) {
+    private synchronized int getForumTypeFlags(long dialogId) {
         int value = dialogIsForumTyped.get(dialogId, -1);
         if (value == -1) {
             value = 0;
@@ -20167,7 +20797,7 @@ public class MessagesStorage extends BaseController {
                 TLRPC.Chat chat = getChat(-dialogId);
                 if (chat != null && chat.forum) {
                     value |= FORUM_TYPE_CHAT;
-                    if (chat.forum_tabs) {
+                    if (ChatObject.areTabsEnabled(chat)) {
                         value |= FORUM_TYPE_CHAT_TABS;
                     }
                 }
@@ -20199,7 +20829,7 @@ public class MessagesStorage extends BaseController {
         return (value & type) != 0;
     }
 
-    private void isForumCacheInvalidate(long dialogId) {
+    public synchronized void isForumCacheInvalidate(long dialogId) {
         dialogIsForumTyped.delete(dialogId);
     }
 

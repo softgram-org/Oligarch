@@ -186,6 +186,7 @@ public class AnimatedFileNative {
         Trace.beginSection("AnimatedFileNative#getVideoInfo");
         try {
             nGetVideoInfo(src, params, fileOffset);
+            desu.inugram.helpers.media.MediaSendHelper.updateVideoConversionSupport(src, params, fileOffset);
         } finally {
             Trace.endSection();
         }

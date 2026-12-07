@@ -28,7 +28,7 @@ import android.text.StaticLayout;
 import android.text.TextPaint;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.TextureView;
 import android.view.View;
@@ -1216,6 +1216,31 @@ public class PhotoFilterView extends FrameLayout implements FilterShaders.Filter
         }
         if (eglThread != null) {
             eglThread.requestRender(true);
+        }
+    }
+
+    public void inu_enableSoftenSkin() {
+        if (softenSkinTool != -1) {
+            return;
+        }
+        softenSkinTool = 0;
+        enhanceTool++;
+        exposureTool++;
+        contrastTool++;
+        saturationTool++;
+        warmthTool++;
+        fadeTool++;
+        highlightsTool++;
+        shadowsTool++;
+        vignetteTool++;
+        if (grainTool != -1) grainTool++;
+        sharpenTool++;
+        tintShadowsTool++;
+        tintHighlightsTool++;
+        rowsCount++;
+        if (recyclerListView != null && recyclerListView.getAdapter() != null) {
+            recyclerListView.getAdapter().notifyItemInserted(0);
+            recyclerListView.scrollToPosition(0);
         }
     }
 

@@ -460,6 +460,7 @@ public class ProfileStoriesView extends View implements NotificationCenter.Notif
     }
 
     public void animateNewStory() {
+        if (desu.inugram.helpers.profile.ProfileHelper.reduceMotion()) return;
         if (newStoryBounce != null) {
             newStoryBounce.cancel();
         }
@@ -497,6 +498,10 @@ public class ProfileStoriesView extends View implements NotificationCenter.Notif
 
     @Override
     protected void dispatchDraw(Canvas canvas) {
+        if (desu.inugram.InuConfig.HIDE_STORY_AVATARS.getValue()) {
+            super.dispatchDraw(canvas);
+            return;
+        }
         float rright = rightAnimated.set(this.right);
         float avatarPullProgress = Utilities.clamp((avatarContainer.getScaleX() - 1f) / 0.4f, 1f, 0f);
         float insetMain = lerp(dpf2(4f), dpf2(3.5f), avatarPullProgress);
@@ -598,8 +603,8 @@ public class ProfileStoriesView extends View implements NotificationCenter.Notif
         }
         if (progressToUploading < 1f) {
             segmentsAlpha = clamp(1f - expandProgress / 0.2f, 1, 0) * (1f - progressToUploading);
-            final float segmentsCount = segmentsCountAnimated.set(count);
-            final float segmentsUnreadCount = segmentsUnreadCountAnimated.set(unreadCount);
+            final float segmentsCount = segmentsCountAnimated.set(count, desu.inugram.helpers.profile.ProfileHelper.reduceMotion());
+            final float segmentsUnreadCount = segmentsUnreadCountAnimated.set(unreadCount, desu.inugram.helpers.profile.ProfileHelper.reduceMotion());
 
             if (isFailed) {
                 rect2.set(rect1);
@@ -608,8 +613,9 @@ public class ProfileStoriesView extends View implements NotificationCenter.Notif
                 paint.setStrokeWidth(AndroidUtilities.dp(2));
                 paint.setAlpha((int) (255 * segmentsAlpha));
                 boolean isForum = ChatObject.isForum(UserConfig.selectedAccount, dialogId);
-                if (isForum) {
-                    float r = rect2.height() * 0.32f;
+                boolean inu_treatForum = isForum && !desu.inugram.InuConfig.UNIFIED_AVATAR_RADIUS.getValue();
+                if (inu_treatForum || desu.inugram.InuConfig.AVATAR_CORNERS.getValue() < 28.0f) {
+                    float r = inu_treatForum ? rect2.height() * 0.32f : desu.inugram.helpers.theme.AvatarShapeHelper.resolveRadius((int) (rect2.height() / 2f), (int) (rect2.height() / 2f));
                     canvas.drawRoundRect(rect2, r, r, paint);
                 } else {
                     canvas.drawCircle(rect2.centerX(), rect2.centerY(), rect2.width() / 2f, paint);
@@ -901,8 +907,9 @@ public class ProfileStoriesView extends View implements NotificationCenter.Notif
 
     private void drawArc(Canvas canvas, RectF oval, float startAngle, float sweepAngle, boolean useCenter, Paint paint) {
         boolean isForum = ChatObject.isForum(UserConfig.selectedAccount, dialogId);
-        if (isForum) {
-            float r = oval.height() * 0.32f;
+        boolean inu_treatForum = isForum && !desu.inugram.InuConfig.UNIFIED_AVATAR_RADIUS.getValue();
+        if (inu_treatForum || desu.inugram.InuConfig.AVATAR_CORNERS.getValue() < 28.0f) {
+            float r = inu_treatForum ? oval.height() * 0.32f : desu.inugram.helpers.theme.AvatarShapeHelper.resolveRadius((int) (oval.height() / 2f), (int) (oval.height() / 2f));
             if (Math.abs(sweepAngle) == 360) {
                 canvas.drawRoundRect(oval, r, r, paint);
                 return;
@@ -1165,6 +1172,9 @@ public class ProfileStoriesView extends View implements NotificationCenter.Notif
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
+        if (desu.inugram.InuConfig.HIDE_STORY_AVATARS.getValue()) {
+            return false;
+        }
         boolean hit;
         if (expandProgress < .9f) {
             hit = rect2.contains(event.getX(), event.getY());

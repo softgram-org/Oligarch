@@ -59,6 +59,7 @@ final class RoundVideoOverlayRenderer {
 
     private static WatermarkAtlas cachedWatermark360;
     private static WatermarkAtlas cachedWatermark480;
+    private static WatermarkAtlas inu_cachedWatermark640;
 
     private static final String TEXTURE_VERTEX_SHADER =
             "attribute vec4 aPosition;\n" +
@@ -255,6 +256,8 @@ final class RoundVideoOverlayRenderer {
     private final Program watermarkProgram;
     private final FloatBuffer vertexBuffer;
     private final FloatBuffer textureBuffer;
+    private final FloatBuffer mirroredVertexBuffer;
+    private boolean mirrorOutput;
     private FloatBuffer cameraTextureBuffer;
     private FloatBuffer rotatedCameraTextureBuffer;
     /**
@@ -312,6 +315,9 @@ final class RoundVideoOverlayRenderer {
 
         float[] vertexData = new float[48];
         setVertexCoordinates(vertexData, VERTEX_NORMAL, -1f, 1f, 1f, -1f);
+        float[] mirroredVertexData = new float[12];
+        setVertexCoordinates(mirroredVertexData, 0, 1f, 1f, -1f, -1f);
+        mirroredVertexBuffer = createBuffer(mirroredVertexData);
         updateCameraTextureBuffers();
 
         GLES20.glGenTextures(textures.length, textures, 0);
@@ -414,6 +420,10 @@ final class RoundVideoOverlayRenderer {
         updateCameraTextureBuffers();
         historyValid = false;
         lastHistoryFrameNs = 0;
+    }
+
+    void setMirrorOutput(boolean mirror) {
+        mirrorOutput = mirror;
     }
 
     void captureSwitchFrame(
@@ -788,14 +798,15 @@ final class RoundVideoOverlayRenderer {
 
     private void bindCameraProgram(CameraProgram program, float[] textureMatrix) {
         GLES20.glUseProgram(program.program);
-        vertexBuffer.position(VERTEX_NORMAL);
+        FloatBuffer positionBuffer = mirrorOutput ? mirroredVertexBuffer : vertexBuffer;
+        positionBuffer.position(VERTEX_NORMAL);
         GLES20.glVertexAttribPointer(
                 program.positionHandle,
                 3,
                 GLES20.GL_FLOAT,
                 false,
                 12,
-                vertexBuffer
+                positionBuffer
         );
         FloatBuffer selectedTextureBuffer = swapsTextureAxes(textureMatrix)
                 ? rotatedCameraTextureBuffer
@@ -973,7 +984,8 @@ final class RoundVideoOverlayRenderer {
     private static synchronized WatermarkAtlas getWatermarkAtlas(int outputSize) {
         WatermarkAtlas cached = outputSize == 360
                 ? cachedWatermark360
-                : outputSize == 480 ? cachedWatermark480 : null;
+                : outputSize == 480 ? cachedWatermark480
+                : outputSize == 640 ? inu_cachedWatermark640 : null;
         if (cached != null) return cached;
 
         int textSize = Math.round(outputSize * 372f / 1536f);
@@ -1031,6 +1043,7 @@ final class RoundVideoOverlayRenderer {
         lottie.recycle();
         if (outputSize == 360) cachedWatermark360 = result;
         else if (outputSize == 480) cachedWatermark480 = result;
+        else if (outputSize == 640) inu_cachedWatermark640 = result;
         return result;
     }
 

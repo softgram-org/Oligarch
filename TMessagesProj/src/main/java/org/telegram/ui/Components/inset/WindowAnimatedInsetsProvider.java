@@ -15,6 +15,9 @@ import org.jspecify.annotations.Nullable;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.ui.Components.chat.ViewPositionWatcher;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 
 import me.vkryl.core.BitwiseUtils;
@@ -38,7 +41,11 @@ public class WindowAnimatedInsetsProvider extends WindowInsetsAnimationCompat.Ca
         int typeMask = 0;
         for (WindowInsetsAnimationCompat animation : runningAnimations) {
             typeMask |= animation.getTypeMask();
+            if (BitwiseUtils.hasFlag(animation.getTypeMask(), WindowInsetsCompat.Type.ime())) {
+                inu_trackAnimation(animation);
+            }
         }
+        inu_pruneStaleAnimations(runningAnimations);
 
         if (BitwiseUtils.hasFlag(typeMask, WindowInsetsCompat.Type.ime())) {
             dispatchWindowInsetsAnimationChange(insets);
@@ -46,32 +53,97 @@ public class WindowAnimatedInsetsProvider extends WindowInsetsAnimationCompat.Ca
         return insets;
     }
 
-    private int activeAnimationsCounter;
+    // The platform may skip onStart/onEnd for a cancelled insets animation (e.g. an aborted
+    // predictive-back IME dismissal), so active state can't be derived from pairing them alone.
+    // onProgress carries the authoritative running list every frame — it is used to both pick up
+    // animations whose onStart was missed and evict ones whose onEnd was missed.
+    private final ArrayList<WindowInsetsAnimationCompat> inu_activeImeAnimations = new ArrayList<>();
+    private final HashMap<WindowInsetsAnimationCompat, Integer> inu_absentCounts = new HashMap<>();
+
+    // A just-started animation can be absent from a concurrent animation's onProgress dispatch
+    // until its own first frame, so eviction requires missing several consecutive dispatches.
+    private static final int INU_ABSENT_DISPATCHES_TO_EVICT = 3;
+
+    // An animation cancelled before its start is dispatched still gets onEnd
+    private final HashSet<WindowInsetsAnimationCompat> inu_unstartedAnimations = new HashSet<>();
+    private int inu_startedAnimations;
 
     public boolean hasActiveAnimations() {
-        return activeAnimationsCounter > 0;
+        return !inu_activeImeAnimations.isEmpty();
+    }
+
+    private void inu_trackAnimation(WindowInsetsAnimationCompat animation) {
+        if (inu_activeImeAnimations.contains(animation)) {
+            inu_absentCounts.remove(animation);
+            return;
+        }
+        final boolean wasEmpty = inu_activeImeAnimations.isEmpty();
+        inu_activeImeAnimations.add(animation);
+        if (wasEmpty) {
+            dispatchWindowInsetsAnimationStart();
+        }
+    }
+
+    private void inu_untrackAnimation(WindowInsetsAnimationCompat animation) {
+        if (inu_activeImeAnimations.remove(animation)) {
+            inu_absentCounts.remove(animation);
+            if (inu_activeImeAnimations.isEmpty()) {
+                dispatchWindowInsetsAnimationFinish();
+            }
+        }
+    }
+
+    private void inu_pruneStaleAnimations(List<WindowInsetsAnimationCompat> runningAnimations) {
+        if (inu_activeImeAnimations.isEmpty()) {
+            return;
+        }
+        boolean removed = false;
+        for (int i = inu_activeImeAnimations.size() - 1; i >= 0; i--) {
+            final WindowInsetsAnimationCompat tracked = inu_activeImeAnimations.get(i);
+            if (runningAnimations.contains(tracked)) {
+                inu_absentCounts.remove(tracked);
+                continue;
+            }
+            final Integer prev = inu_absentCounts.get(tracked);
+            final int absent = (prev == null ? 0 : prev) + 1;
+            if (absent >= INU_ABSENT_DISPATCHES_TO_EVICT) {
+                inu_activeImeAnimations.remove(i);
+                inu_absentCounts.remove(tracked);
+                removed = true;
+            } else {
+                inu_absentCounts.put(tracked, absent);
+            }
+        }
+        if (removed && inu_activeImeAnimations.isEmpty()) {
+            dispatchWindowInsetsAnimationFinish();
+        }
+    }
+
+    @Override
+    public void onPrepare(@NonNull WindowInsetsAnimationCompat animation) {
+        inu_unstartedAnimations.add(animation);
+        super.onPrepare(animation);
     }
 
     @Override
     public WindowInsetsAnimationCompat.@NonNull BoundsCompat onStart(@NonNull WindowInsetsAnimationCompat animation, WindowInsetsAnimationCompat.@NonNull BoundsCompat bounds) {
-        if (activeAnimationsCounter == 0) {
-            dispatchWindowInsetsAnimationStart();
+        inu_unstartedAnimations.remove(animation);
+        inu_startedAnimations++;
+        if (BitwiseUtils.hasFlag(animation.getTypeMask(), WindowInsetsCompat.Type.ime())) {
+            inu_trackAnimation(animation);
         }
-        activeAnimationsCounter++;
         return super.onStart(animation, bounds);
     }
 
     @Override
     public void onEnd(@NonNull WindowInsetsAnimationCompat animation) {
         super.onEnd(animation);
-        if (activeAnimationsCounter == 0) {
-            // forgotten by resetActiveAnimations()
-            return;
+        if (inu_unstartedAnimations.remove(animation)) {
+            desu.inugram.helpers.InuUtils.restoreWindowInsetsAnimationCount(root, inu_startedAnimations);
+        } else {
+            inu_startedAnimations = Math.max(0, inu_startedAnimations - 1);
         }
-        activeAnimationsCounter--;
-        if (activeAnimationsCounter == 0) {
-            dispatchWindowInsetsAnimationFinish();
-        }
+        inu_untrackAnimation(animation);
     }
 
     /**
@@ -79,7 +151,10 @@ public class WindowAnimatedInsetsProvider extends WindowInsetsAnimationCompat.Ca
      * from none.
      */
     public void resetActiveAnimations() {
-        activeAnimationsCounter = 0;
+        inu_activeImeAnimations.clear();
+        inu_absentCounts.clear();
+        inu_unstartedAnimations.clear();
+        inu_startedAnimations = 0;
     }
 
     private final ReferenceList<Listener> listeners =  new ReferenceList<>();

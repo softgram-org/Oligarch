@@ -18,7 +18,7 @@ import android.text.StaticLayout;
 import android.text.TextPaint;
 import android.text.TextUtils;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.View;
 
 import org.telegram.messenger.AccountInstance;
@@ -126,6 +126,7 @@ public class ChatPullingDownDrawable implements NotificationCenter.NotificationC
 
         textPaint.setTextSize(AndroidUtilities.dp(13));
         textPaint.setTypeface(AndroidUtilities.bold());
+        textPaint.setFontFeatureSettings("tnum");
         textPaint2.setTextSize(AndroidUtilities.dp(14));
 
         xRefPaint.setColor(0xff000000);

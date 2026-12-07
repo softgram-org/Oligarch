@@ -23,6 +23,7 @@ jmethodID jclass_ConnectionsManager_onRequestClear;
 jmethodID jclass_ConnectionsManager_onRequestComplete;
 jmethodID jclass_ConnectionsManager_onRequestQuickAck;
 jmethodID jclass_ConnectionsManager_onRequestWriteToSocket;
+jmethodID jclass_ConnectionsManager_inu_onRequestReplaced;
 jmethodID jclass_ConnectionsManager_onUnparsedMessageReceived;
 jmethodID jclass_ConnectionsManager_onUpdate;
 jmethodID jclass_ConnectionsManager_onSessionCreated;
@@ -37,6 +38,7 @@ jmethodID jclass_ConnectionsManager_onProxyError;
 jmethodID jclass_ConnectionsManager_getHostByName;
 jmethodID jclass_ConnectionsManager_getInitFlags;
 jmethodID jclass_ConnectionsManager_onPremiumFloodWait;
+jmethodID jclass_ConnectionsManager_inu_onSendServerError;
 jmethodID jclass_ConnectionsManager_onIntegrityCheckClassic;
 jmethodID jclass_ConnectionsManager_onCaptchaCheck;
 
@@ -148,6 +150,12 @@ void cancelRequest(JNIEnv *env, jclass c, jint instanceNum, jint token, jboolean
 
 void failNotRunningRequest(JNIEnv *env, jclass c, jint instanceNum, jint token) {
     return ConnectionsManager::getInstance(instanceNum).failNotRunningRequest(token);
+}
+
+void inu_replaceNotSentRequest(JNIEnv *env, jclass c, jint instanceNum, jint token, jlong object, jint callbackId) {
+    ConnectionsManager::getInstance(instanceNum).inu_replaceNotSentRequest(token, (NativeByteBuffer *) (intptr_t) object, [instanceNum, callbackId](bool replaced) {
+        jniEnv[instanceNum]->CallStaticVoidMethod(jclass_ConnectionsManager, jclass_ConnectionsManager_inu_onRequestReplaced, instanceNum, callbackId, (jboolean) replaced);
+    });
 }
 
 void receivedIntegrityCheckClassic(JNIEnv *env, jclass c, jint instanceNum, jint requestToken, jstring nonce, jstring token) {
@@ -394,6 +402,12 @@ class Delegate : public ConnectiosManagerDelegate {
         jniEnv[instanceNum]->CallStaticVoidMethod(jclass_ConnectionsManager, jclass_ConnectionsManager_onPremiumFloodWait, instanceNum, requestToken, isUpload);
     }
 
+    void inu_onSendServerError(int32_t instanceNum, int32_t code, std::string message) {
+        jstring messageStr = jniEnv[instanceNum]->NewStringUTF(message.c_str());
+        jniEnv[instanceNum]->CallStaticVoidMethod(jclass_ConnectionsManager, jclass_ConnectionsManager_inu_onSendServerError, instanceNum, code, messageStr);
+        jniEnv[instanceNum]->DeleteLocalRef(messageStr);
+    }
+
     void onIntegrityCheckClassic(int32_t instanceNum, int32_t requestToken, std::string project, std::string nonce) {
         jstring projectStr = jniEnv[instanceNum]->NewStringUTF(project.c_str());
         jstring nonceStr = jniEnv[instanceNum]->NewStringUTF(nonce.c_str());
@@ -559,6 +573,7 @@ static JNINativeMethod ConnectionsManagerMethods[] = {
         {"native_onHostNameResolved", "(Ljava/lang/String;JLjava/lang/String;)V", (void *) onHostNameResolved},
         {"native_discardConnection", "(III)V", (void *) discardConnection},
         {"native_failNotRunningRequest", "(II)V", (void *) failNotRunningRequest},
+        {"native_inu_replaceNotSentRequest", "(IIJI)V", (void *) inu_replaceNotSentRequest},
         {"native_receivedIntegrityCheckClassic", "(IILjava/lang/String;Ljava/lang/String;)V", (void *) receivedIntegrityCheckClassic},
         {"native_receivedCaptchaResult", "(IIILjava/lang/String;)V", (void *) receivedCaptchaResult},
         {"native_isGoodPrime", "([BI)Z", (void *) isGoodPrime},
@@ -626,6 +641,10 @@ extern "C" int registerNativeTgNetFunctions(JavaVM *vm, JNIEnv *env) {
     if (jclass_ConnectionsManager_onRequestWriteToSocket == 0) {
         return JNI_FALSE;
     }
+    jclass_ConnectionsManager_inu_onRequestReplaced = env->GetStaticMethodID(jclass_ConnectionsManager, "inu_onRequestReplaced", "(IIZ)V");
+    if (jclass_ConnectionsManager_inu_onRequestReplaced == 0) {
+        return JNI_FALSE;
+    }
     jclass_ConnectionsManager_onRequestQuickAck = env->GetStaticMethodID(jclass_ConnectionsManager, "onRequestQuickAck", "(II)V");
     if (jclass_ConnectionsManager_onRequestQuickAck == 0) {
         return JNI_FALSE;
@@ -684,6 +703,10 @@ extern "C" int registerNativeTgNetFunctions(JavaVM *vm, JNIEnv *env) {
     }
     jclass_ConnectionsManager_onPremiumFloodWait = env->GetStaticMethodID(jclass_ConnectionsManager, "onPremiumFloodWait", "(IIZ)V");
     if (jclass_ConnectionsManager_onPremiumFloodWait == 0) {
+        return JNI_FALSE;
+    }
+    jclass_ConnectionsManager_inu_onSendServerError = env->GetStaticMethodID(jclass_ConnectionsManager, "inu_onSendServerError", "(IILjava/lang/String;)V");
+    if (jclass_ConnectionsManager_inu_onSendServerError == 0) {
         return JNI_FALSE;
     }
     jclass_ConnectionsManager_onIntegrityCheckClassic = env->GetStaticMethodID(jclass_ConnectionsManager, "onIntegrityCheckClassic", "(IILjava/lang/String;Ljava/lang/String;)V");

@@ -112,7 +112,7 @@ public class CheckBoxCell extends FrameLayout {
                 }
             };
             NotificationCenter.listenEmojiLoading(animatedTextView);
-            animatedTextView.setEllipsizeByGradient(true);
+            animatedTextView.setEllipsizeByGradient(!LocaleController.isRTL);
             animatedTextView.setRightPadding(dp(8));
             animatedTextView.getDrawable().setHacks(true, true, false);
             animatedTextView.setTag(getThemedColor(type == TYPE_CHECK_BOX_DEFAULT || type == TYPE_CHECK_BOX_URL ? Theme.key_dialogTextBlack : Theme.key_windowBackgroundWhiteBlackText));
@@ -125,7 +125,7 @@ public class CheckBoxCell extends FrameLayout {
                 addView(animatedTextView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.CENTER_VERTICAL, 29, 0, 0, 0));
                 animatedTextView.setPadding(0, 0, 0, dp(3));
             } else {
-                animatedTextView.setRightPadding(dp(padding));
+                animatedTextView.setRightPadding(LocaleController.isRTL ? 0 : dp(padding));
                 animatedTextView.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
                 if (type == TYPE_CHECK_BOX_ENTER_PHONE) {
                     addView(animatedTextView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL, (LocaleController.isRTL ? 8 : 29), 0, (LocaleController.isRTL ? 29 : 8), 0));

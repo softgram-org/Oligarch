@@ -127,6 +127,18 @@ public class ChatActivitySideControlsButtonsLayout extends FrameLayout implement
         }
     }
 
+    public void inu_setButtonIcon(final int buttonId, @DrawableRes int icon) {
+        final ButtonPendingState pending = getOrCreatePendingState(buttonId);
+        if ((pending.inu_icon != 0 ? pending.inu_icon : buttonIcons[buttonId]) == icon) {
+            return;
+        }
+        pending.inu_icon = icon;
+        final ButtonHolder holder = buttonHolders[buttonId];
+        if (holder != null) {
+            holder.button.inu_setIconAnimated(icon);
+        }
+    }
+
     public void setButtonLoading(final int buttonId, boolean loading, boolean animated) {
         getOrCreatePendingState(buttonId).loading = loading;
         final ButtonHolder holder = buttonHolders[buttonId];
@@ -234,7 +246,7 @@ public class ChatActivitySideControlsButtonsLayout extends FrameLayout implement
                 resourcesProvider,
                 blurredBackgroundDrawableViewFactory,
                 colorProvider,
-                buttonIcons[buttonId]
+                pendingStates[buttonId] != null && pendingStates[buttonId].inu_icon != 0 ? pendingStates[buttonId].inu_icon : buttonIcons[buttonId]
             );
 
             button.setPivotX(dp(size / 2f));
@@ -300,5 +312,6 @@ public class ChatActivitySideControlsButtonsLayout extends FrameLayout implement
         public int count = 0;
         public boolean loading = false;
         public boolean enabled = true;
+        public int inu_icon = 0;
     }
 }

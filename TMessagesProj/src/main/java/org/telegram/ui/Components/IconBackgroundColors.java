@@ -13,7 +13,8 @@ public enum IconBackgroundColors {
     RED(0xFFF45255, 0xFFDF3955),
     CYAN(0xFF32C0CE, 0xFF1D9CC6),
     PURPLE(0xFFC46EF4, 0xFF9F55DF),
-    GRAY(0xFF8699AA, 0xFF6E8397);
+    GRAY(0xFF8699AA, 0xFF6E8397),
+    ENTINY(0xFFFF4A66, 0xFFE80A38);
 
     public final int top;
     public final int bottom;

@@ -88,7 +88,7 @@ import android.text.SpannableString;
 import android.text.TextUtils;
 import android.text.style.ForegroundColorSpan;
 import android.util.LruCache;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
@@ -173,6 +173,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 @SuppressLint("NewApi")
 public class VoIPService extends Service implements SensorEventListener, AudioManager.OnAudioFocusChangeListener, NotificationCenter.NotificationCenterDelegate, VoIPServiceState {
+
+    @Override
+    public Object getSystemService(String name) {
+        return desu.inugram.helpers.vibration.VibrationHelper.service(name, super.getSystemService(name));
+    }
 
 	public static final int CALL_MIN_LAYER = 65;
 
@@ -511,7 +516,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 				if (BuildVars.LOGS_ENABLED) {
 					FileLog.e("Bluetooth SCO state updated: " + state);
 				}
-				if (state == AudioManager.SCO_AUDIO_STATE_DISCONNECTED && isBtHeadsetConnected) {
+				if (state == AudioManager.SCO_AUDIO_STATE_DISCONNECTED && isBtHeadsetConnected && !desu.inugram.helpers.CallAudioHelper.isActive()) {
 					if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? VoipAudioManager.get().findBluetoothDevice() == null : (!btAdapter.isEnabled() || !PermissionRequest.hasPermission(Manifest.permission.BLUETOOTH_CONNECT) || btAdapter.getProfileConnectionState(BluetoothProfile.HEADSET) != BluetoothProfile.STATE_CONNECTED)) {
 						updateBluetoothHeadsetState(false);
 						return;
@@ -2165,6 +2170,9 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 	}
 
 	private void startRatingActivity() {
+		if (desu.inugram.InuConfig.DISABLE_CALL_RATING.getValue()) {
+			return;
+		}
 		try {
 			PendingIntent.getActivity(VoIPService.this, 0, new Intent(VoIPService.this, VoIPFeedbackActivity.class)
 					.putExtra("call_id", privateCall.id)
@@ -2414,6 +2422,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 				} else {
 					AndroidUtilities.runOnUIThread(() -> {
 						if ("JOIN_AS_PEER_INVALID".equals(error.text)) {
+							desu.inugram.helpers.security.LiveGhostHelper.onJoinAsRejected(currentAccount, chat, groupCall, groupCallPeer, joinHash);
 							if (chat != null) {
 								TLRPC.ChatFull chatFull = MessagesController.getInstance(currentAccount).getChatFull(chat.id);
 								if (chatFull != null) {
@@ -3718,6 +3727,9 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 			final boolean enableNs = !(sysNsAvailable && serverConfig.useSystemNs);
 			final String logFilePath = BuildVars.DEBUG_VERSION ? VoIPHelper.getLogFilePath("voip" + privateCall.id) : VoIPHelper.getLogFilePath("" + privateCall.id, false);
 			final String statsLogFilePath = VoIPHelper.getLogFilePath("" + privateCall.id, true);
+			if (desu.inugram.InuConfig.FORCE_RELAY_CALLS.getValue()) {
+				privateCall.p2p_allowed = false;
+			}
 			final Instance.Config config = new Instance.Config(initializationTimeout, receiveTimeout, voipDataSaving, privateCall.p2p_allowed, enableAec, enableNs, true, false, serverConfig.enableStunMarking, logFilePath, statsLogFilePath, privateCall.protocol.max_layer, privateCall.custom_parameters == null ? "" : privateCall.custom_parameters.data);
 			lastLogFilePath = logFilePath;
 
@@ -4150,6 +4162,13 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 					break;
 			}
 		} else if (audioConfigured && !USE_CONNECTION_SERVICE) {
+			if (desu.inugram.helpers.CallAudioHelper.handleSetAudioOutput(this, which)) {
+				audioRouteToSet = desu.inugram.helpers.CallAudioHelper.getCurrentRoute();
+				for (StateListener l : stateListeners) {
+					l.onAudioSettingsChanged();
+				}
+				return;
+			}
 			switch (which) {
 				case 2:
 					if (!bluetoothScoActive) {
@@ -4215,6 +4234,9 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 			int route = systemCallConnection.getCallAudioState().getRoute();
 			return hasEarpiece() ? route == CallAudioState.ROUTE_SPEAKER : route == CallAudioState.ROUTE_BLUETOOTH;
 		} else if (audioConfigured && !USE_CONNECTION_SERVICE) {
+			if (desu.inugram.helpers.CallAudioHelper.isActive()) {
+				return desu.inugram.helpers.CallAudioHelper.getCurrentRoute() == AUDIO_ROUTE_SPEAKER;
+			}
 			VoipAudioManager vam = VoipAudioManager.get();
 			return hasEarpiece() ? vam.isSpeakerphoneOn() : vam.isBluetoothOn();
 		}
@@ -4237,6 +4259,9 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 			return audioRouteToSet;
 		}
 		if (audioConfigured) {
+			if (desu.inugram.helpers.CallAudioHelper.isActive()) {
+				return desu.inugram.helpers.CallAudioHelper.getCurrentRoute();
+			}
 			VoipAudioManager vam = VoipAudioManager.get();
 			if (vam.isBluetoothOn()) {
 				return AUDIO_ROUTE_BLUETOOTH;
@@ -4407,7 +4432,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 				} else {
 					vibrate = prefs.getInt("vibrate_calls", 0);
 				}
-				if ((vibrate != 2 && vibrate != 4 && (am.getRingerMode() == AudioManager.RINGER_MODE_VIBRATE || am.getRingerMode() == AudioManager.RINGER_MODE_NORMAL)) || (vibrate == 4 && am.getRingerMode() == AudioManager.RINGER_MODE_VIBRATE)) {
+				if (!desu.inugram.helpers.vibration.VibrationHelper.blocked() && ((vibrate != 2 && vibrate != 4 && (am.getRingerMode() == AudioManager.RINGER_MODE_VIBRATE || am.getRingerMode() == AudioManager.RINGER_MODE_NORMAL)) || (vibrate == 4 && am.getRingerMode() == AudioManager.RINGER_MODE_VIBRATE))) {
 					vibrator = (Vibrator) getSystemService(VIBRATOR_SERVICE);
 					long duration = 700;
 					if (vibrate == 1) {
@@ -5039,6 +5064,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 	}
 
 	private void checkUpdateBluetoothHeadset() {
+		desu.inugram.helpers.CallAudioHelper.onDevicesChanged(this);
 		if (!USE_CONNECTION_SERVICE && btAdapter != null && btAdapter.isEnabled()) {
 			try {
 				MediaRouter mr = (MediaRouter) getSystemService(Context.MEDIA_ROUTER_SERVICE);
@@ -5077,11 +5103,12 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 	}
 
 	private void loadResources() {
+		final boolean inu_mediaAudio = desu.inugram.helpers.CallAudioHelper.evaluate(this);
 		if (Build.VERSION.SDK_INT >= 21) {
 			CallAudioDevice.setPlayoutUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION);
 		}
 		Utilities.globalQueue.postRunnable(() -> {
-			soundPool = new SoundPool(1, AudioManager.STREAM_VOICE_CALL, 0);
+			soundPool = new SoundPool(1, inu_mediaAudio ? AudioManager.STREAM_MUSIC : AudioManager.STREAM_VOICE_CALL, 0);
 			spConnectingId = soundPool.load(this, R.raw.voip_connecting, 1);
 			spRingbackID = soundPool.load(this, R.raw.voip_ringback, 1);
 			spFailedID = soundPool.load(this, R.raw.voip_failed, 1);
@@ -5142,9 +5169,10 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		if (BuildVars.LOGS_ENABLED) {
 			FileLog.d("configureDeviceForCall, route to set = " + audioRouteToSet);
 		}
+		final boolean inu_mediaAudio = desu.inugram.helpers.CallAudioHelper.onConfigureCall(this);
 
 		if (Build.VERSION.SDK_INT >= 21) {
-			CallAudioDevice.setPlayoutUsage(hasRtmpStream() ? AudioAttributes.USAGE_MEDIA : AudioAttributes.USAGE_VOICE_COMMUNICATION);
+			CallAudioDevice.setPlayoutUsage(hasRtmpStream() || inu_mediaAudio ? AudioAttributes.USAGE_MEDIA : AudioAttributes.USAGE_VOICE_COMMUNICATION);
 		}
 
 		needPlayEndSound = true;
@@ -5163,7 +5191,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 						return;
 					}
 
-					am.setMode(AudioManager.MODE_IN_COMMUNICATION);
+					am.setMode(inu_mediaAudio ? AudioManager.MODE_NORMAL : AudioManager.MODE_IN_COMMUNICATION);
 				} catch (Exception e) {
 					FileLog.e(e);
 				}
@@ -5171,7 +5199,10 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 					int focusResult = am.requestAudioFocus(VoIPService.this, AudioManager.STREAM_VOICE_CALL, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT);
 					hasAudioFocus = focusResult == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
 					final VoipAudioManager vam = VoipAudioManager.get();
-					if (isBluetoothHeadsetConnected() && hasEarpiece()) {
+					if (inu_mediaAudio) {
+						vam.setBluetoothOn(false);
+						audioRouteToSet = AUDIO_ROUTE_BLUETOOTH;
+					} else if (isBluetoothHeadsetConnected() && hasEarpiece()) {
 						switch (audioRouteToSet) {
 							case AUDIO_ROUTE_BLUETOOTH:
 								if (!bluetoothScoActive) {
@@ -5248,6 +5279,10 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 	@Override
 	public void onSensorChanged(SensorEvent event) {
 		lastSensorEvent = event;
+		if (desu.inugram.InuConfig.DISABLE_CALL_PROXIMITY.getValue()) {
+			checkIsNear(false);
+			return;
+		}
 		if (unmutedByHold || remoteVideoState == Instance.VIDEO_STATE_ACTIVE || videoState[CAPTURE_DEVICE_CAMERA] == Instance.VIDEO_STATE_ACTIVE) {
 			return;
 		}
@@ -5292,6 +5327,9 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 	}
 
 	public boolean isBluetoothHeadsetConnected() {
+		if (desu.inugram.helpers.CallAudioHelper.isActive()) {
+			return desu.inugram.helpers.CallAudioHelper.hasBluetoothMediaOutput(this);
+		}
 		if (USE_CONNECTION_SERVICE && systemCallConnection != null && systemCallConnection.getCallAudioState() != null) {
 			return (systemCallConnection.getCallAudioState().getSupportedRouteMask() & CallAudioState.ROUTE_BLUETOOTH) != 0;
 		}
@@ -5321,7 +5359,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 				if (BuildVars.LOGS_ENABLED) {
 					FileLog.d("SCO already active, setting audio routing");
 				}
-				if (!hasRtmpStream()) {
+				if (!hasRtmpStream() && !desu.inugram.helpers.CallAudioHelper.isActive()) {
 					am.setSpeakerphoneOn(false);
 					vam.setBluetoothOn(true);
 				}
@@ -5329,7 +5367,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 				if (BuildVars.LOGS_ENABLED) {
 					FileLog.d("startBluetoothSco");
 				}
-				if (!hasRtmpStream()) {
+				if (!hasRtmpStream() && !desu.inugram.helpers.CallAudioHelper.isActive()) {
 					needSwitchToBluetoothAfterScoActivates = true;
 					AndroidUtilities.runOnUIThread(() -> {
 						try {
@@ -5821,6 +5859,9 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 	}
 
 	public boolean isBluetoothOn() {
+		if (desu.inugram.helpers.CallAudioHelper.isActive()) {
+			return desu.inugram.helpers.CallAudioHelper.getCurrentRoute() == AUDIO_ROUTE_BLUETOOTH;
+		}
 		return VoipAudioManager.get().isBluetoothOn();
 	}
 

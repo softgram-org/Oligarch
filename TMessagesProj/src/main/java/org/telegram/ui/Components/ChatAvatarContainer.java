@@ -179,6 +179,9 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
     public ChatAvatarContainer(Context context, BaseFragment baseFragment, boolean needTime, Theme.ResourcesProvider resourcesProvider) {
         super(context);
         this.resourcesProvider = resourcesProvider;
+        if (baseFragment != null) {
+            currentAccount = baseFragment.getCurrentAccount();
+        }
         if (baseFragment instanceof ChatActivity) {
             parentFragment = (ChatActivity) baseFragment;
         }
@@ -252,7 +255,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
             if (parentFragment == null || (parentFragment.getChatMode() != ChatActivity.MODE_QUICK_REPLIES && parentFragment.getChatMode() != ChatActivity.MODE_WELCOME_MESSAGES && parentFragment.getChatMode() != ChatActivity.MODE_EDIT_BUSINESS_LINK) && parentFragment.getChatMode() != ChatActivity.MODE_SUGGESTIONS && !parentFragment.isInBotForumMode()) {
                 sharedMediaPreloader = new SharedMediaLayout.SharedMediaPreloader(baseFragment);
             }
-            avatarImageIsHidden = parentFragment != null && (
+            avatarImageIsHidden = desu.inugram.helpers.InuUtils.hideChatAvatar() || parentFragment != null && (
                 parentFragment.isThreadChat() && !parentFragment.isReplyChatComment() ||
                 parentFragment.getChatMode() == ChatActivity.MODE_PINNED ||
                 parentFragment.getChatMode() == ChatActivity.MODE_QUICK_REPLIES ||
@@ -265,28 +268,28 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
         }
         avatarImageView.setContentDescription(getString(R.string.AccDescrProfilePicture));
         avatarImageView.setRoundRadius(dp(21));
+        avatarImageView.getImageReceiver().setCurrentAccount(currentAccount);
         addView(avatarImageView);
         if (avatarClickable) {
             final TLRPC.Chat chat = parentFragment != null ? parentFragment.getCurrentChat() : null;
             if (chat != null && chat.linked_community_id != 0) {
                 ScaleStateListAnimator.apply(avatarImageView, .05f, 1.2f);
             }
-            avatarImageView.setOnClickListener(v -> {
-                if (!onAvatarClick()) {
-                    openProfile(true);
-                }
-            });
+            avatarImageView.setOnClickListener(v -> inu_onAvatarTap());
+            avatarImageView.setOnLongClickListener(v -> inu_onAvatarHold());
         }
 
+        boolean marquee = desu.inugram.InuConfig.CHAT_TITLE_MARQUEE.getValue();
+
         titleTextView = new SimpleTextConnectedView(context, titleTextLargerCopyView);
-        titleTextView.setEllipsizeByGradient(true);
+        titleTextView.setScrollNonFitText(marquee);
+        titleTextView.setEllipsizeByGradient(!marquee && !isCenteredTitle(), false);
         ThemeBind.textColor(titleTextView, Theme.key_actionBarDefaultTitle, resourcesProvider);
         titleTextView.setTextSize(18);
-        titleTextView.setGravity(Gravity.LEFT);
         titleTextView.setTypeface(AndroidUtilities.bold());
         titleTextView.setLeftDrawableTopPadding(-dp(1.3f));
         titleTextView.setCanHideRightDrawable(false);
-        titleTextView.setRightDrawableOutside(true);
+        titleTextView.setRightDrawableOutside(inu_titleRightDrawableOutside(marquee));
         titleTextView.setPadding(0, dp(6), 0, dp(12));
         addView(titleTextView);
 
@@ -297,17 +300,16 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
             ThemeBind.textColor(animatedSubtitleTextView, Theme.key_actionBarDefaultSubtitle, resourcesProvider);
             animatedSubtitleTextView.setTag(Theme.key_actionBarDefaultSubtitle);
             animatedSubtitleTextView.setTextSize(dp(14));
-            animatedSubtitleTextView.setGravity(Gravity.LEFT);
             animatedSubtitleTextView.setPadding(0, 0, dp(10), 0);
             animatedSubtitleTextView.setTranslationY(-dp(1));
             addView(animatedSubtitleTextView);
         } else {
             subtitleTextView = new SimpleTextConnectedView(context, subtitleTextLargerCopyView);
-            subtitleTextView.setEllipsizeByGradient(true);
+            subtitleTextView.setScrollNonFitText(marquee);
+            subtitleTextView.setEllipsizeByGradient(!marquee);
             ThemeBind.textColor(subtitleTextView, Theme.key_actionBarDefaultSubtitle, resourcesProvider);
             subtitleTextView.setTag(Theme.key_actionBarDefaultSubtitle);
             subtitleTextView.setTextSize(14);
-            subtitleTextView.setGravity(Gravity.LEFT);
             subtitleTextView.setPadding(0, 0, dp(10), 0);
             addView(subtitleTextView);
         }
@@ -427,28 +429,34 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
         canvas.restore();
     }
 
+    private final android.graphics.Path inu_cutoutPath = new android.graphics.Path();
+
     @Override
     protected boolean drawChild(@NonNull Canvas canvas, View child, long drawingTime) {
         if (child == avatarImageView) {
             final boolean hasTimer = timeItem != null && timeItem.getVisibility() == VISIBLE;
             final boolean hasCommunity = communityItem != null && communityItem.getVisibility() == VISIBLE;
             if (hasTimer || hasCommunity) {
-                AndroidUtilities.rectTmp.set(child.getX(), child.getY(), child.getX() + child.getWidth(), child.getY() + child.getHeight());
-                AndroidUtilities.rectTmp.inset(-dp(3), -dp(3));
-                canvas.saveLayer(AndroidUtilities.rectTmp, null);
-                final boolean b = super.drawChild(canvas, child, drawingTime);
+                // entiny: clip the cutouts out instead of saveLayer+CLEAR, the layer left the avatar undrawn in the glass header
+                final android.graphics.Path cutout = inu_cutoutPath;
+                cutout.rewind();
                 if (hasTimer) {
                     final float cx = timeItem.getX() + timeItem.getWidth() / 2f;
                     final float cy = timeItem.getY() + timeItem.getHeight() / 2f;
-                    final float r = dpf2(12f) * timeItem.getScaleX();
-                    canvas.drawCircle(cx, cy - dpf2(0.33f), r, Theme.PAINT_CLEAR);
+                    cutout.addCircle(cx, cy - dpf2(0.33f), dpf2(12f) * timeItem.getScaleX(), android.graphics.Path.Direction.CW);
                 }
                 if (hasCommunity) {
                     final float cx = communityItem.getX() + communityItem.getWidth() / 2f;
                     final float cy = communityItem.getY() + communityItem.getHeight() / 2f;
-                    final float r = dpf2(7.66f) * communityItem.getScaleX();
-                    canvas.drawCircle(cx, cy, r, Theme.PAINT_CLEAR);
+                    cutout.addCircle(cx, cy, dpf2(7.66f) * communityItem.getScaleX(), android.graphics.Path.Direction.CW);
                 }
+                canvas.save();
+                if (android.os.Build.VERSION.SDK_INT >= 26) {
+                    canvas.clipOutPath(cutout);
+                } else {
+                    canvas.clipPath(cutout, android.graphics.Region.Op.DIFFERENCE);
+                }
+                final boolean b = super.drawChild(canvas, child, drawingTime);
                 canvas.restore();
                 return b;
             }
@@ -472,6 +480,10 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
     }
 
     protected boolean onAvatarClick() {
+        return false;
+    }
+
+    public boolean onAvatarLongClick() {
         return false;
     }
 
@@ -639,6 +651,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
                 }
                 if (fromChatAnimation) {
                     fragment.setPlayProfileAnimation(byAvatar ? 2 : 1);
+                    fragment.inu_captureChatHeader(this, parentFragment.getContentView());
                 }
                 parentFragment.presentFragment(fragment, removeLast);
             }
@@ -656,6 +669,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
             }
             if (fromChatAnimation) {
                 fragment.setPlayProfileAnimation(byAvatar ? 2 : 1);
+                fragment.inu_captureChatHeader(this, parentFragment.getContentView());
             }
             parentFragment.presentFragment(fragment, removeLast);
         }
@@ -674,14 +688,39 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
         subtitleTextView.setTag(subtitle);
     }
 
+    // entiny: centeredness used by the last onMeasure -- onLayout re-checks it because the selection/search flag can flip between the two phases of one pass.
+    private boolean inu_lastMeasureCentered;
+
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        final int width = MeasureSpec.getSize(widthMeasureSpec);
-        final int availableWidth = width - dp((avatarImageView.getVisibility() == VISIBLE ? 54 : 0) + 16);
+        int width = MeasureSpec.getSize(widthMeasureSpec);
+        boolean centerChatTitle = isCenteredTitle();
+        inu_lastMeasureCentered = centerChatTitle;
+        titleTextView.setEllipsizeByGradient(!desu.inugram.InuConfig.CHAT_TITLE_MARQUEE.getValue() && !centerChatTitle, false);
+        inu_syncCenteredGravity(centerChatTitle);
+        final int availableWidth;
+        if (centerChatTitle && inu_hasPillBand()) {
+            // entiny: measure text to the exact pill band so an overlong subtitle ellipsizes at the pill edge, not past it.
+            availableWidth = Math.max(0, inu_bandRight() - inu_bandLeft() - rightAvatarPadding);
+        } else if (centerChatTitle) {
+            // entiny: no action bar yet -- fall back to a symmetric inset; count the avatar whenever visible, matching onLayout's branch.
+            int avatarW = hasVisibleAvatar() ? dp(avatarSizeInDp) - 2 : 0;
+            int inset = avatarW > 0 ? (1 + leftPadding + avatarW + dp(4)) : dp(glassMode ? 20 : 16);
+            availableWidth = Math.max(0, width - 2 * inset - rightAvatarPadding);
+        } else {
+            availableWidth = width - dp((hasVisibleAvatar() ? 54 : 0) + (glassMode ? 24 : 16));
+        }
+        float baseSizePx = dp(glassMode ? 17.5f : 18);
+        if (Math.abs(titleTextView.getTextPaint().getTextSize() - baseSizePx) > 0.5f) {
+            titleTextView.setTextSizePx((int) baseSizePx);
+        }
         avatarImageView.measure(MeasureSpec.makeMeasureSpec(dp(avatarSizeInDp) - 2, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(avatarSizeInDp) - 2, MeasureSpec.EXACTLY));
-        titleTextView.measure(MeasureSpec.makeMeasureSpec(availableWidth, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(24 + 8), MeasureSpec.AT_MOST));
+        // entiny: never wrap_content here -- setText doesn't requestLayout, so a later longer subtitle would clip at the old measured width.
+        titleTextView.setWidthWrapContent(false);
+        titleTextView.measure(MeasureSpec.makeMeasureSpec(availableWidth, centerChatTitle ? MeasureSpec.EXACTLY : MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(24 + 8), MeasureSpec.AT_MOST));
         if (subtitleTextView != null) {
-            subtitleTextView.measure(MeasureSpec.makeMeasureSpec(availableWidth, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.AT_MOST));
+            subtitleTextView.setWidthWrapContent(false);
+            subtitleTextView.measure(MeasureSpec.makeMeasureSpec(availableWidth, centerChatTitle ? MeasureSpec.EXACTLY : MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.AT_MOST));
         } else if (animatedSubtitleTextView != null) {
             animatedSubtitleTextView.measure(MeasureSpec.makeMeasureSpec(availableWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.AT_MOST));
         }
@@ -698,7 +737,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
             starFgItem.measure(MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.EXACTLY));
         }
         setMeasuredDimension(width, MeasureSpec.getSize(heightMeasureSpec));
-        if (lastWidth != -1 && lastWidth != width && lastWidth > width) {
+        if (!centerChatTitle && lastWidth > width) {
             fadeOutToLessWidth(lastWidth);
         }
         SimpleTextView titleTextLargerCopyView = this.titleTextLargerCopyView.get();
@@ -756,7 +795,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
             if (subtitleTextLargerCopyView2 != null) {
                 removeView(subtitleTextLargerCopyView2);
                 this.subtitleTextLargerCopyView.set(null);
-                if (!allowDrawStories) {
+                if (!allowDrawStories && !inu_isIosMenuSlotAvatar() && !inu_isStaticAvatar()) {
                     setClipChildren(true);
                 }
             }
@@ -768,6 +807,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
 
     private boolean glassMode;
     public void setGlassMode() {
+        if (desu.inugram.helpers.theme.NonIslandHelper.chatElements()) return;
         if (titleTextView != null) {
             titleTextView.setTextSizePx(dp(17.5f));
         }
@@ -777,55 +817,350 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
         glassMode = true;
     }
 
+    // entiny: everything the centered decision depends on except the action bar's own transient
+    // action-mode/search state -- ActionBar latches that in when it computes the pill.
+    public boolean inu_isCenteredCandidate() {
+        return desu.inugram.helpers.InuUtils.centerChatTitle() && inu_isRealChatHeader();
+    }
+
+    // entiny: reads the action bar's latched decision, never the live flags -- re-deriving it here meant
+    // a flip (selecting a message, opening search) landing between ActionBar's pill pass and this
+    // container's layout pass left the text measured for one band while another was drawn.
+    private boolean isCenteredTitle() {
+        final ActionBar actionBar = inu_actionBar();
+        if (actionBar == null || actionBar.inu_glassTitleRight == 0) {
+            return inu_isCenteredCandidate();
+        }
+        return inu_isRealChatHeader() && actionBar.inu_centeredPill;
+    }
+
+    // entiny: gravity is a field, not re-derived per pass -- re-assert it every onMeasure so a centering toggle flipped in the back stack doesn't leave text half-centered.
+    private void inu_syncCenteredGravity(boolean centered) {
+        final int gravity = centered ? Gravity.CENTER_HORIZONTAL : Gravity.LEFT;
+        if (titleTextView != null) {
+            titleTextView.setGravity(gravity);
+        }
+        if (subtitleTextView != null) {
+            subtitleTextView.setGravity(gravity);
+        }
+        if (animatedSubtitleTextView != null) {
+            animatedSubtitleTextView.setGravity(gravity);
+        }
+    }
+
+    // entiny: pill width = max(title, subtitle) measured width + each view's own horizontal padding, not SimpleTextView#getTextWidth (stale after a post-measure setText).
+    public float inu_getCenteredTextWidth() {
+        float width = 0;
+        if (titleTextView != null) {
+            width = Math.max(width, titleTextView.getExactWidthIncludeDrawables()
+                    + titleTextView.getPaddingLeft() + titleTextView.getPaddingRight()
+                    + inu_getTitleBiasRoom() * 2f);
+        }
+        if (subtitleTextView != null && subtitleTextView.getVisibility() != GONE) {
+            width = Math.max(width, subtitleTextView.getExactWidthIncludeDrawables()
+                    + subtitleTextView.getPaddingLeft() + subtitleTextView.getPaddingRight());
+        }
+        if (animatedSubtitleTextView != null && animatedSubtitleTextView.getVisibility() != GONE) {
+            // entiny: getAnimateToWidth (settle target), not getCurrentWidth -- the latter fed back into the pill's own width animation and pumped indefinitely.
+            width = Math.max(width, animatedSubtitleTextView.getDrawable().getAnimateToWidth()
+                    + animatedSubtitleTextView.getPaddingLeft() + animatedSubtitleTextView.getPaddingRight());
+        }
+        return width;
+    }
+
+    // entiny: extra room for onLayout's drawableBias shift (centers the WORD, not word+trailing-badge) so the badge doesn't push past the pill edge.
+    private float inu_getTitleBiasRoom() {
+        return titleTextView != null ? titleTextView.getCenteringDrawableBias() : 0f;
+    }
+
+    // entiny: half the horizontal padding imbalance of a centered text view, clamped to the band's leftover room -- see onLayout.
+    private int inu_centeredPaddingBias(View view, int availableWidth) {
+        if (view == null) {
+            return 0;
+        }
+        final int bias = (view.getPaddingRight() - view.getPaddingLeft()) / 2;
+        if (bias <= 0) {
+            return 0;
+        }
+        final int contentWidth;
+        if (view instanceof SimpleTextView) {
+            contentWidth = (int) Math.ceil(((SimpleTextView) view).getExactWidthIncludeDrawables())
+                    + view.getPaddingLeft() + view.getPaddingRight();
+        } else if (view instanceof AnimatedTextView) {
+            contentWidth = (int) Math.ceil(((AnimatedTextView) view).getDrawable().getAnimateToWidth())
+                    + view.getPaddingLeft() + view.getPaddingRight();
+        } else {
+            return 0;
+        }
+        return Math.min(bias, Math.max(0, availableWidth - contentWidth));
+    }
+
+    // entiny: right drawables (bell/verified/status) pin outside the text box only when NOT marquee/centered -- marquee needs them scrolling with the text (else they sit still while the name slides), and centering measures the pill off text width so an outside drawable would be invisible to that math.
+    private boolean inu_titleRightDrawableOutside(boolean marquee) {
+        return !isCenteredTitle() && !marquee;
+    }
+
+    // Room the avatar needs inside the pill. Zero once either relocation option takes the avatar
+    // out of the pill - the menu slot, or the static option that leaves it at its non-centered
+    // position - so the pill only has to hold text.
+    public int inu_getPillAvatarRoom() {
+        if (!hasVisibleAvatar() || inu_isIosMenuSlotAvatar() || inu_isStaticAvatar()) {
+            return 0;
+        }
+        return dp(avatarSizeInDp) - 2 + dp(9);
+    }
+
+    // entiny: reserve room on the action bar's left for the static avatar -- it doesn't follow the pill, so the pill must be kept clear of it geometrically.
+    public int inu_getStaticAvatarReserve() {
+        if (!inu_isStaticAvatar()) {
+            return 0;
+        }
+        final ActionBar actionBar = inu_actionBar();
+        if (actionBar == null) {
+            return 0;
+        }
+        return actionBar.inu_getStaticAvatarLeft() + dp(avatarSizeInDp) - 2 + dp(6);
+    }
+
+    // entiny: reserve a constant gap for the menu-slot avatar -- bounding it by the menu's measured width instead ran the pill under the avatar whenever the menu was empty/mid-animation.
+    public int inu_getMenuSlotAvatarReserve() {
+        if (!inu_isIosMenuSlotAvatar()) {
+            return 0;
+        }
+        return dp(29) + (dp(avatarSizeInDp) - 2) / 2 + dp(6);
+    }
+
+    private ActionBar inu_actionBar() {
+        if (actionBar != null) {
+            return actionBar;
+        }
+        if (parentFragment != null && parentFragment.getActionBar() != null) {
+            return parentFragment.getActionBar();
+        }
+        return getParent() instanceof ActionBar ? (ActionBar) getParent() : null;
+    }
+
+    // entiny: text band = action bar's settled pill, inset both sides, in this container's coordinates -- measure and layout both read it.
+    private boolean inu_hasPillBand() {
+        final ActionBar actionBar = inu_actionBar();
+        return actionBar != null && actionBar.inu_titlePillRight > actionBar.inu_titlePillLeft;
+    }
+
+    // entiny: getLeft() is 0 on the first measure pass -- fall back to the left margin so the box isn't off by that margin from then on.
+    private int inu_containerLeft() {
+        if (getLeft() != 0) {
+            return getLeft();
+        }
+        final android.view.ViewGroup.LayoutParams lp = getLayoutParams();
+        return lp instanceof android.view.ViewGroup.MarginLayoutParams
+                ? ((android.view.ViewGroup.MarginLayoutParams) lp).leftMargin
+                : 0;
+    }
+
+    private int inu_bandLeft() {
+        final ActionBar actionBar = inu_actionBar();
+        return actionBar.inu_textBandLeft - inu_containerLeft();
+    }
+
+    private int inu_bandRight() {
+        final ActionBar actionBar = inu_actionBar();
+        return actionBar.inu_textBandRight - inu_containerLeft();
+    }
+
+    // entiny: Saved Messages centers like any other chat header now; only non-chat headers (no dialog yet, reply-comments, Replies pseudo-user) stay excluded.
+    public boolean inu_isRealChatHeader() {
+        return parentFragment != null
+                && !parentFragment.isReplyChatComment()
+                && parentFragment.getDialogId() != 0
+                && parentFragment.getDialogId() != UserObject.REPLY_BOT;
+    }
+
+    // entiny: not gated on glassMode -- classic UI shares the same pill geometry, just a flat bar behind it.
+    // entiny: avatar rides the pill's drawn edge while its width animates, instead of jumping to the settled spot
+    public void inu_followPillEdge(ActionBar bar) {
+        float dx = 0f;
+        if (avatarImageView != null && hasVisibleAvatar() && inu_hasPillBand() && !inu_isIosMenuSlotAvatar() && !inu_isStaticAvatar()) {
+            dx = isRightAvatar() ? bar.inu_glassTitleRight - bar.inu_titlePillRight : bar.inu_glassTitleLeft - bar.inu_titlePillLeft;
+        }
+        if (avatarImageView != null && avatarImageView.getTranslationX() != dx) {
+            avatarImageView.setTranslationX(dx);
+        }
+    }
+
+    public boolean isRightAvatar() {
+        return isCenteredTitle() && desu.inugram.helpers.InuUtils.chatAvatarOnRight();
+    }
+
+    // entiny: avatar moves into the action bar's menu slot, replacing "..." (ChatActivity hides/rewires it); pill then only holds text.
+    public boolean inu_isIosMenuSlotAvatar() {
+        return isCenteredTitle() && desu.inugram.helpers.InuUtils.chatAvatarInMenuSlot() && hasVisibleAvatar();
+    }
+
+    // entiny: tap/hold of the menu-slot avatar, swappable via InuUtils.chatAvatarSwapTapAndHold
+    public void inu_onAvatarTap() {
+        if (inu_isIosMenuSlotAvatar() && desu.inugram.helpers.InuUtils.chatAvatarSwapTapAndHold()) {
+            onAvatarLongClick();
+        } else if (!onAvatarClick()) {
+            openProfile(true);
+        }
+    }
+
+    public boolean inu_onAvatarHold() {
+        if (!inu_isIosMenuSlotAvatar()) {
+            return false;
+        }
+        if (desu.inugram.helpers.InuUtils.chatAvatarSwapTapAndHold()) {
+            if (!onAvatarClick()) {
+                openProfile(true);
+            }
+            return true;
+        }
+        return onAvatarLongClick();
+    }
+
+    // entiny: avatar stays at its non-centered (post-back-button) position while title/subtitle center; action bar reserves its room instead.
+    public boolean inu_isStaticAvatar() {
+        return isCenteredTitle() && desu.inugram.helpers.InuUtils.chatAvatarStatic() && hasVisibleAvatar();
+    }
+
     @Override
     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
         final int actionBarHeight = ActionBar.getCurrentActionBarHeight();
         final int viewTop = (actionBarHeight - avatarImageView.getMeasuredHeight() - 2) / 2 + (occupyStatusBar ? AndroidUtilities.statusBarHeight : 0);
         final int subtitleTop = viewTop + dp(glassMode ? 23.66f : 24);
 
-        avatarImageView.layout(1 + leftPadding, 1 + viewTop, 1 + leftPadding + avatarImageView.getMeasuredWidth(), 1 + viewTop + avatarImageView.getMeasuredHeight());
-        int l = leftPadding + (avatarImageView.getVisibility() == VISIBLE ? dp(glassMode ? 49.66f : 55) : dp(glassMode ? 13 : 1)) + rightAvatarPadding;
+        boolean centerChatTitle = isCenteredTitle();
+        if (centerChatTitle != inu_lastMeasureCentered) {
+            // entiny: centeredness flipped between measure and layout -- redo the pass so text is measured for the box it lands in.
+            requestLayout();
+            return;
+        }
+        final int avatarW = avatarImageView.getMeasuredWidth();
+        final int avatarH = avatarImageView.getMeasuredHeight();
+        final ActionBar actionBar = inu_actionBar();
+
+        int textLeftBound;
+        int textRightBound;
+
+        if (centerChatTitle && inu_hasPillBand()) {
+            // entiny: band is already expressed against the action bar's own pill, so no translationX needed -- reset it since stock uses it outside this branch.
+            setTranslationX(0);
+            avatarImageView.setTranslationX(0);
+
+            textLeftBound = inu_bandLeft() + rightAvatarPadding;
+            textRightBound = Math.max(textLeftBound, inu_bandRight());
+
+            final int avatarLeft;
+            int avatarTop = 1 + viewTop;
+            if (inu_isIosMenuSlotAvatar()) {
+                if (parentFragment != null) {
+                    parentFragment.inu_updateMenuSlotAvatar();
+                }
+                if (actionBar.inu_glassBottom > actionBar.inu_glassTop) {
+                    // entiny: center on the slot ring itself, int division in viewTop and the ring bounds disagree by 1px on some densities
+                    avatarTop = Math.round(actionBar.inu_glassTop + dp(6) + dp(46) / 2f - avatarH / 2f) - getTop();
+                }
+                // The slot sits a good 40dp past this container's own right edge (the container is
+                // inset by the back-button and menu margins), so it is only ever drawn because
+                // nothing clips it. Assert that here instead of relying on fadeOutToLessWidth
+                // having happened to leave clipping off.
+                if (getClipChildren()) {
+                    setClipChildren(false);
+                }
+                // The avatar takes over the action bar's right menu slot, mirroring the back
+                // button's left one (dp(6) padding + dp(46) slot => center dp(29) from the edge).
+                // That is outside this container's right edge; ActionBar has setClipChildren(false)
+                // so it still draws, and touches there land on the icon-less header menu item.
+                avatarLeft = (actionBar.getWidth() - inu_containerLeft()) - dp(29) - avatarW / 2;
+            } else if (inu_isStaticAvatar()) {
+                // entiny: same point a non-centered header's translation would put the avatar at, converted to container coords since we're not translated here.
+                if (getClipChildren()) {
+                    setClipChildren(false);
+                }
+                avatarLeft = actionBar.inu_getStaticAvatarLeft() + 1 - inu_containerLeft();
+            } else if (isRightAvatar()) {
+                avatarLeft = actionBar.inu_titlePillRight - inu_containerLeft() - dp(9) - avatarW;
+            } else {
+                avatarLeft = actionBar.inu_titlePillLeft - inu_containerLeft() + dp(9);
+            }
+            // entiny: topic icons fill the whole box, inset them so they do not touch the pill edge
+            final int topicInset = parentFragment != null && parentFragment.isTopic ? dp(4) : 0;
+            avatarImageView.layout(avatarLeft + topicInset, avatarTop + topicInset, avatarLeft + avatarW - topicInset, avatarTop + avatarH - topicInset);
+        } else {
+            avatarImageView.layout(1 + leftPadding, 1 + viewTop, 1 + leftPadding + avatarW, 1 + viewTop + avatarH);
+            int inset = avatarImageView.getVisibility() == VISIBLE ? (1 + leftPadding + avatarW + dp(4)) : dp(glassMode ? 20 : 16);
+            // entiny: track avatar visibility the same way onMeasure's availableWidth does, or an avatar-less header over-indents and overflows the container.
+            textLeftBound = (centerChatTitle ? inset : (hasVisibleAvatar() ? (1 + leftPadding + avatarW + dp(8)) : dp(glassMode ? 13 : 1) + leftPadding)) + rightAvatarPadding;
+            textRightBound = (right - left) - (centerChatTitle ? inset : dp(glassMode ? 20 : 16));
+        }
+
+        int availableWidth = Math.max(0, textRightBound - textLeftBound);
+
+        int l = textLeftBound;
+        int r = centerChatTitle ? (textLeftBound + availableWidth) : (textLeftBound + titleTextView.getMeasuredWidth());
+        // entiny: bias the title's own box (not the shared band) by half a trailing icon's width so the TEXT, not text+icon, lands centered -- mirrors ActionBar's titleTextView centering.
+        final int titleContentWidth = (int) Math.ceil(titleTextView.getExactWidthIncludeDrawables());
+        final int titleBiasSlack = Math.max(0, availableWidth - titleContentWidth);
+        // entiny: getCenteringDrawableBias, not getSideDrawablesSize/2 -- that counted the LEADING drawable (our dev badge) too and pushed a badged title off-center.
+        final int titleDrawableBias = centerChatTitle
+                ? Math.min(titleTextView.getCenteringDrawableBias(), titleBiasSlack)
+                : 0;
+        final int titleL = l + titleDrawableBias;
+        final int titleR = Math.min(r + titleDrawableBias, textRightBound);
         SimpleTextView titleTextLargerCopyView = this.titleTextLargerCopyView.get();
         if (getSubtitleTextView().getVisibility() != GONE) {
-            titleTextView.layout(l, viewTop + dp(1.66f) - titleTextView.getPaddingTop(), l + titleTextView.getMeasuredWidth(), viewTop + titleTextView.getTextHeight() + dp(1.66f) - titleTextView.getPaddingTop() + titleTextView.getPaddingBottom());
+            titleTextView.layout(titleL, viewTop + dp(1.66f) - titleTextView.getPaddingTop(), titleR, viewTop + titleTextView.getTextHeight() + dp(1.66f) - titleTextView.getPaddingTop() + titleTextView.getPaddingBottom());
             if (titleTextLargerCopyView != null) {
-                titleTextLargerCopyView.layout(l, viewTop + dp(1.66f), l + titleTextLargerCopyView.getMeasuredWidth(), viewTop + titleTextLargerCopyView.getTextHeight() + dp(1.66f));
+                titleTextLargerCopyView.layout(titleL, viewTop + dp(1.66f), titleR, viewTop + titleTextLargerCopyView.getTextHeight() + dp(1.66f));
             }
         } else {
-            titleTextView.layout(l, viewTop + dp(11) - titleTextView.getPaddingTop(), l + titleTextView.getMeasuredWidth(), viewTop + titleTextView.getTextHeight() + dp(11) - titleTextView.getPaddingTop() + titleTextView.getPaddingBottom());
+            titleTextView.layout(titleL, viewTop + dp(11) - titleTextView.getPaddingTop(), titleR, viewTop + titleTextView.getTextHeight() + dp(11) - titleTextView.getPaddingTop() + titleTextView.getPaddingBottom());
             if (titleTextLargerCopyView != null) {
-                titleTextLargerCopyView.layout(l, viewTop + dp(10), l + titleTextLargerCopyView.getMeasuredWidth(), viewTop + titleTextLargerCopyView.getTextHeight() + dp(10));
+                titleTextLargerCopyView.layout(titleL, viewTop + dp(10), titleR, viewTop + titleTextLargerCopyView.getTextHeight() + dp(10));
             }
         }
+        int avatarLeftPos = avatarImageView.getLeft();
+        float transX = 0;
         if (communityItem != null) {
+            communityItem.setTranslationX(transX);
             communityItem.layout(
-                leftPadding + dp(29f),
+                avatarLeftPos + dp(28f),
                 viewTop + dp(27.33f),
-                leftPadding + dp(29f) + communityItem.getMeasuredWidth(),
+                avatarLeftPos + dp(28f) + communityItem.getMeasuredWidth(),
                 viewTop + dp(27.33f) + communityItem.getMeasuredHeight());
         }
         if (timeItem != null) {
+            timeItem.setTranslationX(transX);
             timeItem.layout(
-                leftPadding + dp(19.333f),
+                avatarLeftPos + dp(19.333f),
                 viewTop - dp(8),
-                leftPadding + dp(19.333f) + timeItem.getMeasuredWidth(),
+                avatarLeftPos + dp(19.333f) + timeItem.getMeasuredWidth(),
                 viewTop - dp(8) + timeItem.getMeasuredHeight()
             );
         }
         if (starBgItem != null) {
-            starBgItem.layout(leftPadding + dp(28), viewTop + dp(24), leftPadding + dp(28) + starBgItem.getMeasuredWidth(), viewTop + dp(24) + starBgItem.getMeasuredHeight());
+            starBgItem.setTranslationX(transX);
+            starBgItem.layout(avatarLeftPos + dp(28), viewTop + dp(24), avatarLeftPos + dp(28) + starBgItem.getMeasuredWidth(), viewTop + dp(24) + starBgItem.getMeasuredHeight());
         }
         if (starFgItem != null) {
-            starFgItem.layout(leftPadding + dp(28), viewTop + dp(24), leftPadding + dp(28) + starFgItem.getMeasuredWidth(), viewTop + dp(24) + starFgItem.getMeasuredHeight());
+            starFgItem.setTranslationX(transX);
+            starFgItem.layout(avatarLeftPos + dp(28), viewTop + dp(24), avatarLeftPos + dp(28) + starFgItem.getMeasuredWidth(), viewTop + dp(24) + starFgItem.getMeasuredHeight());
         }
+
+        // entiny: subtitle's own gradient-tail padding (dp(10) right, none on title) settled it half that padding left of the title -- shift right by half the difference so glyphs, not the padded box, center.
+        final int subtitlePaddingBias = centerChatTitle
+                ? inu_centeredPaddingBias(subtitleTextView != null ? subtitleTextView : animatedSubtitleTextView, availableWidth)
+                : 0;
+        final int subL = textLeftBound + subtitlePaddingBias;
+        int subR = (centerChatTitle ? (textLeftBound + availableWidth) : (textLeftBound + (subtitleTextView != null ? subtitleTextView.getMeasuredWidth() : (animatedSubtitleTextView != null ? animatedSubtitleTextView.getMeasuredWidth() : 0)))) + subtitlePaddingBias;
         if (subtitleTextView != null) {
-            subtitleTextView.layout(l, subtitleTop, l + subtitleTextView.getMeasuredWidth(), subtitleTop + subtitleTextView.getTextHeight());
+            subtitleTextView.layout(subL, subtitleTop, subR, subtitleTop + subtitleTextView.getTextHeight());
         } else if (animatedSubtitleTextView != null) {
-            animatedSubtitleTextView.layout(l, subtitleTop, l + animatedSubtitleTextView.getMeasuredWidth(), subtitleTop + animatedSubtitleTextView.getTextHeight());
+            animatedSubtitleTextView.layout(subL, subtitleTop, subR, subtitleTop + animatedSubtitleTextView.getTextHeight());
         }
         SimpleTextView subtitleTextLargerCopyView = this.subtitleTextLargerCopyView.get();
         if (subtitleTextLargerCopyView != null) {
-            subtitleTextLargerCopyView.layout(l, subtitleTop, l + subtitleTextLargerCopyView.getMeasuredWidth(), subtitleTop + subtitleTextLargerCopyView.getTextHeight());
+            subtitleTextLargerCopyView.layout(textLeftBound, subtitleTop, subR, subtitleTop + subtitleTextLargerCopyView.getTextHeight());
         }
     }
 
@@ -923,14 +1258,20 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
     private String rightDrawable2ContentDescription = null;
 
     public void setTitleIcons(Drawable leftIcon, Drawable mutedIcon) {
-        titleTextView.setLeftDrawable(leftIcon);
+        // entiny: null leftIcon would otherwise clobber the ghost mode icon applyChatTitleGhost set in setTitle()
+        if (leftIcon != null) {
+            titleTextView.setLeftDrawable(leftIcon);
+        } else {
+            desu.inugram.helpers.security.GhostHelper.applyChatTitleGhost(parentFragment, titleTextView);
+        }
         if (!rightDrawableIsScamOrVerified && !rightDrawableIsScam) {
             if (mutedIcon != null) {
                 rightDrawable2ContentDescription = getString(R.string.NotificationsMuted);
+                titleTextView.setRightDrawable2(mutedIcon);
             } else {
                 rightDrawable2ContentDescription = null;
+                titleTextView.setRightDrawable2(null);
             }
-            titleTextView.setRightDrawable2(mutedIcon);
         }
         checkActionBar(true);
     }
@@ -957,6 +1298,10 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
         if (value != null) {
             value = Emoji.replaceEmoji(value, titleTextView.getPaint().getFontMetricsInt(), false);
         }
+        boolean marquee = desu.inugram.InuConfig.CHAT_TITLE_MARQUEE.getValue();
+        titleTextView.setScrollNonFitText(marquee);
+        titleTextView.setEllipsizeByGradient(!marquee && !isCenteredTitle(), false);
+        titleTextView.setRightDrawableOutside(inu_titleRightDrawableOutside(marquee));
         titleTextView.setText(value);
         rightDrawableIsScam = false;
         if (scam || fake || spam) {
@@ -984,6 +1329,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
             rightDrawableIsScamOrVerified = false;
             rightDrawable2ContentDescription = null;
         }
+        premium = premium && !desu.inugram.InuConfig.HIDE_PREMIUM_BADGE.getValue();
         if (premium || DialogObject.getEmojiStatusDocumentId(emojiStatus) != 0) {
             if (titleTextView.getRightDrawable() instanceof AnimatedEmojiDrawable.WrapSizeDrawable &&
                 ((AnimatedEmojiDrawable.WrapSizeDrawable) titleTextView.getRightDrawable()).getDrawable() instanceof AnimatedEmojiDrawable) {
@@ -1006,6 +1352,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
             titleTextView.setRightDrawable(null);
             rightDrawableContentDescription = null;
         }
+        desu.inugram.helpers.security.GhostHelper.applyChatTitleGhost(parentFragment, titleTextView);
         checkActionBar(animated);
     }
 
@@ -1050,9 +1397,12 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
     }
 
     public void onDestroy() {
+        removeNotificationObservers();
         if (sharedMediaPreloader != null) {
             sharedMediaPreloader.onDestroy(parentFragment);
+            sharedMediaPreloader = null;
         }
+        parentFragment = null;
     }
 
     private void setTypingAnimation(boolean start) {
@@ -1541,6 +1891,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        post(this::requestLayout);
         if (parentFragment != null) {
             NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.didUpdateConnectionState);
             NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.emojiLoaded);
@@ -1561,18 +1912,22 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        removeNotificationObservers();
+        if (emojiStatusDrawable != null) {
+            emojiStatusDrawable.detach();
+        }
+        if (botVerificationDrawable != null) {
+            botVerificationDrawable.detach();
+        }
+    }
+
+    private void removeNotificationObservers() {
         if (parentFragment != null) {
             NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.didUpdateConnectionState);
             NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.emojiLoaded);
             if (parentFragment.getChatMode() == ChatActivity.MODE_SAVED) {
                 NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.savedMessagesDialogsUpdate);
             }
-        }
-        if (emojiStatusDrawable != null) {
-            emojiStatusDrawable.detach();
-        }
-        if (botVerificationDrawable != null) {
-            botVerificationDrawable.detach();
         }
     }
 
@@ -1611,6 +1966,9 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
         if (title == null) {
             if (lastSubtitle != null) {
                 if (subtitleTextView != null) {
+                    boolean marquee = desu.inugram.InuConfig.CHAT_TITLE_MARQUEE.getValue();
+                    subtitleTextView.setScrollNonFitText(marquee);
+                    subtitleTextView.setEllipsizeByGradient(!marquee);
                     subtitleTextView.setText(lastSubtitle);
                     lastSubtitle = null;
                     if (overrideSubtitleColor != null) {
@@ -1692,7 +2050,12 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
     }
 
     private int getThemedColor(int key) {
-        return Theme.getColor(key, resourcesProvider);
+        int color = Theme.getColor(key, resourcesProvider);
+        if (actionBar != null && desu.inugram.helpers.theme.ChatHeaderThemeHelper.shouldUseLightHeaderColors(
+                parentFragment != null && !parentFragment.isLightStatusBar(), actionBar)) {
+            color = desu.inugram.helpers.theme.ChatHeaderThemeHelper.getLightHeaderColor(key, color);
+        }
+        return color;
     }
 
     // updateColors runs on every theme frame: reuse the filters while their color is unchanged
@@ -1710,6 +2073,15 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
     /** also called on every theme update (Theme.Colorable) */
     @Override
     public void updateColors() {
+        if (titleTextView != null) {
+            titleTextView.setTextColor(getThemedColor(Theme.key_actionBarDefaultTitle));
+        }
+        if (subtitleTextView != null) {
+            subtitleTextView.setTextColor(getThemedColor(lastSubtitleColorKey >= 0 ? lastSubtitleColorKey : Theme.key_actionBarDefaultSubtitle));
+        }
+        if (animatedSubtitleTextView != null) {
+            animatedSubtitleTextView.setTextColor(getThemedColor(lastSubtitleColorKey >= 0 ? lastSubtitleColorKey : Theme.key_actionBarDefaultSubtitle));
+        }
         if (currentTypingDrawable != null) {
             currentTypingDrawable.setColor(getThemedColor(Theme.key_chat_status));
         }
@@ -1752,6 +2124,9 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
     private void checkActionBar(boolean animated) {
         if (actionBar != null) {
             actionBar.checkAvatarContainerWidth(animated);
+            if (actionBar.getWidth() > 0 && desu.inugram.helpers.InuUtils.centerChatTitle()) {
+                actionBar.updateGlassBounds(actionBar.getWidth(), actionBar.getHeight(), true);
+            }
         }
     }
 
@@ -1771,7 +2146,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
         if (hasVisibleAvatar()) {
             width += dp(52 + 18);
         } else {
-            width += dp(34);
+            width += dp(44);
         }
         return (int) width;
     }

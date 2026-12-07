@@ -150,14 +150,17 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
             @Override
             protected void dispatchDraw(@NonNull Canvas canvas) {
                 super.dispatchDraw(canvas);
+                if (desu.inugram.helpers.theme.NonIslandHelper.chatElements()) {
+                    canvas.drawRect(0, 0, 1, getHeight(), Theme.getThemePaint(Theme.key_paint_divider, resourcesProvider));
+                }
             }
         };
-        panel.setElevation(dp(9));
+        panel.setElevation(desu.inugram.helpers.theme.NonIslandHelper.chatElements() ? 0 : dp(9));
         // rounded on the side it slides in from
         panel.setOutlineProvider(new android.view.ViewOutlineProvider() {
             @Override
             public void getOutline(View view, android.graphics.Outline outline) {
-                outline.setRoundRect(0, 0, view.getWidth() + dp(PANEL_RADIUS), view.getHeight(), dp(PANEL_RADIUS));
+                outline.setRoundRect(0, 0, view.getWidth() + dp(PANEL_RADIUS), view.getHeight(), desu.inugram.helpers.theme.NonIslandHelper.chatElements() ? 0 : dp(PANEL_RADIUS));
             }
         });
         panel.setClipToOutline(true);

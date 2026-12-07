@@ -2,7 +2,7 @@ package org.telegram.utils.twidget;
 
 import android.content.Context;
 import android.text.TextUtils;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.View;
 
 import org.json.JSONObject;
@@ -391,6 +391,7 @@ public final class WidgetMedia {
         if (entry == null) return null;
         // Kill switch (AppGlobalConfig#widgetsDisabled): no runtime, the block keeps its placeholder.
         if (WidgetSandboxSession.disabledByConfig()) return null;
+        if (inu_isBlocked(url)) return null;
         synchronized (entry) {
             if (entry.message == null) {
                 if (entry.html == null) entry.html = inflate(entry.payload);
@@ -407,6 +408,25 @@ public final class WidgetMedia {
             }
             return entry.message;
         }
+    }
+
+    public static boolean inu_isBlocked(String url) {
+        Entry entry = isWidgetUrl(url) ? entries.get(url) : null;
+        return entry != null && !WidgetSandboxSession.disabledByConfig() && !desu.inugram.helpers.chat.WidgetAutoplayHelper.mayRun(entry.storageKey());
+    }
+
+    public static void inu_onAutoplayDisabled() {
+        AndroidUtilities.runOnUIThread(() -> {
+            toMeasure.clear();
+            for (Entry entry : entries.values()) {
+                if (entry.message != null && entry.message.hasSession() && inu_isBlocked(entry.url)) entry.message.unload();
+            }
+        });
+    }
+
+    public static void inu_allow(String url) {
+        Entry entry = isWidgetUrl(url) ? entries.get(url) : null;
+        if (entry != null) desu.inugram.helpers.chat.WidgetAutoplayHelper.allow(entry.storageKey());
     }
 
     /** The widget's width in px: the bubble's (`width` 0) or the anchor clamped to [200, bubble]. */

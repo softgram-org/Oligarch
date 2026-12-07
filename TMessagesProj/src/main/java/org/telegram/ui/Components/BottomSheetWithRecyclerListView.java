@@ -503,6 +503,7 @@ public abstract class BottomSheetWithRecyclerListView extends BottomSheet {
                 }
             });
 
+            actionBar.inu_setForceDisableCenterTitle(true); // inu: sheet titles are left-aligned by design
             containerView.addView(recyclerListView);
             containerView.addView(actionBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 6, 0, 6, 0));
 

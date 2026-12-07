@@ -18,7 +18,7 @@ import android.text.TextUtils;
 import android.text.style.ClickableSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
@@ -59,6 +59,7 @@ import org.telegram.ui.Stories.recorder.HintView2;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import desu.inugram.helpers.dialogs.MainTabsHelper;
 
 public final class BulletinFactory {
 
@@ -1112,6 +1113,10 @@ public final class BulletinFactory {
 
     public Bulletin create(Bulletin.Layout layout, int duration) {
         if (fragment != null) {
+            FrameLayout containerLayout = MainTabsHelper.resolveBulletinContainer(fragment);
+            if (containerLayout != null) {
+                return Bulletin.make(containerLayout, layout, duration);
+            }
             return Bulletin.make(fragment, layout, duration);
         } else {
             return Bulletin.make(containerLayout, layout, duration);
@@ -1192,6 +1197,10 @@ public final class BulletinFactory {
         }
 
         layout.textView.setText(text);
+        FrameLayout containerLayout = MainTabsHelper.resolveBulletinContainer(fragment);
+        if (containerLayout != null) {
+            return Bulletin.make(containerLayout, layout, Bulletin.DURATION_SHORT);
+        }
         return Bulletin.make(fragment, layout, Bulletin.DURATION_SHORT);
     }
 

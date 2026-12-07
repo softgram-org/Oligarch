@@ -268,7 +268,7 @@ public class ItemOptions {
         this.resourcesProvider = fragment.getResourceProvider();
         this.context = fragment.getContext();
         this.scrimView = scrimView;
-        this.dimAlpha = AndroidUtilities.computePerceivedBrightness(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider)) > .705 ? 0x66 : 0x33;
+        this.dimAlpha = AndroidUtilities.computePerceivedBrightness(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider)) > .705 ? 0x26 : 0x33;
         this.swipeback = swipeback;
         this.useScrollView = useScrollView;
         this.shownFromBottom = shownFromBottom;
@@ -289,7 +289,7 @@ public class ItemOptions {
         this.resourcesProvider = resourcesProvider;
         this.context = container.getContext();
         this.scrimView = scrimView;
-        this.dimAlpha = AndroidUtilities.computePerceivedBrightness(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider)) > .705 ? 0x66 : 0x33;
+        this.dimAlpha = AndroidUtilities.computePerceivedBrightness(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider)) > .705 ? 0x26 : 0x33;
         this.swipeback = swipeback;
         this.shownFromBottom = shownFromBottom;
         this.useScrollView = useScrollView;
@@ -707,13 +707,14 @@ public class ItemOptions {
 
         ActionBarMenuSubItem subItem = new ActionBarMenuSubItem(context, false, false, resourcesProvider);
         subItem.setPadding(dp(18), 0, dp(18), 0);
+        NotificationCenter.listenEmojiLoading(subItem.textView);
         if (obj instanceof TLRPC.Chat) {
             TLRPC.Chat chat = (TLRPC.Chat) obj;
-            subItem.setText(chat == null ? "" : chat.title);
+            subItem.setText(chat == null ? "" : Emoji.replaceEmoji(chat.title, subItem.textView.getPaint().getFontMetricsInt(), false));
             subItem.setSubtext(ChatObject.isChannelAndNotMegaGroup(chat) ? getString(R.string.DiscussChannel) : getString(R.string.AccDescrGroup).toLowerCase());
         } else if (obj instanceof TLRPC.User) {
             TLRPC.User user = (TLRPC.User) obj;
-            subItem.setText(UserObject.getUserName(user));
+            subItem.setText(Emoji.replaceEmoji(UserObject.getUserName(user), subItem.textView.getPaint().getFontMetricsInt(), false));
             if (user.id == UserConfig.getInstance(UserConfig.selectedAccount).getClientUserId()) {
                 subItem.setSubtext(getString(R.string.VoipGroupPersonalAccount));
             } else if (UserObject.isBot(user)) {
@@ -784,7 +785,8 @@ public class ItemOptions {
 
         ActionBarMenuSubItem subItem = new ActionBarMenuSubItem(context, false, false, resourcesProvider);
         subItem.setPadding(dp(18), 0, dp(18), 0);
-        subItem.setText(UserObject.getUserName(user));
+        NotificationCenter.listenEmojiLoading(subItem.textView);
+        subItem.setText(Emoji.replaceEmoji(UserObject.getUserName(user), subItem.textView.getPaint().getFontMetricsInt(), false));
 
         subItem.setClipToPadding(false);
         subItem.textView.setPadding(subItem.checkViewLeft ? (subItem.checkView != null ? dp(43) : 0) : dp(43), 0, subItem.checkViewLeft ? dp(43) : (subItem.checkView != null ? dp(43) : 0), 0);
@@ -1053,15 +1055,16 @@ public class ItemOptions {
         userButton.addView(imageView, LayoutHelper.createFrame(34, 34, Gravity.LEFT | Gravity.CENTER_VERTICAL, 13, 0, 0, 0));
 
         final TextView titleText = new TextView(context);
+        NotificationCenter.listenEmojiLoading(titleText);
         ThemeBind.textColor(titleText, Theme.key_dialogTextBlack, resourcesProvider);
         titleText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
         titleText.setEllipsize(TextUtils.TruncateAt.END);
         titleText.setSingleLine(true);
         if (obj instanceof TLRPC.User) {
-            titleText.setText(UserObject.getUserName((TLRPC.User) obj));
+            titleText.setText(Emoji.replaceEmoji(UserObject.getUserName((TLRPC.User) obj), titleText.getPaint().getFontMetricsInt(), false));
         } else if (obj instanceof TLRPC.Chat) {
             TLRPC.Chat chat = (TLRPC.Chat) obj;
-            titleText.setText(chat.title);
+            titleText.setText(Emoji.replaceEmoji(chat.title, titleText.getPaint().getFontMetricsInt(), false));
         }
         userButton.addView(titleText, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.FILL_HORIZONTAL | Gravity.TOP, 59, 6, 16, 0));
 
@@ -1267,6 +1270,14 @@ public class ItemOptions {
 
     public ItemOptions setDrawScrim(boolean draw) {
         this.drawScrim = draw;
+        return this;
+    }
+
+    // used primarily for the new channel membership button menu. maybe revisit and remove later if no longer needed
+    private View inu_dimHole;
+
+    public ItemOptions inu_setDimHole(View view) {
+        inu_dimHole = view;
         return this;
     }
 
@@ -1490,6 +1501,13 @@ public class ItemOptions {
 
         if ((blur || blurForMenu) && scrimBlur3SourceBitmap == null) {
             scrimBlur3SourceBitmap = new GlassSourceBitmap();
+        }
+
+        if (scrimViewBackground == null && scrimView != null && scrimView.getParent() instanceof RecyclerListView) {
+            final RecyclerListView listView = (RecyclerListView) scrimView.getParent();
+            if (listView.hasSections()) {
+                scrimViewBackground = listView.getClipBackground(scrimView);
+            }
         }
 
         ViewGroup container = pointContainer = this.container == null ? fragment.getParentLayout().getOverlayContainerView() : this.container;
@@ -2182,7 +2200,6 @@ public class ItemOptions {
 
     private View.OnTouchListener hoverReleaseListener;
     private View hoveredItem;
-    private final int[] hoverLoc = new int[2];
 
     private void installHoverReleaseListener() {
         if (scrimView == null) return;
@@ -2227,16 +2244,12 @@ public class ItemOptions {
         View hit = findItemAt(layout, rawX, rawY);
         if (hit != hoveredItem) {
             if (hoveredItem != null) {
-                hoveredItem.setPressed(false);
+                desu.inugram.helpers.LongPressDragMenuHelper.setHover(hoveredItem, false);
             }
             hoveredItem = hit;
             if (hoveredItem != null) {
-                hoveredItem.setPressed(true);
+                desu.inugram.helpers.LongPressDragMenuHelper.setHover(hoveredItem, true);
             }
-        }
-        if (hoveredItem != null) {
-            hoveredItem.getLocationOnScreen(hoverLoc);
-            hoveredItem.drawableHotspotChanged(rawX - hoverLoc[0], rawY - hoverLoc[1]);
         }
     }
 
@@ -2245,19 +2258,19 @@ public class ItemOptions {
         if (hoveredItem != null) {
             View target = hoveredItem;
             hoveredItem = null;
-            target.setPressed(false);
+            desu.inugram.helpers.LongPressDragMenuHelper.setHover(target, false);
             target.performClick();
         }
     }
 
     private void cancelHover() {
         if (hoveredItem != null) {
-            hoveredItem.setPressed(false);
+            desu.inugram.helpers.LongPressDragMenuHelper.setHover(hoveredItem, false);
             hoveredItem = null;
         }
     }
 
-    private static View findItemAt(View root, int rawX, int rawY) {
+    public static View findItemAt(View root, int rawX, int rawY) {
         if (root == null || root.getVisibility() != View.VISIBLE) return null;
         int[] loc = new int[2];
         root.getLocationOnScreen(loc);
@@ -2421,6 +2434,12 @@ public class ItemOptions {
         }
 
         @Override
+        public boolean onTouchEvent(MotionEvent event) {
+            // the popup window takes input a frame or more after showAtLocation
+            return dimView == this;
+        }
+
+        @Override
         protected void onSizeChanged(int w, int h, int oldw, int oldh) {
             super.onSizeChanged(w, h, oldw, oldh);
             Blur3Utils.checkBitmapSourceMatrixScale(scrimBlur3SourceBitmap, DimView.this);
@@ -2433,6 +2452,8 @@ public class ItemOptions {
         protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
 
+            canvas.save();
+            if (inu_dimHole != null) desu.inugram.helpers.theme.NonIslandHelper.clipOutDimHole(canvas, this, inu_dimHole);
             if (blurBitmap != null) {
                 canvas.save();
                 final float scale = Math.max((float) getWidth() / blurBitmap.getWidth(), (float) getHeight() / blurBitmap.getHeight());
@@ -2443,6 +2464,7 @@ public class ItemOptions {
             } else {
                 canvas.drawColor(Theme.multAlpha(dim, dimProgress));
             }
+            canvas.restore();
 
             if (!drawScrim) {
             } else if (cachedBitmap != null && scrimView.getParent() instanceof View) {
@@ -2595,6 +2617,7 @@ public class ItemOptions {
                     } else {
                         canvas.save();
                     }
+                    desu.inugram.helpers.theme.M3SectionsHelper.applyScrimClip(canvas, scrimView);
                     if (scrimView instanceof ScrimView) {
                         ((ScrimView) scrimView).drawScrim(canvas, dimProgress);
                     } else {

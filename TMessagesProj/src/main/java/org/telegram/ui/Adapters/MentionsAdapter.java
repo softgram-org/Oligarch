@@ -104,7 +104,7 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
     private final boolean stories;
     private TLRPC.ChatFull info;
     private SearchAdapterHelper searchAdapterHelper;
-    private ArrayList<TLObject> searchResultUsernames;
+    public ArrayList<TLObject> searchResultUsernames;
     private LongSparseArray<TLObject> searchResultUsernamesMap;
     private Runnable searchGlobalRunnable;
     private String hintHashtag;
@@ -123,11 +123,12 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
     private long searchResultBotContextSwitchUserId;
     private TLRPC.TL_inlineBotSwitchPM searchResultBotContextSwitch;
     private TLRPC.TL_inlineBotWebView searchResultBotWebViewSwitch;
-    private MentionsAdapterDelegate delegate;
+    public MentionsAdapterDelegate delegate;
     private LongSparseArray<TL_bots.BotInfo> botInfo;
     private int resultStartPosition;
     private int resultLength;
     private String lastText;
+    private int inu_emojiSearchGeneration;
     private boolean lastForSearch;
     private boolean lastUsernameOnly;
     private int lastPosition;
@@ -137,6 +138,7 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
     private boolean isDarkTheme;
     private int botsCount;
     private boolean inlineMediaEnabled = true;
+    public boolean inu_viaRestricted;
     private int channelLastReqId;
     private int channelReqId;
     private boolean isSearchingMentions;
@@ -498,7 +500,7 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
         if (!inlineMediaEnabled && foundContextBot != null && parentFragment != null) {
             TLRPC.Chat chat = parentFragment.getCurrentChat();
             if (chat != null) {
-                inlineMediaEnabled = ChatObject.canSendStickers(chat);
+                inlineMediaEnabled = ChatObject.inu_canSendInline(chat);
                 if (inlineMediaEnabled) {
                     searchResultUsernames = null;
                     notifyDataSetChanged();
@@ -572,7 +574,9 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
             if (parentFragment != null) {
                 TLRPC.Chat chat = parentFragment.getCurrentChat();
                 if (chat != null) {
-                    inlineMediaEnabled = ChatObject.canSendStickers(chat);
+                    inlineMediaEnabled = ChatObject.inu_canSendInline(chat);
+                    inu_viaRestricted = !inlineMediaEnabled;
+                    inlineMediaEnabled = true;
                     if (!inlineMediaEnabled) {
                         notifyDataSetChanged();
                         delegate.needChangePanelVisibility(true);
@@ -971,6 +975,8 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
             AndroidUtilities.cancelRunOnUIThread(searchGlobalRunnable);
             searchGlobalRunnable = null;
         }
+        desu.inugram.helpers.search.SearchFromHelper.cancel();
+        inu_emojiSearchGeneration++;
         if (checkAgainRunnable != null) {
             AndroidUtilities.cancelRunOnUIThread(checkAgainRunnable);
             checkAgainRunnable = null;
@@ -1198,7 +1204,7 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
                             resultLength = result.length() + 1;
                             break;
                         }
-                    } else if (ch == '#') {
+                    } else if (ch == '#' && !desu.inugram.InuConfig.HIDE_HASHTAG_SUGGESTIONS.getValue()) {
                         if (ChatObject.isChannelAndNotMegaGroup(currentChat) && !TextUtils.isEmpty(ChatObject.getPublicUsername(currentChat))) {
                             hintHashtag = text.substring(a);
                             if (hintHashtag.length() < 4 || !hintHashtag.matches("^[#$][\\p{L}_-]+$"))
@@ -1531,6 +1537,9 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
             } else {
                 showUsersResult(newResult, newMap, true);
             }
+            if (forSearch && desu.inugram.InuConfig.SEARCH_FROM_GLOBAL.getValue()) {
+                desu.inugram.helpers.search.SearchFromHelper.queryAndMerge(this, currentAccount, usernameString);
+            }
         } else if (foundType == 1) {
             ArrayList<String> newResult = new ArrayList<>();
             String hashtagString = result.toString().toLowerCase();
@@ -1609,7 +1618,11 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
                 MediaDataController.getInstance(currentAccount).fetchNewEmojiKeywords(newLanguage);
             }
             lastSearchKeyboardLanguage = newLanguage;
+            final int emojiSearchGeneration = inu_emojiSearchGeneration;
             MediaDataController.getInstance(currentAccount).getEmojiSuggestions(lastSearchKeyboardLanguage, result.toString(), false, (param, alias) -> {
+                if (emojiSearchGeneration != inu_emojiSearchGeneration) {
+                    return;
+                }
                 searchResultSuggestions = param;
                 searchResultHashtags = null;
                 stickers = null;
@@ -1664,6 +1677,9 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
             }
         }
         searchResultUsernamesMap = newMap;
+        if (desu.inugram.InuConfig.SEARCH_FROM_GLOBAL.getValue()) {
+            desu.inugram.helpers.search.SearchFromHelper.mergeCached(this);
+        }
         if (cancelDelayRunnable != null) {
             AndroidUtilities.cancelRunOnUIThread(cancelDelayRunnable);
             cancelDelayRunnable = null;

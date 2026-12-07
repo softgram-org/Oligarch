@@ -26,6 +26,7 @@ import android.graphics.Shader;
 import android.graphics.Xfermode;
 import android.graphics.drawable.Animatable;
 import android.graphics.drawable.BitmapDrawable;
+import android.os.Looper;
 import android.util.Log;
 import android.view.View;
 
@@ -218,8 +219,19 @@ public final class AnimatedFileDrawable extends BitmapDrawable implements Animat
 
     @UiThread
     public void invalidateInternal() {
-        for (ImageReceiver imageReceiver : parents) {
-            imageReceiver.invalidate();
+        if (parents.isEmpty()) {
+            return;
+        }
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            AndroidUtilities.runOnUIThread(this::invalidateInternal);
+            return;
+        }
+        try {
+            for (ImageReceiver imageReceiver : parents) {
+                imageReceiver.invalidate();
+            }
+        } catch (Throwable t) {
+            // ignore
         }
     }
 
@@ -1244,7 +1256,6 @@ public final class AnimatedFileDrawable extends BitmapDrawable implements Animat
         if (cacheGenerateDecoder == null) {
             return -1;
         }
-        Canvas canvas = new Canvas(bitmap);
         if (generatingCacheBitmap == null) {
             generatingCacheBitmap = Bitmap.createBitmap(metaData[0], metaData[1], Bitmap.Config.ARGB_8888);
         }
@@ -1259,12 +1270,7 @@ public final class AnimatedFileDrawable extends BitmapDrawable implements Animat
             }
         }
         lastMetadata = metaData[3];
-        bitmap.eraseColor(Color.TRANSPARENT);
-        canvas.save();
-        float s = (float) renderingWidth / generatingCacheBitmap.getWidth();
-        canvas.scale(s, s);
-        canvas.drawBitmap(generatingCacheBitmap, 0, 0, null);
-        canvas.restore();
+        inu_drawGeneratedFrame(bitmap);
         cacheGenerateTimestamp = metaData[3];
         return 1;
     }
@@ -1274,8 +1280,6 @@ public final class AnimatedFileDrawable extends BitmapDrawable implements Animat
         if (bitmap == null) {
             bitmap = Bitmap.createBitmap(renderingWidth, renderingHeight, Bitmap.Config.ARGB_8888);
         }
-        Canvas canvas = new Canvas(bitmap);
-
         AnimatedFileNative tempDecoder = AnimatedFileNative.createDecoderFrom(path.getAbsolutePath(), metaData, currentAccount, streamFileSize, stream, false);
         if (tempDecoder == null) {
             return bitmap;
@@ -1285,14 +1289,25 @@ public final class AnimatedFileDrawable extends BitmapDrawable implements Animat
         }
         tempDecoder.getVideoFrame(generatingCacheBitmap, false, startTime, endTime, true);
         tempDecoder.recycle();
+        inu_drawGeneratedFrame(bitmap);
+
+        return bitmap;
+    }
+
+    private void inu_drawGeneratedFrame(Bitmap bitmap) {
+        int srcW = generatingCacheBitmap.getWidth();
+        int srcH = generatingCacheBitmap.getHeight();
+        if (srcW <= 0 || srcH <= 0) {
+            return;
+        }
         bitmap.eraseColor(Color.TRANSPARENT);
+        Canvas canvas = new Canvas(bitmap);
         canvas.save();
-        float s = (float) renderingWidth / generatingCacheBitmap.getWidth();
+        float s = Math.min((float) bitmap.getWidth() / srcW, (float) bitmap.getHeight() / srcH);
+        canvas.translate((bitmap.getWidth() - srcW * s) / 2f, (bitmap.getHeight() - srcH * s) / 2f);
         canvas.scale(s, s);
         canvas.drawBitmap(generatingCacheBitmap, 0, 0, null);
         canvas.restore();
-
-        return bitmap;
     }
 
     private boolean canLoadFrames() {
@@ -1311,8 +1326,9 @@ public final class AnimatedFileDrawable extends BitmapDrawable implements Animat
 
     @UiThread
     private void updateCurrentFrameInternal(long now, boolean updateInBackground) {
-        // final boolean canSwapBuffers = Math.abs(now - lastFrameTime) >= invalidateAfter;
-        final boolean canSwapBuffers = swapBuffersAllowedByChoreographer
+        // entiny: half-vsync tolerance; exact >= gate loses against vsync grid rounding (49.998 < 50)
+        // and pushes every swap one tick later, halving playback speed in chats
+        final boolean canSwapBuffers = swapBuffersAllowedByChoreographer && Math.abs(now - lastFrameTime) >= invalidateAfter - 8
             || !isRunning && decodeSingleFrame;
 
         if (isRunning) {
@@ -1336,7 +1352,9 @@ public final class AnimatedFileDrawable extends BitmapDrawable implements Animat
         renderingBuffer = nextRenderingBuffer;
         nextRenderingBuffer = nextRenderingBuffer2;
         nextRenderingBuffer2 = null;
-        lastFrameTime = now;
+        // entiny: carry the frame grid so vsync-aligned swaps do not drop 21-29 fps sources to 20 fps
+        final long target = lastFrameTime + invalidateAfter;
+        lastFrameTime = lastFrameTime != 0 && now >= target - 8 && now - target < 100 ? target : now;
         swapBuffersAllowedByChoreographer = false;
     }
 

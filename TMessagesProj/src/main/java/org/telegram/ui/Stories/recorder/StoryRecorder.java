@@ -62,7 +62,7 @@ import android.text.style.ImageSpan;
 import android.text.style.URLSpan;
 import android.util.Pair;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
@@ -290,7 +290,8 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
             }
             float scale = ((View)avatarImage.getParent()).getScaleX();
             final float size = avatarImage.getImageReceiver().getImageWidth() * scale;
-            final float rounding = isForum ? size * 0.32f : size;
+            final boolean inu_treatForum = isForum && !desu.inugram.InuConfig.UNIFIED_AVATAR_RADIUS.getValue();
+            final float rounding = inu_treatForum ? size * 0.32f : size;
             SourceView src = new SourceView() {
                 @Override
                 protected void show(boolean sent) {

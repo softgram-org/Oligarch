@@ -77,6 +77,7 @@ public class RichMapCell extends RichBlockCell
 
         hintPaint.setTextSize(dp(15));
         hintPaint.setTextAlign(Paint.Align.CENTER);
+        desu.inugram.helpers.font.FontHelper.applyDefaultFont(hintPaint);
 
         imageReceiver = new ImageReceiver(this);
 

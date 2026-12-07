@@ -92,7 +92,7 @@ public class CachedMediaLayout extends FrameLayout implements Theme.Colorable, N
     public final AnimatedTextView selectedMessagesCountTextView;
     private final ActionBarMenuItem clearItem;
     public final FrameLayout tabsContainer;
-    private final ViewPagerFixed.TabsView tabs;
+    public final ViewPagerFixed.TabsView tabs;
 
     BaseFragment parentFragment;
 
@@ -538,7 +538,7 @@ public class CachedMediaLayout extends FrameLayout implements Theme.Colorable, N
 
     @Override
     public boolean isAttached() {
-        return true;
+        return isAttachedToWindow();
     }
 
     public void updateVisibleRows() {

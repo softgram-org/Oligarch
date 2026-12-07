@@ -13,10 +13,11 @@ import org.telegram.ui.ActionBar.ActionBarPopupWindow;
 
 public class ChatScrimPopupContainerLayout extends LinearLayout {
 
-    private ReactionsContainerLayout reactionsLayout;
+    public ReactionsContainerLayout reactionsLayout;
     private ActionBarPopupWindow.ActionBarPopupWindowLayout popupWindowLayout;
-    private View bottomView;
+    public View bottomView;
     private int maxHeight;
+    private int inu_availableHeight;
     private float popupLayoutLeftOffset;
     private float progressToSwipeBack;
     private float bottomViewYOffset;
@@ -52,11 +53,12 @@ public class ChatScrimPopupContainerLayout extends LinearLayout {
             super.onMeasure(widthMeasureSpec, heightMeasureSpec);
 
             int maxWidth = reactionsLayout.getMeasuredWidth();
-            if (popupWindowLayout.getSwipeBack() != null && popupWindowLayout.getSwipeBack().getMeasuredWidth() > maxWidth) {
-                maxWidth = popupWindowLayout.getSwipeBack().getMeasuredWidth();
+            int inu_foregroundExtraWidth = reactionsLayout.showCustomEmojiReaction() && popupWindowLayout.getSwipeBack() != null ? popupWindowLayout.getSwipeBack().getMeasuredWidth() - popupWindowLayout.getSwipeBack().getChildAt(0).getMeasuredWidth() : 0;
+            if (popupWindowLayout.getSwipeBack() != null && popupWindowLayout.getSwipeBack().getMeasuredWidth() - inu_foregroundExtraWidth > maxWidth) {
+                maxWidth = popupWindowLayout.getSwipeBack().getMeasuredWidth() - inu_foregroundExtraWidth;
             }
             final LayoutParams popupLayoutParams = (LayoutParams) popupWindowLayout.getLayoutParams();
-            final int popupWidth = popupWindowLayout.getMeasuredWidth() + popupLayoutParams.leftMargin + popupLayoutParams.rightMargin;
+            final int popupWidth = popupWindowLayout.getMeasuredWidth() + popupLayoutParams.leftMargin + popupLayoutParams.rightMargin - inu_foregroundExtraWidth;
             if (popupWidth > maxWidth) {
                 maxWidth = popupWidth;
             }
@@ -138,7 +140,8 @@ public class ChatScrimPopupContainerLayout extends LinearLayout {
     }
 
     private void updatePopupTranslation() {
-        float x = (1f - progressToSwipeBack) * popupLayoutLeftOffset;
+        boolean inu_pin = popupWindowLayout != null && popupWindowLayout.getSwipeBack() != null && popupWindowLayout.getSwipeBack().inu_isCurrentForegroundPinningScrim();
+        float x = (1f - (inu_pin ? 0f : progressToSwipeBack)) * popupLayoutLeftOffset;
         popupWindowLayout.setTranslationX(x);
         if (bottomView != null) {
             bottomView.setTranslationX(x);
@@ -165,6 +168,12 @@ public class ChatScrimPopupContainerLayout extends LinearLayout {
             }
         });
         if (popupWindowLayout.getSwipeBack() != null) {
+            PopupSwipeBackLayout inu_swipeBack = popupWindowLayout.getSwipeBack();
+            inu_swipeBack.inu_onVisibleBottomUpdate = () -> {
+                if (inu_isBelow() && reactionsLayout.getParent() == this) {
+                    reactionsLayout.setTranslationY(inu_swipeBack.inu_visibleBottomOffset - ((MarginLayoutParams) popupWindowLayout.getLayoutParams()).bottomMargin);
+                }
+            };
             popupWindowLayout.getSwipeBack().addOnSwipeBackProgressListener((layout, toProgress, progress) -> {
                 if (bottomView != null) {
                     bottomView.setAlpha(1f - progress);
@@ -175,18 +184,37 @@ public class ChatScrimPopupContainerLayout extends LinearLayout {
         }
     }
 
+    public boolean inu_isBelow() {
+        return reactionsLayout != null && reactionsLayout.isTop;
+    }
+
     private void updateBottomViewPosition() {
-        if (bottomView != null) {
-            bottomView.setTranslationY(bottomViewYOffset + expandSize + bottomViewReactionsOffset);
+        if (bottomView == null) return;
+        boolean inu_shownFromBottom = popupWindowLayout != null && popupWindowLayout.shownFromBottom;
+        if (inu_isBelow()) {
+            float emptyAbove = inu_shownFromBottom ? -bottomViewYOffset : 0;
+            bottomView.setTranslationY(-(expandSize + bottomViewReactionsOffset) + emptyAbove);
+        } else {
+            float emptyBelow = inu_shownFromBottom ? 0 : bottomViewYOffset;
+            bottomView.setTranslationY(emptyBelow + expandSize + bottomViewReactionsOffset);
         }
     }
 
     public void setMaxHeight(int maxHeight) {
         this.maxHeight = maxHeight;
+        inu_availableHeight = maxHeight;
+    }
+
+    public int inu_getAvailableHeight() {
+        return inu_availableHeight;
+    }
+
+    public void inu_setMaxHeight(int maxHeight) {
+        this.maxHeight = maxHeight;
     }
 
     public void setExpandSize(float expandSize) {
-        popupWindowLayout.setTranslationY(expandSize);
+        popupWindowLayout.setTranslationY(expandSize * (inu_isBelow() ? -1f : 1f));
         this.expandSize = expandSize;
         updateBottomViewPosition();
     }
@@ -204,7 +232,7 @@ public class ChatScrimPopupContainerLayout extends LinearLayout {
             bottomView.setAlpha(v);
             float scale = 0.5f + v * 0.5f;
             bottomView.setPivotX(bottomView.getMeasuredWidth());
-            bottomView.setPivotY(0);
+            bottomView.setPivotY(inu_isBelow() ? bottomView.getMeasuredHeight() : 0);
             bottomViewReactionsOffset = -popupWindowLayout.getMeasuredHeight() * (1f - v);
             updateBottomViewPosition();
             bottomView.setScaleX(scale);

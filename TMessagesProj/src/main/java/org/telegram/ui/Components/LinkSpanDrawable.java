@@ -282,6 +282,10 @@ public class LinkSpanDrawable<S extends CharacterStyle> {
         }
 
         public static LoadingDrawable makeLoading(Layout layout, CharacterStyle span, float yOffset) {
+            return inu_makeLoading(layout, span, 0, yOffset);
+        }
+
+        public static LoadingDrawable inu_makeLoading(Layout layout, CharacterStyle span, float xOffset, float yOffset) {
             if (layout == null || span == null || !(layout.getText() instanceof Spanned)) {
                 return null;
             }
@@ -289,7 +293,7 @@ public class LinkSpanDrawable<S extends CharacterStyle> {
             LinkPath path = new LinkPath(true);
             int start = spanned.getSpanStart(span);
             int end = spanned.getSpanEnd(span);
-            path.setCurrentLayout(layout, start, yOffset);
+            path.setCurrentLayout(layout, start, xOffset, yOffset);
             layout.getSelectionPath(start, end, path);
             LoadingDrawable loadingDrawable = new LoadingDrawable();
             loadingDrawable.usePath(path);
@@ -736,6 +740,10 @@ public class LinkSpanDrawable<S extends CharacterStyle> {
                 canvas.restore();
             }
             super.onDraw(canvas);
+            inu_drawAnimatedEmojis(canvas);
+        }
+
+        protected void inu_drawAnimatedEmojis(Canvas canvas) {
             boolean restore = false;
             try {
                 Layout layout = getLayout();
@@ -745,7 +753,7 @@ public class LinkSpanDrawable<S extends CharacterStyle> {
                     restore = true;
                     canvas.translate(getPaddingLeft(), offset);
                 }
-                stack = AnimatedEmojiSpan.update(emojiCacheType(), this, stack, getLayout());
+                stack = AnimatedEmojiSpan.update(emojiCacheType(), inu_getEmojiView(), stack, getLayout());
                 if (emojiColorIsLink && (emojiColorFilter == null || emojiColorFilterColor != getPaint().linkColor)) {
                     emojiColorFilter = new PorterDuffColorFilter(emojiColorFilterColor = getPaint().linkColor, PorterDuff.Mode.SRC_IN);
                 }
@@ -761,6 +769,10 @@ public class LinkSpanDrawable<S extends CharacterStyle> {
 
         protected int emojiCacheType() {
             return AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES;
+        }
+
+        protected View inu_getEmojiView() {
+            return this;
         }
 
         private boolean emojiColorIsLink = true;
@@ -782,7 +794,7 @@ public class LinkSpanDrawable<S extends CharacterStyle> {
         @Override
         public void setText(CharSequence text, TextView.BufferType type) {
             super.setText(text, type);
-            stack = AnimatedEmojiSpan.update(emojiCacheType(), this, stack, getLayout());
+            stack = AnimatedEmojiSpan.update(emojiCacheType(), inu_getEmojiView(), stack, getLayout());
         }
 
         @Override
@@ -791,19 +803,19 @@ public class LinkSpanDrawable<S extends CharacterStyle> {
                 widthMeasureSpec = MeasureSpec.makeMeasureSpec(Math.min(maxWidth, MeasureSpec.getSize(widthMeasureSpec)), MeasureSpec.getMode(widthMeasureSpec));
             }
             super.onMeasure(widthMeasureSpec, heightMeasureSpec);
-            stack = AnimatedEmojiSpan.update(emojiCacheType(), this, stack, getLayout());
+            stack = AnimatedEmojiSpan.update(emojiCacheType(), inu_getEmojiView(), stack, getLayout());
         }
 
         @Override
         protected void onAttachedToWindow() {
             super.onAttachedToWindow();
-            stack = AnimatedEmojiSpan.update(emojiCacheType(), this, stack, getLayout());
+            stack = AnimatedEmojiSpan.update(emojiCacheType(), inu_getEmojiView(), stack, getLayout());
         }
 
         @Override
         protected void onDetachedFromWindow() {
             super.onDetachedFromWindow();
-            AnimatedEmojiSpan.release(this, stack);
+            AnimatedEmojiSpan.release(inu_getEmojiView(), stack);
         }
 
         public boolean hasLinks() {

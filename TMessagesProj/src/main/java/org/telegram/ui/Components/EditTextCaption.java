@@ -76,6 +76,7 @@ public class EditTextCaption extends EditTextBoldCursor implements FloatingToolb
     private boolean copyPasteShowed;
     private int hintColor;
     private EditTextCaptionDelegate delegate;
+    public boolean inu_resolveRedirectsInBackground;
     private int selectionStart = -1;
     private int selectionEnd = -1;
     private boolean allowTextEntitiesIntersection;
@@ -83,7 +84,7 @@ public class EditTextCaption extends EditTextBoldCursor implements FloatingToolb
     private boolean isInitLineCount;
     private final Theme.ResourcesProvider resourcesProvider;
     private int themedQuoteColor;
-    private AlertDialog creationLinkDialog;
+    public AlertDialog creationLinkDialog;
     public boolean adaptiveCreateLinkDialog;
 
     public interface EditTextCaptionDelegate {
@@ -137,7 +138,7 @@ public class EditTextCaption extends EditTextBoldCursor implements FloatingToolb
         delegate = editTextCaptionDelegate;
     }
 
-    protected void notifySpansChanged() {
+    public void notifySpansChanged() {
         if (delegate != null) {
             delegate.onSpansChanged();
         }
@@ -245,7 +246,8 @@ public class EditTextCaption extends EditTextBoldCursor implements FloatingToolb
         }
         final int setSelection = QuoteSpan.putQuoteToEditable(getText(), start, end, collapse);
         if (setSelection >= 0) {
-            setSelection(setSelection);
+            // length filter may swallow the inserted '\n', leaving setSelection past length
+            setSelection(Math.min(setSelection, length()));
             resetFontMetricsCache();
         }
         invalidateQuotes(true);
@@ -352,7 +354,7 @@ public class EditTextCaption extends EditTextBoldCursor implements FloatingToolb
                     }
                 }
                 try {
-                    editable.setSpan(createUrlSpan(url), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    editable.setSpan(createUrlSpan(desu.inugram.helpers.UrlCleanerHelper.cleanUrlString(url).toString()), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 } catch (Exception ignore) {}
                 if (delegate != null) {
                     delegate.onSpansChanged();
@@ -393,6 +395,17 @@ public class EditTextCaption extends EditTextBoldCursor implements FloatingToolb
             @Override
             protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
                 super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(64), MeasureSpec.EXACTLY));
+            }
+
+            @Override
+            public boolean onTextContextMenuItem(int id) {
+                if (id == android.R.id.paste && desu.inugram.helpers.UrlCleanerHelper.handleContextMenuPaste(this)) return true;
+                return super.onTextContextMenuItem(id);
+            }
+
+            @Override
+            public android.view.inputmethod.InputConnection onCreateInputConnection(android.view.inputmethod.EditorInfo outAttrs) {
+                return desu.inugram.helpers.UrlCleanerHelper.wrapInputConnection(super.onCreateInputConnection(outAttrs), this);
             }
         };
         final String def = initial == null ? "" : initial;
@@ -446,7 +459,7 @@ public class EditTextCaption extends EditTextBoldCursor implements FloatingToolb
                 FileLog.e(e);
             }
             if (text != null) {
-                editText.setText(text);
+                editText.setText(desu.inugram.helpers.UrlCleanerHelper.cleanUrlString(text));
                 editText.setSelection(0, editText.getText().length());
             }
             checkPaste.run();
@@ -471,7 +484,7 @@ public class EditTextCaption extends EditTextBoldCursor implements FloatingToolb
                 FileLog.e(e);
             }
             if (text != null) {
-                editText.setText(text);
+                editText.setText(desu.inugram.helpers.UrlCleanerHelper.cleanUrlString(text));
                 editText.setSelection(0, editText.getText().length());
             }
         }
@@ -524,7 +537,65 @@ public class EditTextCaption extends EditTextBoldCursor implements FloatingToolb
     }
 
     public void makeSelectedRegular() {
-        applyTextStyleToSelection(null);
+        int start, end;
+        if (selectionStart >= 0 && selectionEnd >= 0) {
+            start = selectionStart;
+            end = selectionEnd;
+            selectionStart = selectionEnd = -1;
+        } else {
+            start = getSelectionStart();
+            end = getSelectionEnd();
+        }
+        if (start < 0 || end < 0 || start == end) return;
+        if (start > end) { int t = start; start = end; end = t; }
+        Editable editable = getText();
+        if (editable == null) return;
+
+        for (CharacterStyle sp : editable.getSpans(start, end, CharacterStyle.class)) {
+            TextStyleSpan.TextStyleRun run;
+            if (sp instanceof TextStyleSpan) {
+                run = ((TextStyleSpan) sp).getTextStyleRun();
+            } else if (sp instanceof URLSpanReplacement) {
+                run = ((URLSpanReplacement) sp).getTextStyleRun();
+            } else {
+                continue;
+            }
+            int ss = editable.getSpanStart(sp);
+            int se = editable.getSpanEnd(sp);
+            editable.removeSpan(sp);
+            if (ss < start) {
+                CharacterStyle left = sp instanceof TextStyleSpan
+                        ? new TextStyleSpan(new TextStyleSpan.TextStyleRun(run))
+                        : new URLSpanReplacement(((URLSpanReplacement) sp).getURL(), run != null ? new TextStyleSpan.TextStyleRun(run) : null);
+                editable.setSpan(left, ss, start, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            if (se > end) {
+                CharacterStyle right = sp instanceof TextStyleSpan
+                        ? new TextStyleSpan(new TextStyleSpan.TextStyleRun(run))
+                        : new URLSpanReplacement(((URLSpanReplacement) sp).getURL(), run != null ? new TextStyleSpan.TextStyleRun(run) : null);
+                editable.setSpan(right, end, se, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+        }
+
+        for (CodeHighlighting.Span c : editable.getSpans(start, end, CodeHighlighting.Span.class)) {
+            editable.removeSpan(c);
+        }
+
+        QuoteSpan[] quotes = editable.getSpans(start, end, QuoteSpan.class);
+        for (QuoteSpan q : quotes) {
+            editable.removeSpan(q);
+            editable.removeSpan(q.styleSpan);
+            if (q.collapsedSpan != null) {
+                editable.removeSpan(q.collapsedSpan);
+            }
+        }
+        if (quotes.length > 0) {
+            invalidateQuotes(true);
+        }
+
+        if (delegate != null) {
+            delegate.onSpansChanged();
+        }
     }
 
     public void setSelectionOverride(int start, int end) {
@@ -668,7 +739,11 @@ public class EditTextCaption extends EditTextBoldCursor implements FloatingToolb
             start = getSelectionStart();
             end = getSelectionEnd();
         }
-        MediaDataController.addStyleToText(span, start, end, getText(), allowTextEntitiesIntersection);
+        if (span != null) {
+            inu_applyTextStyleToSelection(span, start, end);
+        } else {
+            MediaDataController.addStyleToText(null, start, end, getText(), allowTextEntitiesIntersection);
+        }
 
         if (span == null) {
             Editable editable = getText();
@@ -691,6 +766,71 @@ public class EditTextCaption extends EditTextBoldCursor implements FloatingToolb
         if (delegate != null) {
             delegate.onSpansChanged();
         }
+    }
+
+    // stock MediaDataController.addStyleToText carves the unstyled remainder with a single (start,end) pair,
+    // so with 2+ overlapping spans in the selection it re-splits later spans against the wrong bounds and
+    // smears them across the gap (e.g. mono leaking over the whole selection). split each span independently.
+    private void inu_applyTextStyleToSelection(TextStyleSpan span, int start, int end) {
+        Editable editable = getText();
+        if (editable == null) return;
+        if (start > end) { int t = start; start = end; end = t; }
+        if (start < 0) start = 0;
+        if (end > editable.length()) end = editable.length();
+        if (start >= end) return;
+
+        TextStyleSpan.TextStyleRun newRun = span.getTextStyleRun();
+        boolean[] covered = new boolean[end - start];
+
+        for (CharacterStyle old : editable.getSpans(start, end, CharacterStyle.class)) {
+            TextStyleSpan.TextStyleRun run;
+            if (old instanceof TextStyleSpan) {
+                run = ((TextStyleSpan) old).getTextStyleRun();
+            } else if (old instanceof URLSpanReplacement) {
+                run = ((URLSpanReplacement) old).getTextStyleRun();
+                if (run == null) run = new TextStyleSpan.TextStyleRun();
+            } else {
+                continue;
+            }
+            int ss = editable.getSpanStart(old);
+            int se = editable.getSpanEnd(old);
+            int oStart = Math.max(start, ss);
+            int oEnd = Math.min(end, se);
+            editable.removeSpan(old);
+            if (ss < oStart) {
+                editable.setSpan(inu_cloneStyleSpan(old, run, null), ss, oStart, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            if (oStart < oEnd) {
+                editable.setSpan(inu_cloneStyleSpan(old, run, newRun), oStart, oEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                for (int i = oStart - start; i < oEnd - start; i++) covered[i] = true;
+            }
+            if (oEnd < se) {
+                editable.setSpan(inu_cloneStyleSpan(old, run, null), oEnd, se, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+        }
+
+        int i = 0;
+        while (i < covered.length) {
+            if (covered[i]) { i++; continue; }
+            int gap = i;
+            while (i < covered.length && !covered[i]) i++;
+            editable.setSpan(new TextStyleSpan(new TextStyleSpan.TextStyleRun(newRun)), start + gap, start + i, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+    }
+
+    private CharacterStyle inu_cloneStyleSpan(CharacterStyle base, TextStyleSpan.TextStyleRun baseRun, TextStyleSpan.TextStyleRun mergeRun) {
+        TextStyleSpan.TextStyleRun run = new TextStyleSpan.TextStyleRun(baseRun);
+        if (mergeRun != null) {
+            if (allowTextEntitiesIntersection) {
+                run.merge(mergeRun);
+            } else {
+                run.replace(mergeRun);
+            }
+        }
+        if (base instanceof URLSpanReplacement) {
+            return new URLSpanReplacement(((URLSpanReplacement) base).getURL(), run);
+        }
+        return new TextStyleSpan(run);
     }
 
     @Override
@@ -902,6 +1042,7 @@ public class EditTextCaption extends EditTextBoldCursor implements FloatingToolb
         canvas.save();
         canvas.translate(0, offsetY);
         super.onDraw(canvas);
+        desu.inugram.helpers.UrlCleanerHelper.drawPendingRedirects(this, canvas);
         try {
             if (captionLayout != null && userNameLength == length()) {
                 Paint paint = getPaint();
@@ -977,6 +1118,7 @@ public class EditTextCaption extends EditTextBoldCursor implements FloatingToolb
                     String html = clipData.getItemAt(0).getHtmlText();
                     SpannableStringBuilder pasted = new SpannableStringBuilder(CopyUtilities.fromHTML(html));
                     Emoji.replaceEmoji(pasted, getPaint().getFontMetricsInt(), false, null);
+                    desu.inugram.helpers.UrlCleanerHelper.cleanSpannedUrls(pasted);
                     AnimatedEmojiSpan[] spans = pasted.getSpans(0, pasted.length(), AnimatedEmojiSpan.class);
                     if (spans != null) {
                         for (int k = 0; k < spans.length; ++k) {
@@ -995,6 +1137,7 @@ public class EditTextCaption extends EditTextBoldCursor implements FloatingToolb
                     } else {
                         QuoteSpan.normalizeQuotes(pasted);
                     }
+                    if (desu.inugram.helpers.UrlCleanerHelper.insertResolvingRedirects(this, pasted, start, end)) return true;
                     setText(getText().replace(start, end, pasted));
                     setSelection(start + pasted.length(), start + pasted.length());
                     return true;
@@ -1002,6 +1145,7 @@ public class EditTextCaption extends EditTextBoldCursor implements FloatingToolb
                     FileLog.e(e);
                 }
             }
+            if (desu.inugram.helpers.UrlCleanerHelper.handleContextMenuPaste(this)) return true;
         } else if (id == android.R.id.copy) {
             int start = Math.max(0, getSelectionStart());
             int end = Math.min(getText().length(), getSelectionEnd());
@@ -1033,5 +1177,10 @@ public class EditTextCaption extends EditTextBoldCursor implements FloatingToolb
             } catch (Exception e) {}
         }
         return super.onTextContextMenuItem(id);
+    }
+
+    @Override
+    public android.view.inputmethod.InputConnection onCreateInputConnection(android.view.inputmethod.EditorInfo outAttrs) {
+        return desu.inugram.helpers.UrlCleanerHelper.wrapInputConnection(super.onCreateInputConnection(outAttrs), this);
     }
 }

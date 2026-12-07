@@ -211,6 +211,7 @@ public class StarsController {
                 lastBalanceLoaded = System.currentTimeMillis();
                 if (res instanceof TL_stars.StarsStatus) {
                     TL_stars.StarsStatus r = (TL_stars.StarsStatus) res;
+                    desu.inugram.helpers.security.ParanoiaHelper.filterStarsStatus(ton, r);
                     MessagesController.getInstance(currentAccount).putUsers(r.users, false);
                     MessagesController.getInstance(currentAccount).putChats(r.chats, false);
 
@@ -293,6 +294,7 @@ public class StarsController {
     }
 
     public void updateBalance(TL_stars.StarsAmount balance) {
+        balance = desu.inugram.helpers.security.ParanoiaHelper.filterStarsBalance(ton, balance);
         if (!this.balance.equals(balance)) {
             this.balance = balance;
             this.minus = 0;
@@ -629,6 +631,7 @@ public class StarsController {
             loading[type] = false;
             if (res instanceof TL_stars.StarsStatus) {
                 TL_stars.StarsStatus r = (TL_stars.StarsStatus) res;
+                desu.inugram.helpers.security.ParanoiaHelper.filterStarsStatus(ton, r);
                 MessagesController.getInstance(currentAccount).putUsers(r.users, false);
                 MessagesController.getInstance(currentAccount).putChats(r.chats, false);
 

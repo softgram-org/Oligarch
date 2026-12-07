@@ -51,11 +51,17 @@ import java.util.Locale;
 
 public class ApplicationLoader extends Application {
 
+    @Override
+    public Object getSystemService(String name) {
+        return desu.inugram.helpers.vibration.VibrationHelper.service(name, super.getSystemService(name));
+    }
+
     public static ApplicationLoader applicationLoaderInstance;
 
     @SuppressLint("StaticFieldLeak")
     public static volatile Context applicationContext;
     public static volatile NetworkInfo currentNetworkInfo;
+    private static volatile boolean inu_lastNetworkOnline = true;
     public static volatile Handler applicationHandler;
 
     private static ConnectivityManager connectivityManager;
@@ -102,11 +108,19 @@ public class ApplicationLoader extends Application {
         return mapsProvider;
     }
 
+    // lets a settings toggle apply the next time a map is opened instead of requiring a restart
+    public static void inu_resetMapsProvider() {
+        mapsProvider = null;
+    }
+
     protected IMapsProvider onCreateMapsProvider() {
         return new GoogleMapsProvider();
     }
 
     public static PushListenerController.IPushListenerServiceProvider getPushProvider() {
+        if (desu.inugram.helpers.push.UnifiedPushHelper.isEnabled()) { // entiny: user opted into UnifiedPush
+            return desu.inugram.helpers.push.UnifiedPushHelper.PROVIDER;
+        }
         if (pushProvider == null) {
             pushProvider = applicationLoaderInstance.onCreatePushProvider();
         }
@@ -212,6 +226,8 @@ public class ApplicationLoader extends Application {
 
                     }
 
+                    inu_lastNetworkOnline = isNetworkOnline();
+
                     boolean isSlow = isConnectionSlow();
                     for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
                         ConnectionsManager.getInstance(a).checkConnection();
@@ -221,6 +237,24 @@ public class ApplicationLoader extends Application {
             };
             IntentFilter filter = new IntentFilter(ConnectivityManager.CONNECTIVITY_ACTION);
             ApplicationLoader.applicationContext.registerReceiver(networkStateReceiver, filter);
+            // the last CONNECTIVITY_ACTION can arrive before getActiveNetworkInfo reports the network as usable,
+            // e.g. a vpn default network only regains its underlying network after the broadcast
+            connectivityManager.registerDefaultNetworkCallback(new ConnectivityManager.NetworkCallback() {
+                @Override
+                public void onBlockedStatusChanged(@NonNull Network network, boolean blocked) {
+                    AndroidUtilities.runOnUIThread(() -> networkStateReceiver.onReceive(applicationContext, null));
+                }
+
+                // is called when the app default network or the vpn's underlying network changes.
+                // may be called frequently (e.g. for bandwidth estimates on mobile data), so only recheck
+                // when we think we're offline
+                @Override
+                public void onCapabilitiesChanged(@NonNull Network network, @NonNull NetworkCapabilities networkCapabilities) {
+                    if (!inu_lastNetworkOnline) {
+                        AndroidUtilities.runOnUIThread(() -> networkStateReceiver.onReceive(applicationContext, null));
+                    }
+                }
+            });
         } catch (Exception e) {
             e.printStackTrace();
         }
@@ -248,19 +282,18 @@ public class ApplicationLoader extends Application {
 
         SharedConfig.loadConfig();
         SharedPrefsHelper.init(applicationContext);
-        for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) { //TODO improve account
-            UserConfig.getInstance(a).loadConfig();
-            MessagesController.getInstance(a);
-            if (a == 0) {
-                SharedConfig.pushStringStatus = "__FIREBASE_GENERATING_SINCE_" + ConnectionsManager.getInstance(a).getCurrentTime() + "__";
-            } else {
-                ConnectionsManager.getInstance(a);
-            }
-            TLRPC.User user = UserConfig.getInstance(a).getCurrentUser();
-            if (user != null) {
-                MessagesController.getInstance(a).putUser(user, true);
-                SendMessagesHelper.getInstance(a).checkUnsentMessages();
-                FeedReports.resume(a);
+        initAccount(0); //TODO improve account
+        Thread[] accountInitThreads = new Thread[UserConfig.MAX_ACCOUNT_COUNT - 1];
+        for (int a = 1; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+            final int accountIndex = a;
+            Thread thread = new Thread(() -> initAccount(accountIndex), "AccountInit" + accountIndex);
+            thread.start();
+            accountInitThreads[a - 1] = thread;
+        }
+        for (Thread thread : accountInitThreads) {
+            try {
+                thread.join();
+            } catch (InterruptedException ignore) {
             }
         }
 
@@ -272,8 +305,10 @@ public class ApplicationLoader extends Application {
 
         MediaController.getInstance();
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) { //TODO improve account
-            ContactsController.getInstance(a).checkAppAccount();
-            DownloadController.getInstance(a);
+            if (a == 0 || UserConfig.getInstance(a).isClientActivated()) {
+                ContactsController.getInstance(a).checkAppAccount();
+                DownloadController.getInstance(a);
+            }
         }
         BillingController.getInstance().startConnection();
         // HTML widgets: the isolated engine's process up front, after the app's own start, so that a widget's first
@@ -282,6 +317,31 @@ public class ApplicationLoader extends Application {
             org.telegram.utils.twidget.WidgetSandboxSession.prewarmEngine(applicationContext);
             org.telegram.ui.Dictation.DictationLid.ensureOnStartup(applicationContext);
         }), 3000);
+
+        try {
+            desu.inugram.InuHooks.onAppBoot();
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    private static void initAccount(int a) {
+        UserConfig.getInstance(a).loadConfig();
+        if (a != 0 && !UserConfig.getInstance(a).isClientActivated()) {
+            return;
+        }
+        MessagesController.getInstance(a);
+        if (a == 0) {
+            SharedConfig.pushStringStatus = "__FIREBASE_GENERATING_SINCE_" + ConnectionsManager.getInstance(a).getCurrentTime() + "__";
+        } else {
+            ConnectionsManager.getInstance(a);
+        }
+        TLRPC.User user = UserConfig.getInstance(a).getCurrentUser();
+        if (user != null) {
+            MessagesController.getInstance(a).putUser(user, true);
+            SendMessagesHelper.getInstance(a).checkUnsentMessages();
+            FeedReports.resume(a);
+        }
     }
 
     public ApplicationLoader() {
@@ -306,6 +366,7 @@ public class ApplicationLoader extends Application {
 
         // AndroidUtilities must be initialized before FileLog
         final String helloWorld = AndroidUtilities.getHelloWorld();
+        desu.inugram.InuHooks.preInit(this);
 
         if (BuildVars.LOGS_ENABLED) {
             FileLog.d(helloWorld);
@@ -363,6 +424,7 @@ public class ApplicationLoader extends Application {
         }
 
         applicationHandler = new Handler(applicationContext.getMainLooper());
+        desu.inugram.InuHooks.init(this);
 
         AndroidUtilities.runOnUIThread(ApplicationLoader::startPushService);
 
@@ -386,14 +448,24 @@ public class ApplicationLoader extends Application {
         } else {
             enabled = MessagesController.getMainSettings(UserConfig.selectedAccount).getBoolean("keepAliveService", false);
         }
+        enabled |= desu.inugram.InuConfig.FOREGROUND_PUSH_SERVICE.getValue();
         if (enabled) {
             try {
-                applicationContext.startService(new Intent(applicationContext, NotificationsService.class));
+                if (Build.VERSION.SDK_INT >= 26 && desu.inugram.helpers.NotificationsHelper.keepAliveForeground()) {
+                    NotificationsService.inu_onForegroundStartRequested();
+                    applicationContext.startForegroundService(new Intent(applicationContext, NotificationsService.class));
+                } else {
+                    applicationContext.startService(new Intent(applicationContext, NotificationsService.class));
+                }
             } catch (Throwable ignore) {
 
             }
         } else {
-            applicationContext.stopService(new Intent(applicationContext, NotificationsService.class));
+            if (NotificationsService.inu_isForegroundStartPending()) {
+                NotificationsService.inu_requestStopWhenForeground();
+            } else {
+                applicationContext.stopService(new Intent(applicationContext, NotificationsService.class));
+            }
         }
     }
 

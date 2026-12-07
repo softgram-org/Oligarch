@@ -22,7 +22,7 @@ import android.util.SparseArray;
 import android.util.TypedValue;
 import android.view.GestureDetector;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -354,7 +354,6 @@ public class CalendarActivity extends BaseFragment implements NotificationCenter
             .setColorProvider(BlurredBackgroundProviderImpl.simpleActionBar(resourceProvider))
             .setPadding(dp(9.66f))
             .setRadius(dp(18)));
-        calendarSignatureView.setTranslationY(BaseFragmentSimpleGlass.getPillGlassTop(0) - dp(9.66f));
 
         simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
@@ -439,6 +438,7 @@ public class CalendarActivity extends BaseFragment implements NotificationCenter
                 AlertsCreator.createClearDaysDialogAlert(this, lastDaysSelected, getMessagesController().getUser(dialogId), null, false, new MessagesStorage.BooleanCallback() {
                     @Override
                     public void run(boolean forAll) {
+                        desu.inugram.helpers.security.BiometricHelper.gate(getParentActivity(), desu.inugram.InuConfig.BIOMETRIC_CONFIRM_DELETE_CHAT.getValue(), () -> {
                         finishFragment();
                         if (parentLayout != null && parentLayout.getFragmentStack().size() >= 2) {
                             BaseFragment fragment = parentLayout.getFragmentStack().get(parentLayout.getFragmentStack().size() - 2);
@@ -448,6 +448,7 @@ public class CalendarActivity extends BaseFragment implements NotificationCenter
                         } else if (chatActivity != null) {
                             chatActivity.deleteHistory(dateSelectedStart, dateSelectedEnd + 86400, forAll);
                         }
+                        });
                     }
                 }, null);
             });
@@ -477,7 +478,11 @@ public class CalendarActivity extends BaseFragment implements NotificationCenter
     @Override
     protected void onViewCreated(View view) {
         super.onViewCreated(view);
-        listTopOverlay.setBackground(simpleActionBar.getBackground());
+        if (desu.inugram.helpers.theme.NonIslandHelper.applyClassicHeaderBackground(listTopOverlay, listView, resourceProvider, getBaseSimpleGlass())) {
+            calendarSignatureView.setBackground(null);
+        } else {
+            listTopOverlay.setBackground(simpleActionBar.getBackground());
+        }
         simpleActionBar.setBackground(null);
 
         checkUi_insets(mSystemInsets.top, mSystemInsets.bottom);
@@ -555,6 +560,7 @@ public class CalendarActivity extends BaseFragment implements NotificationCenter
     private void checkUi_insets(int top, int bottom) {
         final int buttonSpace = bottomBar != null ? dp(BOTTOM_BUTTON_HEIGHT + BOTTOM_BUTTON_MARGIN) : 0;
         BaseFragmentSimpleGlass.setListViewParams(listView, top, bottom, ActionBar.getCurrentActionBarHeight() + dp(42), buttonSpace);
+        calendarSignatureView.setTranslationY(desu.inugram.helpers.theme.NonIslandHelper.headers() ? top + ActionBar.getCurrentActionBarHeight() - dp(6) : BaseFragmentSimpleGlass.getPillGlassTop(top) - dp(9.66f));
         if (bottomBar != null) {
             bottomBar.setTranslationY(-bottom - dp(BOTTOM_BUTTON_MARGIN - BOTTOM_BUTTON_GLASS_PADDING));
         }
@@ -1073,8 +1079,10 @@ public class CalendarActivity extends BaseFragment implements NotificationCenter
                                         AlertsCreator.createClearDaysDialogAlert(CalendarActivity.this, 1, getMessagesController().getUser(dialogId), null, false, new MessagesStorage.BooleanCallback() {
                                             @Override
                                             public void run(boolean forAll) {
+                                                desu.inugram.helpers.security.BiometricHelper.gate(getParentActivity(), desu.inugram.InuConfig.BIOMETRIC_CONFIRM_DELETE_CHAT.getValue(), () -> {
                                                 finishFragment();
                                                 ((ChatActivity) fragment).deleteHistory(dateSelectedStart, dateSelectedEnd + 86400, forAll);
+                                                });
                                             }
                                         }, null);
                                     }
@@ -1781,13 +1789,17 @@ public class CalendarActivity extends BaseFragment implements NotificationCenter
         ViewGroup.LayoutParams layoutParams = listTopOverlay.getLayoutParams();
         layoutParams.height = top + ActionBar.getCurrentActionBarHeight() + dp(44);
 
-        calendarSignatureView.setTranslationY(BaseFragmentSimpleGlass.getPillGlassTop(top) - dp(9.66f));
         checkUi_insets(top, bottom);
     }
 
     @Override
     public boolean isSupportEdgeToEdge() {
         return true;
+    }
+
+    @Override
+    protected boolean useFadeDrawableForActionBar() {
+        return !desu.inugram.helpers.theme.NonIslandHelper.headers();
     }
 
     @Nullable

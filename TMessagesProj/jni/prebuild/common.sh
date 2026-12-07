@@ -18,11 +18,17 @@ ABIS="${ABIS:-arm64-v8a armeabi-v7a x86_64 x86}"
 
 host_os="$(uname -s)"
 case "$host_os" in
+    MINGW*|MSYS*) host_os=Windows ;;
+esac
+case "$host_os" in
     Darwin)
         DEFAULT_ANDROID_SDK_ROOT="$HOME/Library/Android/sdk"
         ;;
     Linux)
         DEFAULT_ANDROID_SDK_ROOT="$HOME/Android/Sdk"
+        ;;
+    Windows)
+        DEFAULT_ANDROID_SDK_ROOT="$(cygpath -m "${LOCALAPPDATA:-$HOME/AppData/Local}")/Android/Sdk"
         ;;
     *)
         echo "ERROR: unsupported host OS: $host_os" >&2
@@ -32,6 +38,10 @@ esac
 
 ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-$DEFAULT_ANDROID_SDK_ROOT}"
 ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-$ANDROID_SDK_ROOT/ndk/$NDK_VERSION}"
+if [[ "$host_os" == Windows ]]; then
+    ANDROID_SDK_ROOT="$(cygpath -m "$ANDROID_SDK_ROOT")"
+    ANDROID_NDK_HOME="$(cygpath -m "$ANDROID_NDK_HOME")"
+fi
 TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake"
 
 # Resolve the host-specific LLVM prebuilt directory once for scripts that call
@@ -63,8 +73,25 @@ case "$host_os" in
                 ;;
         esac
         ;;
+    Windows)
+        NDK_HOST_TAG="windows-x86_64"
+        ;;
 esac
 NDK_TOOLCHAIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/$NDK_HOST_TAG"
+NDK_CLANG_SUFFIX=""
+if [[ "$host_os" == Windows ]]; then
+    NDK_CLANG_SUFFIX=".cmd"
+fi
+
+# MSYS converts single POSIX paths for native tools but not paths packed into
+# one value, such as CARGO_ENCODED_RUSTFLAGS
+native_path() {
+    if [[ "$host_os" == Windows ]]; then
+        cygpath -m "$1"
+    else
+        printf '%s\n' "$1"
+    fi
+}
 
 # Make C/C++ outputs independent from the absolute checkout path.  Clang may
 # otherwise embed /Users/... on macOS and /home/... on Linux into object files
@@ -76,7 +103,9 @@ NDK_TOOLCHAIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/$NDK_HOST_TAG"
 REPRODUCIBLE_SOURCE_ROOT="${REPRODUCIBLE_SOURCE_ROOT:-/jni}"
 REPRODUCIBLE_NDK_ROOT="${REPRODUCIBLE_NDK_ROOT:-/android-ndk}"
 
-REPRODUCIBLE_PATH_FLAGS="-ffile-prefix-map=$JNI_DIR=$REPRODUCIBLE_SOURCE_ROOT -fdebug-prefix-map=$JNI_DIR=$REPRODUCIBLE_SOURCE_ROOT -fmacro-prefix-map=$JNI_DIR=$REPRODUCIBLE_SOURCE_ROOT -ffile-prefix-map=$ANDROID_NDK_HOME=$REPRODUCIBLE_NDK_ROOT -fdebug-prefix-map=$ANDROID_NDK_HOME=$REPRODUCIBLE_NDK_ROOT -fmacro-prefix-map=$ANDROID_NDK_HOME=$REPRODUCIBLE_NDK_ROOT"
+# entiny: a POSIX path in CFLAGS makes MSYS rewrite the whole value as a path list for native cargo
+REPRODUCIBLE_JNI_DIR="$(native_path "$JNI_DIR")"
+REPRODUCIBLE_PATH_FLAGS="-ffile-prefix-map=$REPRODUCIBLE_JNI_DIR=$REPRODUCIBLE_SOURCE_ROOT -fdebug-prefix-map=$REPRODUCIBLE_JNI_DIR=$REPRODUCIBLE_SOURCE_ROOT -fmacro-prefix-map=$REPRODUCIBLE_JNI_DIR=$REPRODUCIBLE_SOURCE_ROOT -ffile-prefix-map=$ANDROID_NDK_HOME=$REPRODUCIBLE_NDK_ROOT -fdebug-prefix-map=$ANDROID_NDK_HOME=$REPRODUCIBLE_NDK_ROOT -fmacro-prefix-map=$ANDROID_NDK_HOME=$REPRODUCIBLE_NDK_ROOT"
 
 # Produce final static-library objects directly. Avoid post-build strip/objcopy,
 # which can invalidate SHT_LLVM_ADDRSIG used by LLD --icf=safe.

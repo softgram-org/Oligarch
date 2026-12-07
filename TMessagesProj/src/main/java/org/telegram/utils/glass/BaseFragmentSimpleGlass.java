@@ -271,13 +271,17 @@ public class BaseFragmentSimpleGlass {
         contentView.addView(header, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP));
         if (header instanceof SimpleActionBar) {
             final SimpleActionBar simpleActionBar = (SimpleActionBar) header;
-            simpleActionBar.setExtraHeight(dp(6));
+            simpleActionBar.inu_setClassic(desu.inugram.helpers.theme.NonIslandHelper.headers());
+            simpleActionBar.setExtraHeight(desu.inugram.helpers.theme.NonIslandHelper.headers() ? 0 : dp(6));
             simpleActionBar.setupGlass(factory, BlurredBackgroundProviderImpl.simpleActionBar(resourceProvider));
             simpleActionBar.setMenuGlass(menuFactory, menuGlassSource);
         } else if (header instanceof ActionBar) {
             final ActionBar actionBar = (ActionBar) header;
             actionBar.setAddToContainer(false);
-            actionBar.setCenterTitleAndGlass(true);
+            if (desu.inugram.helpers.theme.NonIslandHelper.headers()) {
+                return;
+            }
+            actionBar.setCenterTitleAndGlass(desu.inugram.InuConfig.CENTER_TITLE_PAGES.getValue());
             actionBar.setExtraHeight(dp(6));
             actionBar.doNotDrawCenterGlass = true;
             actionBar.setupGlass(factory, BlurredBackgroundProviderImpl.simpleActionBar(resourceProvider));

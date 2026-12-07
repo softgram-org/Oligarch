@@ -30,7 +30,7 @@ import android.util.LongSparseArray;
 import android.util.SparseArray;
 import android.view.GestureDetector;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.SurfaceView;
@@ -89,7 +89,7 @@ import org.telegram.ui.Stories.recorder.LivePlayerView;
 
 import java.util.ArrayList;
 
-public class StoryViewer implements NotificationCenter.NotificationCenterDelegate, BaseFragment.AttachedSheet {
+public class StoryViewer implements NotificationCenter.NotificationCenterDelegate, BaseFragment.AttachedSheet, desu.inugram.helpers.theme.PredictiveBackTarget {
 
     public static boolean animationInProgress;
 
@@ -308,8 +308,12 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
         }
     }
 
+    private int inu_getFragmentAccount() {
+        return fragment != null ? fragment.getCurrentAccount() : UserConfig.selectedAccount;
+    }
+
     public void open(Context context, TL_stories.StoryItem storyItem, PlaceProvider placeProvider) {
-        open(UserConfig.selectedAccount, context, storyItem, placeProvider);
+        open(inu_getFragmentAccount(), context, storyItem, placeProvider);
     }
     public void open(int account, Context context, TL_stories.StoryItem storyItem, PlaceProvider placeProvider) {
         if (storyItem == null) {
@@ -328,7 +332,7 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     public void open(Context context, long dialogId, PlaceProvider placeProvider) {
-        currentAccount = UserConfig.selectedAccount;
+        currentAccount = inu_getFragmentAccount();
         int position = 0;
         ArrayList<Long> peerIds = new ArrayList<>();
         peerIds.add(dialogId);
@@ -337,7 +341,7 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     public void open(Context context, int startStoryId, StoriesController.StoriesList storiesList, PlaceProvider placeProvider) {
-        currentAccount = UserConfig.selectedAccount;
+        currentAccount = inu_getFragmentAccount();
         ArrayList<Long> peerIds = new ArrayList<>();
         peerIds.add(storiesList.dialogId);
         dayStoryId = startStoryId;
@@ -349,14 +353,14 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
             doOnAnimationReadyRunnables.clear();
             return;
         }
-        currentAccount = UserConfig.selectedAccount;
+        currentAccount = inu_getFragmentAccount();
         ArrayList<Long> peerIds = new ArrayList<>();
         peerIds.add(DialogObject.getPeerDialogId(userStories.peer));
         open(context, userStories.stories.get(0), peerIds, 0, null, userStories, placeProvider, false);
     }
 
     public void open(Context context, TL_stories.StoryItem storyItem, int startStoryId, StoriesController.StoriesList storiesList, boolean reversed, PlaceProvider placeProvider) {
-        currentAccount = UserConfig.selectedAccount;
+        currentAccount = inu_getFragmentAccount();
         ArrayList<Long> peerIds = new ArrayList<>();
         peerIds.add(storiesList.dialogId);
         dayStoryId = startStoryId;
@@ -365,11 +369,14 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
 
     @SuppressLint("WrongConstant")
     public void open(Context context, TL_stories.StoryItem storyItem, ArrayList<Long> peerIds, int position, StoriesController.StoriesList storiesList, TL_stories.PeerStories userStories, PlaceProvider placeProvider, boolean reversed) {
-        open(UserConfig.selectedAccount, context, storyItem, peerIds, position, storiesList, userStories, placeProvider, reversed);
+        open(inu_getFragmentAccount(), context, storyItem, peerIds, position, storiesList, userStories, placeProvider, reversed);
     }
     public void open(int account, Context context, TL_stories.StoryItem storyItem, ArrayList<Long> peerIds, int position, StoriesController.StoriesList storiesList, TL_stories.PeerStories userStories, PlaceProvider placeProvider, boolean reversed) {
         if (!isContextSafe(context)) {
             doOnAnimationReadyRunnables.clear();
+            return;
+        }
+        if (!isShowing && desu.inugram.helpers.security.StoryGhostAlert.intercept(this, account, context, storyItem, peerIds, position, storiesList, userStories, placeProvider, reversed)) {
             return;
         }
         if (openCloseAnimator != null) {
@@ -1785,13 +1792,13 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
                 if (dispatcher != null) {
                     dispatcher.registerOnBackInvokedCallback(
                         OnBackInvokedDispatcher.PRIORITY_DEFAULT,
-                        () -> {
+                        desu.inugram.helpers.theme.PredictiveBack.createCallback(this, () -> {
                             if (LaunchActivity.instance != null) {
                                 LaunchActivity.instance.onBackPressed();
                             } else {
                                 onAttachedBackPressed();
                             }
-                        }
+                        })
                     );
                 }
             }
@@ -1898,9 +1905,17 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
 
     @Override
     public boolean showDialog(Dialog dialog) {
+        return inu_showDialog(dialog, null);
+    }
+
+    @Override
+    public boolean inu_showDialog(Dialog dialog, Dialog.OnDismissListener onDismissListener) {
         try {
             currentDialog = dialog;
             dialog.setOnDismissListener(dialog1 -> {
+                if (onDismissListener != null) {
+                    onDismissListener.onDismiss(dialog1);
+                }
                 if (dialog1 == currentDialog) {
                     currentDialog = null;
                     updatePlayingMode();
@@ -2325,6 +2340,46 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
             return peerStoriesView.closeKeyboardOrEmoji();
         }
         return false;
+    }
+
+    @Override
+    public boolean inu_canPredictiveBack() {
+        if (swipeToDissmissBackAnimator != null && swipeToDissmissBackAnimator.isRunning()) {
+            swipeToDissmissBackAnimator.end();
+        }
+        return !animationInProgress && !inSwipeToDissmissMode && !isPaused();
+    }
+
+    @Override
+    public void inu_setPredictiveBackProgress(float progress) {
+        final boolean wasPaused = progressToDismiss != 0;
+        swipeToDismissOffset = progress * dp(80);
+        updateProgressToDismiss();
+        if (wasPaused != (progressToDismiss != 0)) {
+            updatePlayingMode();
+        }
+    }
+
+    @Override
+    public void inu_settlePredictiveBack() {
+        if (isClosed) return;
+        swipeToDissmissBackAnimator = ValueAnimator.ofFloat(swipeToDismissOffset, 0);
+        swipeToDissmissBackAnimator.addUpdateListener(animation -> {
+            swipeToDismissOffset = (float) animation.getAnimatedValue();
+            updateProgressToDismiss();
+        });
+        swipeToDissmissBackAnimator.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                swipeToDissmissBackAnimator = null;
+                swipeToDismissOffset = 0;
+                updateProgressToDismiss();
+                updatePlayingMode();
+            }
+        });
+        swipeToDissmissBackAnimator.setDuration(150);
+        swipeToDissmissBackAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
+        swipeToDissmissBackAnimator.start();
     }
 
     private void updateProgressToDismiss() {

@@ -67,6 +67,8 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
     private boolean closeButtonForcedVisible;
     public final EditTextBoldCursor editText;
     private BlurredBackgroundDrawable blurredBackgroundDrawable;
+    public desu.inugram.ui.ClassicBarDrawable inu_classicBackground;
+    public desu.inugram.helpers.pillstack.PillStackController inu_pillStackController;
 
     public FragmentSearchField(Context context, Theme.ResourcesProvider resourcesProvider) {
         super(context);
@@ -188,7 +190,11 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
     @Override
     protected void dispatchDraw(@NonNull Canvas canvas) {
         canvas.save();
-        if (bg != null) {
+        if (inu_classicBackground != null) {
+            inu_classicBackground.setBounds(0, 0, getWidth(), getHeight());
+            inu_classicBackground.draw(canvas);
+        }
+        if (inu_classicBackground == null && bg != null) {
             bg.setBounds(
                 getPaddingLeft(),
                 getPaddingTop(),
@@ -210,8 +216,10 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
     }
 
     public void setupBlurredBackground(BlurredBackgroundDrawable drawable) {
-        drawable.setRadius(dp(20));
-        drawable.setPadding(dp(4));
+        if (drawable != null) {
+            drawable.setRadius(dp(20));
+            drawable.setPadding(dp(4));
+        }
         blurredBackgroundDrawable = drawable;
     }
 
@@ -304,6 +312,8 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
                 ((ActionBarMenuItem.SearchFilterView) searchFilterLayout.getChildAt(i)).updateColors();
             }
         }
+
+        if (inu_pillStackController != null) inu_pillStackController.updateColors();
 
         invalidate();
     }

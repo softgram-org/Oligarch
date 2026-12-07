@@ -308,6 +308,7 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
         MediaCodecInfo.VideoCapabilities capabilities = videoCodec.getCodecInfo()
                 .getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC)
                 .getVideoCapabilities();
+        desu.inugram.helpers.chat.RoundBitrateBudget.begin(videoBitrate, capabilities.getBitrateRange());
         if (!capabilities.isSizeSupported(outputSize, outputSize)
                 || !capabilities.areSizeAndRateSupported(
                 outputSize,
@@ -329,7 +330,7 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
         int audioBufferSize = Math.max(minBufferSize * 4, 16_384);
         MediaFormat format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, AUDIO_SAMPLE_RATE, 1);
         format.setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC);
-        format.setInteger(MediaFormat.KEY_BIT_RATE, AUDIO_BIT_RATE);
+        format.setInteger(MediaFormat.KEY_BIT_RATE, desu.inugram.helpers.chat.RoundRecorderHelper.audioBitrate(AUDIO_BIT_RATE));
         format.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, audioBufferSize);
         audioCodec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC);
         diagnostics.log("audio encoder configure: codec=" + audioCodec.getName()
@@ -337,7 +338,7 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
                 + ", minBufferSize=" + minBufferSize
                 + ", audioBufferSize=" + audioBufferSize);
         audioCodec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
-        audioRecord = new AudioRecord(MediaRecorder.AudioSource.CAMCORDER, AUDIO_SAMPLE_RATE,
+        audioRecord = new AudioRecord(desu.inugram.helpers.chat.RoundRecorderHelper.audioSource(MediaRecorder.AudioSource.CAMCORDER), AUDIO_SAMPLE_RATE,
                 AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, audioBufferSize);
         if (audioRecord.getState() != AudioRecord.STATE_INITIALIZED) throw new IllegalStateException("Unable to initialize AudioRecord");
     }
@@ -355,6 +356,7 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
                         if (info.presentationTimeUs < stopPresentationTimeUs) {
                             videoBuffers++;
                             videoBytes += info.size;
+                            desu.inugram.helpers.chat.RoundBitrateBudget.onSample(videoCodec, info.presentationTimeUs, videoBytes + audioBytes);
                             recordSampleStats(true, info);
                             recordCodecLatency(info.presentationTimeUs);
                             writeSample(true, videoCodec.getOutputBuffer(index), info);

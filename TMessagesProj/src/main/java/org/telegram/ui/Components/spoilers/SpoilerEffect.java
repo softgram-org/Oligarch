@@ -109,6 +109,8 @@ public class SpoilerEffect extends Drawable {
 
     public boolean insideQuote;
 
+    public boolean inu_isTextSpoiler;
+
     private static int measureParticlesPerCharacter() {
         switch (SharedConfig.getDevicePerformanceClass()) {
             default:
@@ -307,6 +309,9 @@ public class SpoilerEffect extends Drawable {
     @Override
     public void draw(@NonNull Canvas canvas) {
         final Rect bounds = getBounds();
+        if (inu_isTextSpoiler && desu.inugram.helpers.chat.SpoilerHelper.drawSolidIfOverridden(canvas, this, mParent, lastColor, mAlpha)) {
+            return;
+        }
         if (bounds.isEmpty()) {
             return;
         }
@@ -627,12 +632,18 @@ public class SpoilerEffect extends Drawable {
      * @param spoilers     Spoilers list to populate
      */
     public static void addSpoilers(@Nullable View v, Layout textLayout, @Nullable Stack<SpoilerEffect> spoilersPool, List<SpoilerEffect> spoilers) {
+        if (desu.inugram.InuConfig.SHOW_SPOILERS_DIRECTLY.getValue()) {
+            return;
+        }
         if (textLayout.getText() instanceof Spanned) {
             addSpoilers(v, textLayout, (Spanned) textLayout.getText(), spoilersPool, spoilers);
         }
     }
 
     public static void addSpoilers(@Nullable View v, Layout textLayout, int left, int right, @Nullable Stack<SpoilerEffect> spoilersPool, List<SpoilerEffect> spoilers) {
+        if (desu.inugram.InuConfig.SHOW_SPOILERS_DIRECTLY.getValue()) {
+            return;
+        }
         if (textLayout.getText() instanceof Spanned) {
             addSpoilers(v, textLayout, left, right, (Spanned) textLayout.getText(), spoilersPool, spoilers, null);
         }
@@ -683,6 +694,7 @@ public class SpoilerEffect extends Drawable {
                 addSpoilerRangesInternal(v, textLayout, left, right, start, end, spoilersPool, spoilers, quoteBlocks);
             }
         }
+        desu.inugram.helpers.chat.SpoilerHelper.linkNeighbors(spoilers);
         if (v instanceof TextView && spoilersPool != null) {
             spoilersPool.clear();
         }
@@ -699,6 +711,13 @@ public class SpoilerEffect extends Drawable {
 
     private static void addSpoilerRangeInternal(@Nullable View v, @NonNull Layout textLayout, float left, float top, float right, float bottom, @Nullable Stack<SpoilerEffect> spoilersPool, List<SpoilerEffect> spoilers, int mostleft, int mostright, ArrayList<QuoteSpan.Block> quote) {
         SpoilerEffect spoilerEffect = spoilersPool == null || spoilersPool.isEmpty() ? new SpoilerEffect() : spoilersPool.remove(0);
+        spoilerEffect.inu_isTextSpoiler = true;
+        if (desu.inugram.InuConfig.SPOILER_EXTEND_TO_LINE_END.getValue() && mostright > 0) {
+            int inu_line = textLayout.getLineForVertical((int) ((top + bottom) / 2f));
+            if (inu_line < textLayout.getLineCount() - 1 && right >= textLayout.getLineRight(inu_line) - dp(2)) {
+                right = mostright;
+            }
+        }
         spoilerEffect.insideQuote = false;
         if (quote != null) {
             final float cy = (top + bottom) / 2f;
@@ -817,7 +836,7 @@ public class SpoilerEffect extends Drawable {
                             sb.removeSpan(e);
                         }
 
-                        sb.setSpan(new ForegroundColorSpan(Color.TRANSPARENT), start, end, sp.getSpanFlags(ss));
+                        sb.setSpan(new desu.inugram.helpers.chat.SpoilerHelper.TransparentMetricSpan(ss), start, end, sp.getSpanFlags(ss));
                         sb.removeSpan(ss);
                     }
                 }
@@ -944,7 +963,7 @@ public class SpoilerEffect extends Drawable {
                             }, sp.getSpanStart(e), sp.getSpanEnd(e), sp.getSpanFlags(ss));
                             sb.removeSpan(e);
                         }
-                        sb.setSpan(new ForegroundColorSpan(Color.TRANSPARENT), start, end, sp.getSpanFlags(ss));
+                        sb.setSpan(new desu.inugram.helpers.chat.SpoilerHelper.TransparentMetricSpan(ss), start, end, sp.getSpanFlags(ss));
                         sb.removeSpan(ss);
                     }
                 }

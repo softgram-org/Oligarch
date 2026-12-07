@@ -8,7 +8,7 @@ import android.graphics.PorterDuff;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.text.TextPaint;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.accessibility.AccessibilityNodeInfo;
@@ -25,37 +25,39 @@ public class SlideChooseView extends View {
 
     private Paint paint;
     private Paint linePaint;
-    private TextPaint textPaint;
+    public TextPaint textPaint;
     private int lastDash;
 
-    private int circleSize;
-    private int gapSize;
-    private int sideSide;
-    private int lineSize;
+    public int circleSize;
+    public int gapSize;
+    public int sideSide;
+    public int lineSize;
 
-    private int dashedFrom = -1;
+    public int dashedFrom = -1;
 
-    private boolean moving;
+    public boolean moving;
     private boolean startMoving;
     private float xTouchDown;
     private float yTouchDown;
 
     private int startMovingPreset;
 
-    private String[] optionsStr;
-    private int[] optionsSizes;
-    private Drawable[] leftDrawables;
+    public String[] optionsStr;
+    public int[] optionsSizes;
+    public Drawable[] leftDrawables;
 
     private int selectedIndex;
-    private int minIndex = Integer.MIN_VALUE;
+    public int minIndex = Integer.MIN_VALUE;
     private float selectedIndexTouch;
-    private AnimatedFloat selectedIndexAnimatedHolder = new AnimatedFloat(this, 120, CubicBezierInterpolator.DEFAULT);
-    private AnimatedFloat movingAnimatedHolder = new AnimatedFloat(this, 150, CubicBezierInterpolator.DEFAULT);
+    public AnimatedFloat selectedIndexAnimatedHolder = new AnimatedFloat(this, 120, CubicBezierInterpolator.DEFAULT);
+    public AnimatedFloat movingAnimatedHolder = new AnimatedFloat(this, 150, CubicBezierInterpolator.DEFAULT);
 
     private Callback callback;
     private final Theme.ResourcesProvider resourcesProvider;
 
     private boolean touchWasClose = false;
+
+    public boolean inu_touchEnabled = true;
 
     public SlideChooseView(Context context) {
         this(context, null);
@@ -138,6 +140,7 @@ public class SlideChooseView extends View {
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
+        if (!inu_touchEnabled) return false;
         float x = event.getX();
         float y = event.getY();
         float indexTouch = MathUtils.clamp((x - sideSide + circleSize / 2f) / (lineSize + gapSize * 2 + circleSize), 0, optionsStr.length - 1);
@@ -219,6 +222,9 @@ public class SlideChooseView extends View {
 
     @Override
     protected void onDraw(Canvas canvas) {
+        if (desu.inugram.helpers.theme.M3SliderHelper.drawSlideChoose(this, canvas)) {
+            return;
+        }
         float selectedIndexAnimated = selectedIndexAnimatedHolder.set(selectedIndex);
         float movingAnimated = movingAnimatedHolder.set(moving ? 1 : 0);
         int cy = getMeasuredHeight() / 2 + AndroidUtilities.dp(11);
@@ -307,7 +313,7 @@ public class SlideChooseView extends View {
         return selectedIndex;
     }
 
-    private int getThemedColor(int key) {
+    public int getThemedColor(int key) {
         return Theme.getColor(key, resourcesProvider);
     }
 

@@ -1,5 +1,6 @@
 package org.telegram.ui.Wallet;
 
+import desu.inugram.helpers.wallet.WalletKeyHelper;
 import static org.telegram.messenger.LocaleController.getString;
 import static org.telegram.messenger.PasskeysController.ktxCallback;
 import static org.telegram.ui.web.BotWebViewContainer.obj;
@@ -96,6 +97,7 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
         public String msg_hash;
         public SecretPhrase secretPhrase;
         public byte[] publicKey;
+        public boolean inu_rotateOnly;
 
         public void disableBackup() {
             final SecretPhrase owned = secretPhrase;
@@ -118,6 +120,10 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
                         }
                         updateState(state);
                         onWalletChanged();
+                        if (inu_rotateOnly) {
+                            WalletKeyHelper.onKeyReplaced();
+                            return;
+                        }
                         AndroidUtilities.runOnUIThread(() -> {
                             final BaseFragment lastFragment = LaunchActivity.getSafeLastFragment();
                             if (lastFragment == null) return;
@@ -155,7 +161,7 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
     }
 
     public static void ensureLocalWalletBalances(int currentAccount, Runnable whenDone) {
-        if (!MessagesController.getInstance(currentAccount).config.walletAvailable.get()) {
+        if (!MessagesController.getInstance(currentAccount).config.inu_walletAvailableUnfiltered.get()) {
             whenDone.run();
             return;
         }
@@ -1215,6 +1221,7 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
         public TL_wallet.sendTransfer transfer;
         public SecretPhrase newSecretPhrase;
         public byte[] newPublicKey;
+        public boolean inu_rotateOnly;
 
         @Override public void close() {
             if (newSecretPhrase != null) newSecretPhrase.close();
@@ -1343,6 +1350,7 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
                 pending.msg_hash = sentTransfer.msg_hash;
                 pending.publicKey = prepared.newPublicKey;
                 pending.secretPhrase = replacement;
+                pending.inu_rotateOnly = prepared.inu_rotateOnly;
 //                pending.publicKey = publicKey;
 //                pending.secretPhrase = currentPhrase;
                 if (sentTransfer.transaction != null) {
@@ -1443,6 +1451,11 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
                     whenDone.run(error);
                 };
                 log("enable backup: got secret phrase");
+                if (WalletKeyHelper.isPrivateKey(phrase)) {
+                    WalletKeyHelper.rememberKeyWallet(getAddress(), phrase);
+                    finish.run(WalletKeyHelper.BACKUP_UNAVAILABLE);
+                    return;
+                }
                 final byte[] public_key;
                 try {
                     public_key = WalletEngine2.secretPhraseToPublicKey(phrase);
@@ -2590,6 +2603,7 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
             return;
         }
         final SecretPhrase owned = phrase.copy();
+        final boolean inu_keyWallet = WalletKeyHelper.isPrivateKey(owned);
         log("import wallet: requesting proof challenge");
         PasswordRequest.<TL_wallet.WalletState>open(currentAccount, (password, send) -> {
             proveChallenge(owned, true, (proof, err2) -> {
@@ -2617,6 +2631,7 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
                 return;
             }
             updateState(state);
+            if (inu_keyWallet) WalletKeyHelper.rememberKeyWallet(getAddress(), anchor_public_key);
             // Import completes only after local persistence; propagate storage/authentication failures.
             new GramWalletStorage(getContext(), currentAccount, getAddress())
                 .init(UserConfig.getInstance(currentAccount).getClientUserId(), public_key, owned, whenDone);

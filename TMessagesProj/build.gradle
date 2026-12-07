@@ -44,10 +44,12 @@ configurations.all {
 
 dependencies {
     testImplementation 'junit:junit:4.13.2'
+    implementation project(':InuCore')
+    if (!rootProject.ext.inuPluginless) api project(':InuPluginGuard')
     implementation 'androidx.core:core:1.16.0'
     // Used directly (MutableIntList etc.). Since AGP 9 the compile classpath is no longer aligned
     // with the runtime one, so the version that ships in the APK has to be declared here.
-    implementation 'androidx.collection:collection:1.4.2'
+    implementation 'androidx.collection:collection:1.5.0'
     implementation 'androidx.palette:palette:1.0.0'
     implementation 'androidx.exifinterface:exifinterface:1.3.6'
     implementation 'androidx.dynamicanimation:dynamicanimation:1.0.0'
@@ -60,15 +62,16 @@ dependencies {
     implementation 'com.google.android.gms:play-services-cast-framework:21.4.0'
     implementation "androidx.mediarouter:mediarouter:1.7.0"
     implementation 'com.google.zxing:core:3.5.4'
+    implementation 'com.google.android.material:material:1.12.0'
     implementation 'com.neovisionaries:nv-websocket-client:2.14'
 
-    implementation 'androidx.car.app:app:1.4.0'
-    implementation 'androidx.car.app:app-projected:1.4.0'
     implementation 'org.nanohttpd:nanohttpd:2.3.1'
 
     compileOnly 'org.checkerframework:checker-qual:2.5.2'
     compileOnly 'org.checkerframework:checker-compat-qual:2.5.0'
+    compileOnly 'com.google.j2objc:j2objc-annotations:2.8'
 
+    implementation 'org.unifiedpush.android:connector:3.1.2'
     implementation 'com.google.android.gms:play-services-maps:18.1.0'
     implementation 'com.google.android.gms:play-services-auth:20.4.0'
     implementation 'com.google.android.gms:play-services-vision:20.1.3'
@@ -80,9 +83,19 @@ dependencies {
     implementation 'com.google.mlkit:language-id:17.0.6'
     implementation 'com.android.billingclient:billing:8.0.0'
     implementation 'com.google.code.gson:gson:2.11.0'
-    implementation 'com.google.guava:guava:31.1-android'
-    implementation 'com.google.android.play:integrity:1.3.0'
-    implementation 'com.google.android.gms:play-services-safetynet:18.0.1'
+    implementation('com.google.guava:guava:31.1-android') {
+        // NOT excluding jsr305 or error_prone_annotations: stock code imports
+        // javax.annotation.Nonnull/Nullable (exoplayer2, GroupCallMessage, WebInstantView,
+        // MusicBrowserService) and com.google.errorprone.annotations.InlineMe (63 files in
+        // exoplayer2) directly, not just transitively through Guava's internals - excluding
+        // either breaks compilation. checker-qual is separately compileOnly'd above, so it's
+        // safe to exclude Guava's own copy; j2objc/animal-sniffer/checker-compat-qual have
+        // zero direct imports in this codebase.
+        exclude group: 'com.google.j2objc', module: 'j2objc-annotations'
+        exclude group: 'org.codehaus.mojo', module: 'animal-sniffer-annotations'
+        exclude group: 'org.checkerframework', module: 'checker-qual'
+        exclude group: 'org.checkerframework', module: 'checker-compat-qual'
+    }
 
     implementation 'com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1'
     implementation 'com.google.android.gms:play-services-mlkit-image-labeling:16.0.8'
@@ -94,8 +107,6 @@ dependencies {
     // 34.19.0 is the last BoM for minSdk 23: BoM 35.x requires minSdk 24 (33.16.0 was the last for Android 5).
     api platform('com.google.firebase:firebase-bom:34.19.0')
     implementation 'com.google.firebase:firebase-messaging'
-    implementation "com.google.firebase:firebase-pnv"
-    implementation 'com.google.firebase:firebase-appindexing:20.0.0'
 
     implementation "io.noties.markwon:core:4.6.2"
     implementation "io.noties.markwon:ext-strikethrough:4.6.2"
@@ -116,11 +127,114 @@ dependencies {
     api project(':TMessagesProj_Modules:jlatexmath')
     api project(':TMessagesProj_Modules:webrtc')
 
+    // inu
+    // pure-java osm renderer, no native libs (replaces maplibre, which cost ~12MB of .so per ABI)
+    implementation 'org.osmdroid:osmdroid-android:6.1.20'
+    implementation 'com.caverock:androidsvg-aar:1.4'
+    implementation 'org.lsposed.hiddenapibypass:hiddenapibypass:6.1'
+    // end inu
+
 //    implementation 'com.google.mlkit:translate:17.0.3'
 
-    implementation 'com.google.android.recaptcha:recaptcha:18.7.1'
+}
 
-    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
+def inuSourceDir = file('src/inu/kotlin')
+def inuGeneratedSources = layout.buildDirectory.dir('generated/inu/kotlin')
+def inuSources = fileTree(inuSourceDir) {
+    include '**/*.kt'
+    if (rootProject.ext.inuPluginless) {
+        exclude '**/helpers/plugins/**', '**/ui/settings/Plugin*.kt',
+            '**/ui/settings/GrantPresentations.kt', '**/ui/settings/ButtonCellFactory.kt'
+    }
+}
+def preprocessInuSources = tasks.register('preprocessInuSources') {
+    inputs.files(inuSources).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.property('plugins', !rootProject.ext.inuPluginless)
+    outputs.dir(inuGeneratedSources)
+    doLast {
+        def processed = inuSources.files.collectEntries { source ->
+            def stack = []
+            def active = true
+            def output = new StringBuilder()
+            source.getText('UTF-8').split('(?<=\n)', -1).eachWithIndex { line, index ->
+                def directive = line =~ /^[\t ]*\/\/[\t ]*#(\w+)(?:[\t ]+([^\r\n]*?))?[\t ]*(?:\r?\n)?$/
+                def newline = line.endsWith('\r\n') ? '\r\n' : line.endsWith('\n') ? '\n' : ''
+                if (!directive.matches()) {
+                    output.append(active ? line : newline)
+                    return
+                }
+                def argument = directive.group(2)?.trim() ?: ''
+                switch (directive.group(1)) {
+                    case 'if':
+                        if (argument != 'PLUGINS') throw new GradleException("${source}:${index + 1}: expected #if PLUGINS")
+                        stack.add([parent: active, alternate: false, line: index + 1])
+                        active = active && !rootProject.ext.inuPluginless
+                        break
+                    case 'else':
+                        if (argument || stack.empty || stack.last().alternate) throw new GradleException("${source}:${index + 1}: unexpected #else")
+                        stack.last().alternate = true
+                        active = stack.last().parent && rootProject.ext.inuPluginless
+                        break
+                    case 'endif':
+                        if (argument || stack.empty) throw new GradleException("${source}:${index + 1}: unexpected #endif")
+                        active = stack.removeLast().parent
+                        break
+                    default:
+                        throw new GradleException("${source}:${index + 1}: unknown directive #${directive.group(1)}")
+                }
+                output.append(newline)
+            }
+            if (!stack.empty) throw new GradleException("${source}:${stack.last().line}: unclosed #if")
+            [(inuSourceDir.toPath().relativize(source.toPath()).toString()): output.toString()]
+        }
+        def targetDir = inuGeneratedSources.get().asFile
+        delete targetDir
+        processed.each { path, contents ->
+            def target = new File(targetDir, path)
+            target.parentFile.mkdirs()
+            target.setText(contents, 'UTF-8')
+        }
+    }
+}
+
+// wallet-engine carries patches-native, so the committed prebuilt libtgrust.a and wallet bindings are stale
+def inuRustBundleDir = layout.buildDirectory.dir('inuRustBundle').get().asFile
+def inuWindowsHost = System.getProperty('os.name').startsWith('Windows')
+// Bare bash on Windows can resolve to the WSL launcher, which cannot run this Windows checkout
+def inuWindowsPath = (System.getenv('PATH') ?: '').tokenize(File.pathSeparator)
+def inuBash = !inuWindowsHost ? 'bash' : project.findProperty('bash.path') ?: (
+    inuWindowsPath.findAll { new File(it, 'git.exe').isFile() }.collect { new File(it, '../bin/bash.exe').canonicalPath } +
+    inuWindowsPath.findAll { !(new File(it).name.toLowerCase() in ['windowsapps', 'system32']) }.collect { new File(it, 'bash.exe').path })
+    .find { new File(it).isFile() }
+def buildInuRustBundle = tasks.register('buildInuRustBundle', Exec) {
+    def abis = android.defaultConfig.ndk.abiFilters.join(' ')
+    inputs.files(['wallet-engine', 'gram-wallet', 'tlottie', 'tinyasr', 'tinylid', 'mtproto-engine', 'rust-bundle'].collect { dir ->
+        fileTree("jni/$dir") { exclude '**/target/**', '.git' }
+    } + ['jni/prebuild/build_rust_bundle.sh', 'jni/prebuild/build_wallet_engine.sh', 'jni/prebuild/common.sh']).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.property('abis', abis)
+    inputs.property('ndk', android.ndkVersion)
+    outputs.dirs(new File(inuRustBundleDir, 'lib'), new File(inuRustBundleDir, 'include'))
+    outputs.cacheIf { true }
+    def userHome = System.getProperty('user.home')
+    // MSYS2's usr\bin\bash.exe, unlike Git's bin\bash.exe launcher, does not put its coreutils on PATH
+    def bashDir = inuWindowsHost && inuBash ? new File(inuBash).parent : null
+    if (inuWindowsHost) environment.keySet().findAll { it.equalsIgnoreCase('PATH') }.each { environment.remove(it) }
+    environment 'PATH', [bashDir, System.getenv('CARGO_HOME') ? "${System.getenv('CARGO_HOME')}/bin" : null, "$userHome/.cargo/bin", System.getenv('PATH')].findAll { it }.join(File.pathSeparator)
+    environment 'ANDROID_NDK_HOME', androidComponents.sdkComponents.ndkDirectory.get().asFile.absolutePath
+    environment 'ABIS', abis
+    environment 'LIB_DIR', new File(inuRustBundleDir, 'lib').absolutePath
+    environment 'INCLUDE_DIR', new File(inuRustBundleDir, 'include').absolutePath
+    environment 'WALLET_ENGINE_BUILD_DIR', new File(inuRustBundleDir, 'wallet-engine').absolutePath
+    environment 'CARGO_TARGET_DIR', new File(inuRustBundleDir, 'cargo').absolutePath
+    def bindingsScript = file('jni/prebuild/build_wallet_engine.sh').absolutePath
+    def bundleScript = file('jni/prebuild/build_rust_bundle.sh').absolutePath
+    doFirst {
+        if (!inuBash) throw new GradleException('the Rust bundle needs an MSYS2 bash such as Git for Windows; pass its bash.exe with -Pbash.path')
+        commandLine inuBash, '-c', 'bash "$0" && bash "$1"', bindingsScript, bundleScript
+    }
+}
+tasks.matching { it.name.startsWith('configureCMake') || it.name.startsWith('buildCMake') }.configureEach {
+    dependsOn buildInuRustBundle
 }
 
 android {
@@ -128,10 +242,17 @@ android {
     buildToolsVersion '36.0.0'
     ndkVersion "27.2.12479018"
 
+    sourceSets.main.jniLibs.srcDirs = ['./jni/']
+    sourceSets.main.kotlin.srcDir inuGeneratedSources.get().asFile
+
+    // inu
+    sourceSets.main.java.srcDirs += 'src/main/kotlin-osmdroid'
+    // end inu
 
     externalNativeBuild {
         cmake {
             path 'jni/CMakeLists.txt'
+            version '3.31.6'
         }
     }
 
@@ -141,6 +262,7 @@ android {
         buildConfig true
     }
 
+
     lint {
         disable += ['MissingTranslation', 'ExtraTranslation', 'BlockedPrivateApi']
     }
@@ -148,22 +270,31 @@ android {
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
-
-        coreLibraryDesugaringEnabled true
     }
 
+
     defaultConfig {
+        buildConfigField "boolean", "INU_PLUGINLESS", rootProject.ext.inuPluginless.toString()
         minSdk 23
 
-        vectorDrawables.generatedDensities = ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi']
-
-        multiDexEnabled true
+        ndk {
+            def filters = System.getenv('ABI_FILTERS')
+            if (filters == null || filters.isEmpty()) {
+                abiFilters "arm64-v8a"
+            } else if (filters != 'all') {
+                abiFilters filters.split(',') as String[]
+            }
+        }
 
         externalNativeBuild {
             cmake {
                 version '3.22.1'
-                arguments '-DANDROID_STL=c++_static', '-DANDROID_PLATFORM=android-23' //, '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
+                arguments '-DANDROID_STL=c++_static', '-DANDROID_PLATFORM=android-26' //, '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
+                arguments += ["-DINU_RUST_BUNDLE_DIR=${inuRustBundleDir.absolutePath.replace('\\', '/')}"]
                 targets 'tmessages.49', 'twidget'
+                if (rootProject.ext.ccachePath) {
+                    arguments += ["-DCMAKE_C_COMPILER_LAUNCHER=${rootProject.ext.ccachePath}", "-DCMAKE_CXX_COMPILER_LAUNCHER=${rootProject.ext.ccachePath}"]
+                }
             }
         }
     }
@@ -173,79 +304,40 @@ android {
             jniDebuggable true
             shrinkResources false
             multiDexEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), '../TMessagesProj/proguard-rules.pro', '../TMessagesProj/proguard-rules-beta.pro'
             ndk.debugSymbolLevel = 'FULL'
-            buildConfigField "String", "BUILD_VERSION_STRING", "\"" + APP_VERSION_NAME + "\""
-            buildConfigField "String", "BETA_URL", "\"" + getProps("BETA_PRIVATE_URL") + "\""
+            buildConfigField "String", "BUILD_VERSION_STRING", "\"" + rootProject.ext.verName + "\""
+            buildConfigField "String", "BUILD_DATE", "\"" + rootProject.ext.buildDate + "\""
+            buildConfigField "String", "INU_BUILD_TYPE", "\"" + (System.getenv('INU_BUILD_TYPE') ?: 'debug') + "\""
+            buildConfigField "int", "STOCK_VERSION_CODE", String.valueOf(rootProject.ext.stockVerCode)
             buildConfigField "boolean", "DEBUG_VERSION", "true"
             buildConfigField "boolean", "DEBUG_PRIVATE_VERSION", "true"
             buildConfigField "boolean", "BUNDLE", "false"
-            buildConfigField "int", "VERSION_NUM", "0"
-        }
-
-        HA_private {
-            matchingFallbacks = ['release']
-            jniDebuggable false
-            multiDexEnabled true
-            ndk.debugSymbolLevel = 'FULL'
-            buildConfigField "String", "BUILD_VERSION_STRING", "\"" + APP_VERSION_NAME + "\""
-            buildConfigField "String", "BETA_URL", "\"" + getProps("BETA_PRIVATE_URL") + "\""
-            buildConfigField "boolean", "DEBUG_VERSION", "true"
-            buildConfigField "boolean", "DEBUG_PRIVATE_VERSION", "true"
-            buildConfigField "boolean", "BUNDLE", "false"
-            buildConfigField "int", "VERSION_NUM", "1"
-        }
-
-        HA_public {
-            matchingFallbacks = ['release']
-            jniDebuggable false
-            multiDexEnabled true
-            ndk.debugSymbolLevel = 'FULL'
-            buildConfigField "String", "BUILD_VERSION_STRING", "\"" + APP_VERSION_NAME + "\""
-            buildConfigField "String", "BETA_URL", "\"" + getProps("BETA_PUBLIC_URL") + "\""
-            buildConfigField "boolean", "DEBUG_VERSION", "true"
-            buildConfigField "boolean", "DEBUG_PRIVATE_VERSION", "false"
-            buildConfigField "boolean", "BUNDLE", "false"
-            buildConfigField "int", "VERSION_NUM", "4"
-        }
-
-        HA_hardcore {
-            matchingFallbacks = ['release']
-            jniDebuggable false
-            multiDexEnabled true
-            ndk.debugSymbolLevel = 'FULL'
-            buildConfigField "String", "BUILD_VERSION_STRING", "\"" + APP_VERSION_NAME + "\""
-            buildConfigField "String", "BETA_URL", "\"" + getProps("BETA_HARDCORE_URL") + "\""
-            buildConfigField "boolean", "DEBUG_VERSION", "true"
-            buildConfigField "boolean", "DEBUG_PRIVATE_VERSION", "true"
-            buildConfigField "boolean", "BUNDLE", "false"
-            buildConfigField "int", "VERSION_NUM", "5"
-        }
-
-        standalone {
-            matchingFallbacks = ['release']
-            jniDebuggable false
-            multiDexEnabled true
-            ndk.debugSymbolLevel = 'FULL'
-            buildConfigField "String", "BUILD_VERSION_STRING", "\"" + APP_VERSION_NAME + "\""
-            buildConfigField "String", "BETA_URL", "\"\""
-            buildConfigField "boolean", "DEBUG_VERSION", "false"
-            buildConfigField "boolean", "DEBUG_PRIVATE_VERSION", "false"
-            buildConfigField "boolean", "BUNDLE", "false"
-            buildConfigField "int", "VERSION_NUM", "6"
         }
 
         release {
             jniDebuggable false
+            // Beta/prerelease CI builds now compile this same release buildType (see
+            // apk.yml/BuildVars.isBetaApp) but skip R8 minification -- testers read raw crash
+            // logs (CrashReporter/LogsHelper) and obfuscated class/method names make those
+            // useless without a saved mapping.txt, which defeats the point of a beta channel.
+            minifyEnabled System.getenv('INU_BUILD_TYPE') != 'beta'
             shrinkResources false
             multiDexEnabled true
-            ndk.debugSymbolLevel = 'FULL'
-            buildConfigField "String", "BUILD_VERSION_STRING", "\"" + APP_VERSION_NAME + "\""
-            buildConfigField "String", "BETA_URL", "\"\""
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), '../TMessagesProj/proguard-rules.pro'
+            ndk.debugSymbolLevel = 'NONE'
+            buildConfigField "String", "BUILD_VERSION_STRING", "\"" + rootProject.ext.verName + "\""
+            buildConfigField "String", "BUILD_DATE", "\"" + rootProject.ext.buildDate + "\""
+            buildConfigField "String", "INU_BUILD_TYPE", "\"" + (System.getenv('INU_BUILD_TYPE') ?: 'debug') + "\""
+            buildConfigField "int", "STOCK_VERSION_CODE", String.valueOf(rootProject.ext.stockVerCode)
             buildConfigField "boolean", "DEBUG_VERSION", "false"
             buildConfigField "boolean", "DEBUG_PRIVATE_VERSION", "false"
             buildConfigField "boolean", "BUNDLE", "false"
-            buildConfigField "int", "VERSION_NUM", "7"
         }
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     namespace 'org.telegram.messenger'
@@ -262,7 +354,6 @@ def getProps(String propName) {
         return "";
     }
 }
-apply plugin: 'com.google.gms.google-services'
 
 task checkVisibility {
     doFirst {
@@ -284,4 +375,10 @@ task checkVisibility {
     }
 }
 
-preBuild.dependsOn checkVisibility
+preBuild.dependsOn checkVisibility, preprocessInuSources
+
+if (!rootProject.ext.inuPluginless) {
+    tasks.matching { it.name ==~ /merge.*AndroidTestJniLibFolders/ }.configureEach {
+        dependsOn ':TMessagesProj_App:prepareInuTestJniLibs'
+    }
+}

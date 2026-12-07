@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <group
+        android:translateX="0"
+        android:translateY="0">
+    <path
+        android:pathData="M9.23 5.61L9.46 5.32L9.76 5.11L10.1 4.98L10.65 4.95L11.14 4.95L11.63 4.95L12.12 4.95L12.61 4.95L13.1 4.95L13.59 4.95L13.96 5L14.29 5.14L14.58 5.36L14.8 5.66L15.03 6.07L15.25 6.48L15.48 6.89L15.68 7.24L15.96 7.51L16.31 7.69L16.71 7.75L17.13 7.75L17.54 7.75L17.96 7.76L18.35 7.81L18.74 7.92L19.09 8.07L19.43 8.26L19.73 8.5L20 8.77L20.24 9.07L20.43 9.41L20.58 9.76L20.69 10.15L20.74 10.54L20.75 11L20.75 11.5L20.75 12L20.75 12.5L20.75 13L20.75 13.5L20.75 14L20.75 14.5L20.75 15L20.75 15.5L20.75 16L20.74 16.46L20.69 16.85M15.5 19.25L15 19.25L14.5 19.25L14 19.25L13.5 19.25L13 19.25L12.5 19.25L12 19.25L11.5 19.25L11 19.25L10.5 19.25L10 19.25L9.5 19.25L9 19.25L8.5 19.25L8 19.25L7.5 19.25L7 19.25L6.5 19.25L6.04 19.24L5.65 19.19L5.26 19.08L4.91 18.93L4.57 18.74L4.27 18.5L4 18.23L3.76 17.93L3.57 17.59L3.42 17.24L3.31 16.85L3.26 16.46L3.25 16L3.25 15.5L3.25 15L3.25 14.5L3.25 14L3.25 13.5L3.25 13L3.25 12.5L3.25 12L3.25 11.5L3.25 11L3.26 10.54L3.31 10.15L3.42 9.76L3.57 9.41L3.76 9.07L4 8.77L4.27 8.5L4.57 8.26"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M8.75 13.25L8.78 13.69L8.87 14.11L9.01 14.52L9.19 14.89L9.43 15.24L9.7 15.55L10.01 15.82L10.36 16.06L10.73 16.24L11.14 16.38L11.56 16.47L12 16.5L12.44 16.47L12.65 16.43M8.82 12.6L8.76 13.03L8.75 13.25"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="m3.5 3.5 17 17"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    </group>
+</vector>

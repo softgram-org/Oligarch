@@ -93,7 +93,7 @@ public class ReplyMessageLine {
                         emoji.detach();
                     }
                     if (sticker != null) {
-                        sticker.attach();
+                        sticker.detach();
                     }
                 }
             });
@@ -148,6 +148,9 @@ public class ReplyMessageLine {
             wasColorId = colorId;
             wasMessageId = msgId;
         }
+        if (!desu.inugram.helpers.chat.ReplyBackgroundHelper.shouldAllowCustomColors() && colorId >= 7) {
+            colorId = colorId % 7;
+        }
         if (colorId < 7) {
             color1 = color2 = color3 = Theme.getColor(Theme.keys_avatar_nameInMessage[colorId], resourcesProvider);
             hasColor2 = hasColor3 = false;
@@ -180,6 +183,15 @@ public class ReplyMessageLine {
 
         if (colors == null || colors.isEmpty()) {
             return 0;
+        }
+
+        if (!desu.inugram.helpers.chat.ReplyBackgroundHelper.shouldAllowCustomColors()) {
+            hasColor2 = hasColor3 = false;
+            color1 = color2 = color3 = Theme.getColor(messageObject != null && messageObject.isOutOwner() ? Theme.key_chat_outReplyLine : Theme.key_chat_inReplyLine, resourcesProvider);
+            nameColor = color1;
+            backgroundColor = Theme.multAlpha(color1, dark ? 0.12f : 0.10f);
+            emojiColor = color1;
+            return nameColorAnimated.set(nameColor);
         }
 
         if (wasCollectionId != p.collectible_id) {
@@ -688,7 +700,7 @@ public class ReplyMessageLine {
 
     public void drawBackground(Canvas canvas, RectF rect, float alpha, boolean hasQuote, boolean emojiOnly) {
         checkThemedDefault();
-        if (!emojiOnly) {
+        if (!emojiOnly && desu.inugram.helpers.chat.ReplyBackgroundHelper.shouldDrawBackground()) {
             backgroundPaint.setColor(Theme.multAlpha(backgroundColorAnimated.set(backgroundColor), alpha));
             if (RadiiUtils.radiiAreSame(radii)) {
                 canvas.drawRoundRect(rect, radii[0], radii[0], backgroundPaint);
@@ -699,7 +711,7 @@ public class ReplyMessageLine {
             }
         }
 
-        if (emoji != null) {
+        if (emoji != null && desu.inugram.helpers.chat.ReplyBackgroundHelper.shouldDrawEmoji()) {
             final float loadedScale = emojiLoadedT.set(isEmojiLoaded());
 
             if (loadedScale > 0 && emojiAlpha > 0) {

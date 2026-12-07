@@ -181,6 +181,11 @@ public class NavBottomSheet extends BottomSheet {
     }
 
     @Override
+    public boolean inu_canPredictiveBack() {
+        return inu_canPredictiveBack(NavBottomSheet.class) && viewPager.getCurrentPosition() <= 0;
+    }
+
+    @Override
     public void onBackPressed() {
         if (goBack()) {
             return;

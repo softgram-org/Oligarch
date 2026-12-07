@@ -10,7 +10,7 @@ import android.graphics.RectF;
 import android.os.Build;
 import android.text.TextPaint;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.widget.FrameLayout;
 import android.widget.ImageView;

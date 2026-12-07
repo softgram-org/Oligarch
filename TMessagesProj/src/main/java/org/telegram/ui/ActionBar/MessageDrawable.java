@@ -78,6 +78,8 @@ public class MessageDrawable extends Drawable {
             {-1, -1, -1, -1}
     };
     private Drawable[][] backgroundDrawable = new Drawable[4][4];
+    private boolean inu_lastBackgroundTails = desu.inugram.InuConfig.BUBBLE_TAILS.getValue();
+    private boolean inu_lastShadowTails = desu.inugram.InuConfig.BUBBLE_TAILS.getValue();
     private int[][] backgroundDrawableColor = new int[][]{
             {0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff},
             {0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff},
@@ -351,6 +353,16 @@ public class MessageDrawable extends Drawable {
     }
 
     public Drawable getBackgroundDrawable() {
+        boolean inu_tails = desu.inugram.InuConfig.BUBBLE_TAILS.getValue();
+        if (inu_lastBackgroundTails != inu_tails) {
+            inu_lastBackgroundTails = inu_tails;
+            for (int a = 0; a < backgroundDrawable.length; a++) {
+                for (int b = 0; b < backgroundDrawable[a].length; b++) {
+                    backgroundDrawable[a][b] = null;
+                    currentBackgroundDrawableRadius[a][b] = -1;
+                }
+            }
+        }
         int newRad;
         if (overrideRoundRadius != 0) {
             newRad = overrideRoundRadius;
@@ -393,17 +405,13 @@ public class MessageDrawable extends Drawable {
         boolean drawWithShadow = shadow && gradientShader == null && !isSelected && !isCrossfadeBackground && !isCompact();
         int shadowColor = getColor(isOut ? Theme.key_chat_outBubbleShadow : Theme.key_chat_inBubbleShadow);
         if (lastDrawWithShadow != drawWithShadow || currentBackgroundDrawableRadius[idx2][idx] != newRad || (drawWithShadow && shadowDrawableColor[idx] != shadowColor) || backgroundDrawableColor[idx2][idx] != color) {
-            currentBackgroundDrawableRadius[idx2][idx] = newRad;
             renderingBackgroundCache = true;
+            backupRect.set(getBounds());
             try {
                 Bitmap bitmap = Bitmap.createBitmap(dp(50), dp(40), Bitmap.Config.ARGB_8888);
                 Canvas canvas = new Canvas(bitmap);
 
-                backupRect.set(getBounds());
-
                 if (drawWithShadow) {
-                    shadowDrawableColor[idx] = shadowColor;
-
                     Paint shadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
                     LinearGradient gradientShader = new LinearGradient(0, 0, 0, dp(40), new int[]{0x155F6569, 0x295F6569}, null, Shader.TileMode.CLAMP);
@@ -433,14 +441,19 @@ public class MessageDrawable extends Drawable {
                 draw(canvas, shadowPaint);
 
                 backgroundDrawable[idx2][idx] = new NinePatchDrawable(bitmap, getByteBuffer(bitmap.getWidth() / 2 - 1, bitmap.getWidth() / 2 + 1, bitmap.getHeight() / 2 - 1, bitmap.getHeight() / 2 + 1, color).array(), new Rect(), null);
-                setBounds(backupRect);
+                currentBackgroundDrawableRadius[idx2][idx] = newRad;
+                if (drawWithShadow) {
+                    shadowDrawableColor[idx] = shadowColor;
+                }
+                backgroundDrawableColor[idx2][idx] = color;
             } catch (Throwable ignore) {
 
+            } finally {
+                setBounds(backupRect);
             }
             renderingBackgroundCache = false;
         }
         lastDrawWithShadow = drawWithShadow;
-        backgroundDrawableColor[idx2][idx] = color;
         return backgroundDrawable[idx2][idx];
     }
 
@@ -481,6 +494,13 @@ public class MessageDrawable extends Drawable {
         if (gradientShader == null && !isSelected && crossfadeFromDrawable == null) {
             return null;
         }
+        boolean inu_tails = desu.inugram.InuConfig.BUBBLE_TAILS.getValue();
+        if (inu_lastShadowTails != inu_tails) {
+            inu_lastShadowTails = inu_tails;
+            for (int a = 0; a < currentShadowDrawableRadius.length; a++) {
+                currentShadowDrawableRadius[a] = -1;
+            }
+        }
         int newRad = dp(SharedConfig.bubbleRadius);
         int idx;
         if (isTopNear && isBottomNear) {
@@ -494,10 +514,6 @@ public class MessageDrawable extends Drawable {
         }
         boolean forceSetColor = false;
         if (currentShadowDrawableRadius[idx] != newRad) {
-            currentShadowDrawableRadius[idx] = newRad;
-            if (shadowDrawableBitmap[idx] != null) {
-                shadowDrawableBitmap[idx].recycle();
-            }
             try {
                 Bitmap bitmap = Bitmap.createBitmap(dp(50), dp(40), Bitmap.Config.ARGB_8888);
                 Canvas canvas = new Canvas(bitmap);
@@ -525,9 +541,14 @@ public class MessageDrawable extends Drawable {
                     draw(canvas, shadowPaint);
                 }
 
+                Bitmap previousBitmap = shadowDrawableBitmap[idx];
                 shadowDrawableBitmap[idx] = bitmap;
                 shadowDrawable[idx] = new NinePatchDrawable(bitmap, getByteBuffer(bitmap.getWidth() / 2 - 1, bitmap.getWidth() / 2 + 1, bitmap.getHeight() / 2 - 1, bitmap.getHeight() / 2 + 1, centralColorHint).array(), new Rect(), null);
+                currentShadowDrawableRadius[idx] = newRad;
                 forceSetColor = true;
+                if (previousBitmap != null) {
+                    previousBitmap.recycle();
+                }
             } catch (Throwable ignore) {
 
             }
@@ -716,6 +737,8 @@ public class MessageDrawable extends Drawable {
                 int radToUse = botButtonsBottom ? nearRad : rad;
                 if (currentType == TYPE_MEDIA) {
                     path.moveTo(bounds.right - dp(8) - radToUse, bounds.bottom - padding);
+                } else if (!desu.inugram.InuConfig.BUBBLE_TAILS.getValue()) {
+                    path.moveTo(bounds.right - dp(8) - (isBottomNear ? nearRad : rad), bounds.bottom - padding);
                 } else {
                     path.moveTo(bounds.right - dp(2.6f), bounds.bottom - padding);
                 }
@@ -766,9 +789,16 @@ public class MessageDrawable extends Drawable {
                 }
             } else {
                 if (drawFullBubble || currentType == TYPE_PREVIEW || customPaint || drawFullBottom) {
+                    if (!desu.inugram.InuConfig.BUBBLE_TAILS.getValue()) {
+                        int radToUse = isBottomNear ? nearRad : rad;
+                        path.lineTo(bounds.right - dp(8), bounds.bottom - padding - radToUse);
+                        rect.set(bounds.right - dp(8) - radToUse * 2, bounds.bottom - padding - radToUse * 2, bounds.right - dp(8), bounds.bottom - padding);
+                        path.arcTo(rect, 0, 90, false);
+                    } else {
                     path.lineTo(bounds.right - dp(8), bounds.bottom - padding - smallRad - dp(3));
                     rect.set(bounds.right - dp(8), bounds.bottom - padding - smallRad * 2 - dp(9), bounds.right - dp(7) + smallRad * 2, bounds.bottom - padding - dp(1));
                     path.arcTo(rect, 180, -83, false);
+                    }
                 } else {
                     path.lineTo(bounds.right - dp(8), top - topY + currentBackgroundHeight);
                 }
@@ -779,6 +809,8 @@ public class MessageDrawable extends Drawable {
 
                 if (currentType == TYPE_MEDIA) {
                     path.moveTo(bounds.left + dp(8) + radToUse, bounds.bottom - padding);
+                } else if (!desu.inugram.InuConfig.BUBBLE_TAILS.getValue()) {
+                    path.moveTo(bounds.left + dp(8) + (isBottomNear || botButtonsBottom ? nearRad : rad), bounds.bottom - padding);
                 } else {
                     path.moveTo(bounds.left + dp(2.6f), bounds.bottom - padding);
                 }
@@ -823,9 +855,16 @@ public class MessageDrawable extends Drawable {
                 }
             } else {
                 if (drawFullBubble || currentType == TYPE_PREVIEW || customPaint || drawFullBottom) {
+                    if (!desu.inugram.InuConfig.BUBBLE_TAILS.getValue()) {
+                        int radToUse = isBottomNear || botButtonsBottom ? nearRad : rad;
+                        path.lineTo(bounds.left + dp(8), bounds.bottom - padding - radToUse);
+                        rect.set(bounds.left + dp(8), bounds.bottom - padding - radToUse * 2, bounds.left + dp(8) + radToUse * 2, bounds.bottom - padding);
+                        path.arcTo(rect, 180, -90, false);
+                    } else {
                     path.lineTo(bounds.left + dp(8), bounds.bottom - padding - smallRad - dp(3));
                     rect.set(bounds.left + dp(7) - smallRad * 2, bounds.bottom - padding - smallRad * 2 - dp(9), bounds.left + dp(8), bounds.bottom - padding - dp(1));
                     path.arcTo(rect, 0, 83, false);
+                    }
                 } else {
                     path.lineTo(bounds.left + dp(8), top - topY + currentBackgroundHeight);
                 }
@@ -895,12 +934,15 @@ public class MessageDrawable extends Drawable {
         Rect lastRect = new Rect();
         boolean lastDrawFullTop;
         boolean lastDrawFullBottom;
+        boolean inu_lastTails = true;
 
         public boolean invalidatePath(Rect bounds, boolean drawFullBottom, boolean drawFullTop) {
-            boolean invalidate = lastRect.isEmpty() || lastRect.top != bounds.top || lastRect.bottom != bounds.bottom || lastRect.right != bounds.right || lastRect.left != bounds.left || lastDrawFullTop != drawFullTop || lastDrawFullBottom != drawFullBottom || !drawFullTop || !drawFullBottom;
+            boolean inu_tails = desu.inugram.InuConfig.BUBBLE_TAILS.getValue();
+            boolean invalidate = lastRect.isEmpty() || lastRect.top != bounds.top || lastRect.bottom != bounds.bottom || lastRect.right != bounds.right || lastRect.left != bounds.left || lastDrawFullTop != drawFullTop || lastDrawFullBottom != drawFullBottom || !drawFullTop || !drawFullBottom || inu_lastTails != inu_tails;
             lastDrawFullTop = drawFullTop;
             lastDrawFullBottom = drawFullBottom;
             lastRect.set(bounds);
+            inu_lastTails = inu_tails;
             return invalidate;
         }
 

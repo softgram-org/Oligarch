@@ -323,6 +323,7 @@ public class ChatThemeController extends BaseController {
     }
 
     public EmojiThemes getDialogTheme(long dialogId) {
+        if (desu.inugram.helpers.chat.ChatHelper.shouldRemoveTheme(currentAccount, dialogId)) return null;
         ThemeKey themeKey = dialogEmoticonsMap.get(dialogId);
         if (themeKey == null) {
             themeKey = ThemeKey.fromSavedString(getEmojiSharedPreferences().getString("chatTheme_" + currentAccount + "_" + dialogId, null));
@@ -365,6 +366,7 @@ public class ChatThemeController extends BaseController {
     }
 
     public TLRPC.WallPaper getDialogWallpaper(long dialogId) {
+        if (desu.inugram.helpers.chat.ChatHelper.shouldRemoveWallpaper(currentAccount, dialogId)) return null;
         if (dialogId >= 0) {
             TLRPC.UserFull userFull = getMessagesController().getUserFull(dialogId);
             if (userFull != null) {

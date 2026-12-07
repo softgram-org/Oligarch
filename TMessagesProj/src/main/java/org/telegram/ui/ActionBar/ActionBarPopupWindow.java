@@ -112,6 +112,7 @@ public class ActionBarPopupWindow extends PopupWindow {
         private OnDispatchKeyEventListener mOnDispatchKeyEventListener;
         private float backScaleX = 1;
         private float backScaleY = 1;
+        public float inu_backOffsetY = 0;
         private boolean startAnimationPending = false;
         private int backAlpha = 255;
         private int lastStartedChild = 0;
@@ -381,6 +382,10 @@ public class ActionBarPopupWindow extends PopupWindow {
 
         private void startChildAnimation(View child) {
             if (animationEnabled) {
+                if (desu.inugram.helpers.theme.MenuMotionHelper.getEnabled()) {
+                    desu.inugram.helpers.theme.MenuMotionHelper.applyShown(child);
+                    return;
+                }
                 AnimatorSet animatorSet = new AnimatorSet();
                 animatorSet.playTogether(
                         ObjectAnimator.ofFloat(child, View.ALPHA, 0f, child.isEnabled() ? 1f : 0.5f),
@@ -416,6 +421,10 @@ public class ActionBarPopupWindow extends PopupWindow {
 
         public void addView(View child, LinearLayout.LayoutParams layoutParams) {
             linearLayout.addView(child, layoutParams);
+        }
+
+        public void inu_addViewToTop(View child, LinearLayout.LayoutParams layoutParams) {
+            linearLayout.addView(child, 0, layoutParams);
         }
 
         public int getViewsCount() {
@@ -467,11 +476,13 @@ public class ActionBarPopupWindow extends PopupWindow {
                 setTranslationY(getMeasuredHeight() * (1f - backScaleY));
             }
             if (backgroundDrawable != null) {
+                boolean inu_pinning = swipeBackLayout != null && swipeBackLayout.inu_isCurrentForegroundPinningScrim();
+                int gapStartY = inu_pinning ? -1000000 : this.gapStartY;
                 int start = gapStartY - (scrollView == null ? 0 : scrollView.getScrollY());
                 int end = gapEndY - (scrollView == null ? 0 : scrollView.getScrollY());
                 boolean hasGap = false;
                 for (int i = 0; i < linearLayout.getChildCount(); i++) {
-                    if (linearLayout.getChildAt(i) instanceof GapView && linearLayout.getChildAt(i).getVisibility() == View.VISIBLE) {
+                    if (!inu_pinning && linearLayout.getChildAt(i) instanceof GapView && linearLayout.getChildAt(i).getVisibility() == View.VISIBLE) {
                         hasGap = true;
                         break;
                     }
@@ -490,7 +501,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                         canvas.clipRect(0, bgPaddings.top, getMeasuredWidth(), getMeasuredHeight());
                     }
                     backgroundDrawable.setAlpha(applyAlpha ? backAlpha : 255);
-                    if (shownFromBottom) {
+                    if (shownFromBottom && !inu_pinning) {
                         final int height = getMeasuredHeight();
                         AndroidUtilities.rectTmp2.set(0, (int) (height * (1.0f - backScaleY)), (int) (getMeasuredWidth() * backScaleX), height);
                     } else {
@@ -530,6 +541,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                         rect.set(AndroidUtilities.rectTmp2.right, AndroidUtilities.rectTmp2.top, AndroidUtilities.rectTmp2.right, AndroidUtilities.rectTmp2.top);
                         AndroidUtilities.lerp(rect, AndroidUtilities.rectTmp2, reactionsEnterProgress, AndroidUtilities.rectTmp2);
                     }
+                    AndroidUtilities.rectTmp2.offset(0, (int) inu_backOffsetY);
                     backgroundDrawable.setBounds(AndroidUtilities.rectTmp2);
                     backgroundDrawable.draw(canvas);
                     if (clipChildren) {
@@ -539,8 +551,14 @@ public class ActionBarPopupWindow extends PopupWindow {
                         AndroidUtilities.rectTmp2.bottom -= bgPaddings.bottom;
                         canvas.clipRect(AndroidUtilities.rectTmp2);
                     }
-                    if (hasGap) {
-                        canvas.save();
+                    // entiny: no opaque submenu fill over live blur, so the main page's gaps have to fade with it
+                    final float inu_gapAlpha = swipeBackLayout != null && swipeBackLayout.inu_isOnLiveBlur() ? Math.max(0f, 1f - swipeBackLayout.transitionProgress * 2f) : 1f;
+                    if (hasGap && inu_gapAlpha > 0f) {
+                        if (inu_gapAlpha < 1f) {
+                            canvas.saveLayerAlpha(0, 0, getMeasuredWidth(), getMeasuredHeight(), (int) (0xFF * inu_gapAlpha), Canvas.ALL_SAVE_FLAG);
+                        } else {
+                            canvas.save();
+                        }
                         AndroidUtilities.rectTmp.set(backgroundDrawable.getBounds());
                         AndroidUtilities.rectTmp.inset(dp(8), dp(8));
                         if (path == null) {
@@ -677,6 +695,7 @@ public class ActionBarPopupWindow extends PopupWindow {
         }
 
         public void setReactionsTransitionProgress(float transitionEnterProgress) {
+            if (desu.inugram.helpers.theme.MenuMotionHelper.getEnabled()) transitionEnterProgress = 1f;
             this.reactionsEnterProgress = transitionEnterProgress;
             invalidate();
         }
@@ -890,12 +909,16 @@ public class ActionBarPopupWindow extends PopupWindow {
         });
         content.updateAnimation = false;
         content.clipChildren = true;
+        if (desu.inugram.helpers.theme.MenuMotionHelper.getEnabled()) {
+            windowAnimatorSet = desu.inugram.helpers.theme.MenuMotionHelper.buildEnter(content, content, finalScaleY);
+        } else {
         windowAnimatorSet.playTogether(
                 ObjectAnimator.ofFloat(content, "backScaleY", 0.0f, finalScaleY),
                 ObjectAnimator.ofInt(content, "backAlpha", 0, 255),
                 childtranslations
         );
         windowAnimatorSet.setDuration(150 + 16 * visibleCount);
+        }
         windowAnimatorSet.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd(Animator animation) {
@@ -961,10 +984,14 @@ public class ActionBarPopupWindow extends PopupWindow {
                 finalScaleY = content.backScaleY;
             }
             windowAnimatorSet = new AnimatorSet();
+            if (desu.inugram.helpers.theme.MenuMotionHelper.getEnabled()) {
+                windowAnimatorSet = desu.inugram.helpers.theme.MenuMotionHelper.buildEnter(content, viewGroup, finalScaleY);
+            } else {
             windowAnimatorSet.playTogether(
                     ObjectAnimator.ofFloat(content, "backScaleY", 0.0f, finalScaleY),
                     ObjectAnimator.ofInt(content, "backAlpha", 0, 255));
             windowAnimatorSet.setDuration(150 + 16 * visibleCount);
+            }
             windowAnimatorSet.addListener(new AnimatorListenerAdapter() {
                 @Override
                 public void onAnimationEnd(Animator animation) {
@@ -1121,6 +1148,10 @@ public class ActionBarPopupWindow extends PopupWindow {
             super(context);
             this.shadowDrawable = Theme.getThemedDrawable(getContext(), R.drawable.greydivider, shadowColor);
             setBackgroundColor(color);
+            if (desu.inugram.InuConfig.HIDE_DIVIDERS.getValue()) {
+                shadowDrawable = null;
+                setBackgroundColor(0);
+            }
         }
 
         public GapView(Context context, Theme.ResourcesProvider resourcesProvider, int colorKey) {
@@ -1128,6 +1159,7 @@ public class ActionBarPopupWindow extends PopupWindow {
         }
 
         public void setColor(int color) {
+            if (desu.inugram.InuConfig.HIDE_DIVIDERS.getValue()) return;
             setBackgroundColor(color);
         }
 

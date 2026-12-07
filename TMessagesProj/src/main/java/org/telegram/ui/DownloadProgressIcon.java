@@ -119,6 +119,12 @@ public class DownloadProgressIcon extends View implements NotificationCenter.Not
         AndroidUtilities.rectTmp.set(startPadding, cy - r, startPadding + width * currentProgress, cy + r);
         canvas.drawRoundRect(AndroidUtilities.rectTmp, r, r, paint);
 
+        if (currentListeners.isEmpty() && !showCompletedIcon && desu.inugram.InuConfig.ALWAYS_SHOW_DOWNLOADS.getValue()) {
+            desu.inugram.helpers.dialogs.DownloadsHelper.drawIdleIcon(canvas, this, currentColor, cy - r);
+            wasDrawn = true;
+            return;
+        }
+
         canvas.save();
         canvas.clipRect(0, 0, getMeasuredWidth(), cy - r);
         if (progress != 1f) {

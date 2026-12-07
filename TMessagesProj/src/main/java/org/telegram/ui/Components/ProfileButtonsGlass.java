@@ -248,6 +248,7 @@ public final class ProfileButtonsGlass {
         private final Paint dimPaint = new Paint();
         private RadialGradient gradient;
         private int gradientColor;
+        private int inu_gradientCenterColor;
         private float gradientRadius;
 
         private Source(@Nullable GlassSource simpleSource) {
@@ -262,12 +263,14 @@ public final class ProfileButtonsGlass {
         @Override
         public void draw(@NonNull Canvas canvas, float left, float top, float right, float bottom) {
             final float simple = simpleSource != null ? simpleProgress : 0f;
+            final float photoProgress = this == actionsSource && desu.inugram.helpers.profile.ProfileHelper.useProfilePhotoGradientFade() ? 0f : ProfileButtonsGlass.this.photoProgress;
             if (simple < 1f) {
                 // the photo ignores the blur setting: the button color over the photo is a blot (white in the light theme)
-                final boolean photo = photoSource != null && canvas.isHardwareAccelerated();
+                final boolean inu_transparentOverPhoto = this == headerSource && !GlassEngine.getCurrentGlassSettings().isBlurEnabled;
+                final boolean photo = photoSource != null && canvas.isHardwareAccelerated() && !inu_transparentOverPhoto;
                 if (photo) {
                     photoSource.draw(canvas, left, top, right, bottom);
-                } else if (photoProgress > 0) {
+                } else if (photoProgress > 0 && !inu_transparentOverPhoto) {
                     dimPaint.setColor(Theme.multAlpha(0xFF000000, (1f - PHOTO_BRIGHTNESS) * photoProgress));
                     canvas.drawRect(left, top, right, bottom, dimPaint);
                 }
@@ -304,7 +307,7 @@ public final class ProfileButtonsGlass {
         @Override
         public boolean isDownsampledSourceSupported() {
             final GlassFadeBlurredDrawable.GlassFadeDownsampledSource photo = photoDownsampled(), simple = simpleDownsampled();
-            return photo != null && photo.isDownsampledSourceSupported() && photo.getDownsample() > 1
+            return !(this == headerSource && !GlassEngine.getCurrentGlassSettings().isBlurEnabled) && photo != null && photo.isDownsampledSourceSupported() && photo.getDownsample() > 1
                 && (simpleSource == null || simple != null && simple.isDownsampledSourceSupported());
         }
 
@@ -331,6 +334,7 @@ public final class ProfileButtonsGlass {
         @Override
         public void drawDownsampled(@NonNull Canvas canvas, @NonNull RectF boundsRelativeRoot, int targetDownsample, float targetOriginX, float targetOriginY) {
             final float simple = simpleSource != null ? simpleProgress : 0f;
+            final float photoProgress = this == actionsSource && desu.inugram.helpers.profile.ProfileHelper.useProfilePhotoGradientFade() ? 0f : ProfileButtonsGlass.this.photoProgress;
             if (simple < 1f) {
                 photoDownsampled().drawDownsampled(canvas, boundsRelativeRoot, targetDownsample, targetOriginX, targetOriginY);
                 final float fill = 1f - photoProgress;
@@ -356,13 +360,17 @@ public final class ProfileButtonsGlass {
 
         /** The button over the colored header, as {@link ProfileActionsView} had it; the rect goes beyond its bounds by outset. */
         private void drawFill(Canvas canvas, float left, float top, float right, float bottom, float alpha, float outset) {
+            final boolean inu_fadeActions = this == actionsSource && desu.inugram.helpers.profile.ProfileHelper.useProfilePhotoGradientFade();
+            final int buttonColor = inu_fadeActions ? desu.inugram.helpers.profile.ProfileHelper.adjustChipColor(ProfileButtonsGlass.this.buttonColor, Theme.getColor(Theme.key_windowBackgroundWhite), photoProgress) : ProfileButtonsGlass.this.buttonColor;
+            final int centerColor = inu_fadeActions ? androidx.core.graphics.ColorUtils.blendARGB(Theme.multAlpha(buttonColor, 0.8f), buttonColor, photoProgress) : Theme.multAlpha(buttonColor, 0.8f);
             if (hasColorById) {
                 final float width = right - left;
                 final float radius = Math.max(1f, width * 0.65f);
-                if (gradient == null || gradientColor != buttonColor || gradientRadius != radius) {
+                if (gradient == null || gradientColor != buttonColor || inu_gradientCenterColor != centerColor || gradientRadius != radius) {
                     gradientColor = buttonColor;
+                    inu_gradientCenterColor = centerColor;
                     gradientRadius = radius;
-                    gradient = new RadialGradient(0, 0, radius, Theme.multAlpha(buttonColor, 0.8f), buttonColor, Shader.TileMode.CLAMP);
+                    gradient = new RadialGradient(0, 0, radius, centerColor, buttonColor, Shader.TileMode.CLAMP);
                 }
                 canvas.save();
                 canvas.translate((left + right) / 2f, (top + bottom) / 2f);

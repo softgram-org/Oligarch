@@ -70,7 +70,7 @@ public class PollAttachedMediaFile extends PollAttachedMedia {
             tp = new TextPaint(Paint.ANTI_ALIAS_FLAG);
             tp.setTextSize(dp(13));
             tp.setTypeface(AndroidUtilities.bold());
-            tp.setColor(Theme.getColor(Theme.key_files_iconText));
+            tp.setColor(desu.inugram.helpers.theme.MonetHelper.getFileThumbTextColor(Theme.getColor(Theme.key_files_iconText), res));
 
 
             CharSequence ext = TextUtils.ellipsize(this.ext, tp, dp(34), TextUtils.TruncateAt.END);
@@ -106,7 +106,7 @@ public class PollAttachedMediaFile extends PollAttachedMedia {
             tp = new TextPaint(Paint.ANTI_ALIAS_FLAG);
             tp.setTextSize(dp(13));
             tp.setTypeface(AndroidUtilities.bold());
-            tp.setColor(Theme.getColor(Theme.key_files_iconText));
+            tp.setColor(desu.inugram.helpers.theme.MonetHelper.getFileThumbTextColor(Theme.getColor(Theme.key_files_iconText), res));
 
 
             CharSequence ext = TextUtils.ellipsize(this.ext, tp, dp(34), TextUtils.TruncateAt.END);

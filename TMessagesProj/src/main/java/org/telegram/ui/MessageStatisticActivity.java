@@ -22,7 +22,7 @@ import android.os.Bundle;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
@@ -499,7 +499,7 @@ public class MessageStatisticActivity extends BaseFragment implements Notificati
                 if (message.length() > 150) {
                     message = message.subSequence(0, 150);
                 }
-                message = Emoji.replaceEmoji(message, avatarContainer.getSubtitlePaint().getFontMetricsInt(), false);
+                message = Emoji.replaceEmoji(message, avatarContainer.getSubtitlePaint().getFontMetricsInt(), true);
             } else {
                 message = messageObject.messageText;
             }
@@ -1005,10 +1005,12 @@ public class MessageStatisticActivity extends BaseFragment implements Notificati
                         headerCell.setTopMargin(9);
                         headerCell.setPadding(0, 0, 0, AndroidUtilities.dp(8));
                         headerCell.setText(LocaleController.formatString("StatisticOverview", R.string.StatisticOverview));
+                        desu.inugram.helpers.theme.M3SectionsHelper.markMerged(headerCell, false, true);
                     } else {
                         headerCell.setTopMargin(11);
                         headerCell.setPadding(0, 0, 0, 0);
                         headerCell.setText(LocaleController.formatString("PublicShares", R.string.PublicShares));
+                        desu.inugram.helpers.theme.M3SectionsHelper.markMerged(headerCell, false, false);
                     }
                     break;
                 case 4:

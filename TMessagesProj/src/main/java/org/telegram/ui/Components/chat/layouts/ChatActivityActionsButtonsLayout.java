@@ -12,6 +12,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
+import android.widget.Space;
 import android.widget.TextView;
 
 import androidx.annotation.DrawableRes;
@@ -29,6 +30,7 @@ import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
 import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProvider;
 import org.telegram.ui.Components.chat.buttons.ChatActivityBlurredRoundButton;
 
+import desu.inugram.helpers.theme.NonIslandHelper;
 import me.vkryl.android.AnimatorUtils;
 import me.vkryl.android.animator.BoolAnimator;
 import me.vkryl.android.animator.FactorAnimator;
@@ -36,6 +38,7 @@ import me.vkryl.android.animator.FactorAnimator;
 @SuppressLint("ViewConstructor")
 public class ChatActivityActionsButtonsLayout extends LinearLayout {
     private final Theme.ResourcesProvider resourcesProvider;
+    private final boolean inu_flat = NonIslandHelper.chatElements();
 
     private final ButtonHolder replyButton = new ButtonHolder();
     private final ButtonHolder forwardButton = new ButtonHolder();
@@ -59,12 +62,27 @@ public class ChatActivityActionsButtonsLayout extends LinearLayout {
         forwardButton.button.setOnClickListener(v -> {});
         ScaleStateListAnimator.apply(forwardButton.button, .065f, 2f);
 
-        addTextView(replyButton, LocaleController.getString(R.string.Reply), R.drawable.input_reply, false);
+        if (desu.inugram.InuConfig.SELECTION_BOTTOM_NO_QUOTE.getValue()) {
+            addTextView(replyButton, LocaleController.getString("InuForwardNoQuote", R.string.InuForwardNoQuote), R.drawable.input_reply, false);
+        } else {
+            addTextView(replyButton, LocaleController.getString(R.string.Reply), R.drawable.input_reply, false);
+        }
         addTextView(forwardButton, LocaleController.getString(R.string.Forward), R.drawable.input_forward, true);
 
         setOrientation(HORIZONTAL);
         setClipChildren(false);
 
+        if (inu_flat) {
+            for (ButtonHolder holder : new ButtonHolder[] {replyButton, forwardButton}) {
+                holder.button.setBlurredBackgroundDrawable(null);
+                ScaleStateListAnimator.reset(holder.button);
+                ThemeBind.selectorBackground(holder.button, Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(100), 0, Theme.multAlpha(Theme.getColor(Theme.key_glass_defaultIcon, resourcesProvider), .15f)), null, ThemeBind.multAlpha(Theme.key_glass_defaultIcon, .15f), resourcesProvider);
+            }
+            addView(replyButton.button, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, 6f, 4f, 0f, 4f));
+            addView(new Space(context), LayoutHelper.createLinear(0, 0, 1f));
+            addView(forwardButton.button, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, 0f, 4f, 6f, 4f));
+            return;
+        }
         addView(replyButton.button, LayoutHelper.createLinear(0, 56, 1f, 1, 0, -1, 0));
         addView(forwardButton.button, LayoutHelper.createLinear(0, 56, 1f, -1, 0, 1, 0));
     }
@@ -151,6 +169,11 @@ public class ChatActivityActionsButtonsLayout extends LinearLayout {
 
     private void checkHolderPositionsAndVisibility(ButtonHolder holder) {
         final float visibility = totalVisibilityFactor * holder.visibilityAnimator.getFloatValue();
+        if (inu_flat) {
+            holder.button.setAlpha(visibility);
+            holder.button.setVisibility(visibility > 0 ? VISIBLE : INVISIBLE);
+            return;
+        }
         final float offsetY = -dp(54) * (1f - visibility);
         float offsetX = getMeasuredWidth() / 2f * (1f - AnimatorUtils.DECELERATE_INTERPOLATOR.getInterpolation(visibility));
         if (holder == replyButton) {

@@ -114,14 +114,7 @@ public class TranslateButton extends FrameLayout implements Theme.Colorable {
         menuView = new ImageView(context);
         menuView.setScaleType(ImageView.ScaleType.CENTER);
         menuView.setImageResource(R.drawable.msg_mini_customize);
-        menuView.setOnClickListener(e -> {
-            final TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
-            if (UserConfig.getInstance(currentAccount).isPremium() || chat != null && chat.autotranslation) {
-                onMenuClick();
-            } else {
-                onCloseClick();
-            }
-        });
+        menuView.setOnClickListener(e -> onMenuClick());
         addView(menuView, LayoutHelper.createFrame(30, 30, Gravity.RIGHT | Gravity.CENTER_VERTICAL, 0, 0, 7, 0));
 
         updateColors();
@@ -143,7 +136,9 @@ public class TranslateButton extends FrameLayout implements Theme.Colorable {
         appliedSelectorColor = selector;
         appliedCloseColor = close;
         textView.setTextColor(Theme.getColor(Theme.key_chat_addContact, resourcesProvider));
-        textView.setBackground(Theme.createInsetRoundRectDrawable(Theme.getColor(Theme.key_chat_addContact, resourcesProvider) & 0x19ffffff, dp(15), dp(3)));
+        textView.setBackground(desu.inugram.helpers.theme.NonIslandHelper.chatElements()
+            ? Theme.createSelectorDrawable(Theme.getColor(Theme.key_chat_addContact, resourcesProvider) & 0x19ffffff, Theme.RIPPLE_MASK_ALL)
+            : Theme.createInsetRoundRectDrawable(Theme.getColor(Theme.key_chat_addContact, resourcesProvider) & 0x19ffffff, dp(15), dp(3)));
         menuView.setBackground(Theme.createCircleSelectorDrawable(Theme.getColor(Theme.key_listSelector, resourcesProvider), 0, 0));
         menuView.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_chat_topPanelClose, resourcesProvider), PorterDuff.Mode.MULTIPLY));
         translateDrawable.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_chat_addContact, resourcesProvider), PorterDuff.Mode.MULTIPLY));
@@ -271,7 +266,7 @@ public class TranslateButton extends FrameLayout implements Theme.Colorable {
             swipeBackScroll.addView(new ActionBarPopupWindow.GapView(getContext(), resourcesProvider), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 8));
 
             List<String> systemAllLanguages = null;
-//        if ("system".equals(MessagesController.getInstance(currentAccount).translationsAutoEnabled)) {
+//        if ("system".equals(MessagesController.getInstance(currentAccount).config.translationsAutoEnabled.get())) {
 //            systemAllLanguages = TranslateLanguage.getAllLanguages();
 //        }
 
@@ -317,7 +312,11 @@ public class TranslateButton extends FrameLayout implements Theme.Colorable {
             popupLayout.getSwipeBack().openForeground(swipeBackIndex);
         });
 
-        if (UserConfig.getInstance(currentAccount).isPremium() && detectedLanguageNameAccusative != null) {
+        // entinyGram: the translate bar itself is no longer premium-gated (TranslateController
+        // .isFeatureAvailable), so its opt-out must not be either. Stock hid "Do not translate
+        // <language>" behind Premium, which left an unlocked non-premium user with a bar in every
+        // foreign-language chat and only the per-chat "Hide" to fight it, one chat at a time.
+        if (detectedLanguageNameAccusative != null) {
             final ActionBarMenuSubItem dontTranslateButton = new ActionBarMenuSubItem(getContext(), false, false, resourcesProvider);
             String text;
             if (accusative[0]) {
@@ -372,6 +371,19 @@ public class TranslateButton extends FrameLayout implements Theme.Colorable {
 
         popupLayout.addView(new ActionBarPopupWindow.GapView(getContext(), resourcesProvider), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 8));
 
+        if (desu.inugram.helpers.translate.engine.EntinyTranslate.isActive()) {
+            // entinyGram: a third-party provider handles translations — name it instead of
+            // showing the stock Cocoon branding.
+            final LinkSpanDrawable.LinksTextView providerButton = new LinkSpanDrawable.LinksTextView(getContext());
+            providerButton.setPadding(dp(13), dp(8.33f), dp(13), dp(8.33f));
+            providerButton.setDisablePaddingsOffsetY(true);
+            providerButton.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, resourcesProvider));
+            providerButton.setText(HintView2.cutInFancyHalfText(
+                LocaleController.formatString(R.string.InuPoweredByProvider, desu.inugram.helpers.translate.engine.EntinyTranslate.currentProviderName()),
+                providerButton.getPaint()));
+            providerButton.setBackground(Theme.createRadSelectorDrawable(Theme.getColor(Theme.key_listSelector, resourcesProvider), 0, 12));
+            popupLayout.addView(providerButton);
+        } else {
         final LinkSpanDrawable.LinksTextView cocoonButton = new LinkSpanDrawable.LinksTextView(getContext());
         cocoonButton.setPadding(dp(13), dp(8.33f), dp(13), dp(8.33f));
         cocoonButton.setDisablePaddingsOffsetY(true);
@@ -395,6 +407,7 @@ public class TranslateButton extends FrameLayout implements Theme.Colorable {
             showCocoonAlert(getContext(), resourcesProvider);
         });
         popupLayout.addView(cocoonButton);
+        }
 
         popupWindow.setPauseNotifications(true);
         popupWindow.setDismissAnimationDuration(220);
@@ -409,7 +422,6 @@ public class TranslateButton extends FrameLayout implements Theme.Colorable {
 
     public void updateText() {
         final TranslateController translateController = MessagesController.getInstance(currentAccount).getTranslateController();
-        final TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
         if (translateController.isTranslatingDialog(dialogId)) {
             String detectedLanguage = translateController.getDialogDetectedLanguage(dialogId);
             detectedLanguage = TranslateAlert2.languageName(detectedLanguage);
@@ -432,7 +444,7 @@ public class TranslateButton extends FrameLayout implements Theme.Colorable {
             }
             textView.setText(TextUtils.concat(translateIcon, " ", text));
         }
-        menuView.setImageResource(UserConfig.getInstance(currentAccount).isPremium() || chat != null && chat.autotranslation ? R.drawable.msg_mini_customize : R.drawable.msg_close);
+        menuView.setImageResource(R.drawable.msg_mini_customize);
     }
 
     public static void showCocoonAlert(Context context, Theme.ResourcesProvider resourcesProvider) {

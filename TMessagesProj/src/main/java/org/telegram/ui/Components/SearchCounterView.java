@@ -182,15 +182,20 @@ public class SearchCounterView extends View {
                     }
                 }
 
-                int countOldWidth = Math.max(AndroidUtilities.dp(12), (int) Math.ceil(textPaint.measureText(oldStr)));
-                int countNewWidth = Math.max(AndroidUtilities.dp(12), (int) Math.ceil(textPaint.measureText(newStr)));
+                SpannableStringBuilder stableString2 = null;
+                float newDesiredWidth = Math.max(Layout.getDesiredWidth(newSpannableStr, textPaint), Layout.getDesiredWidth(stableStr, textPaint));
+                if (countStartIndex > 0) {
+                    stableString2 = new SpannableStringBuilder(newStr);
+                    stableString2.setSpan(new EmptyStubSpan(), countStartIndex, newStr.length(), 0);
+                    newDesiredWidth = Math.max(newDesiredWidth, Layout.getDesiredWidth(stableString2, textPaint));
+                }
+                int countOldWidth = Math.max(AndroidUtilities.dp(12), (int) Math.ceil(Layout.getDesiredWidth(oldSpannableStr, textPaint)));
+                int countNewWidth = Math.max(AndroidUtilities.dp(12), (int) Math.ceil(newDesiredWidth));
                 countOldLayout = new StaticLayout(oldSpannableStr, textPaint, countOldWidth, Layout.Alignment.ALIGN_CENTER, 1.0f, 0.0f, false);
                 countAnimationStableLayout = new StaticLayout(stableStr, textPaint, countNewWidth, Layout.Alignment.ALIGN_CENTER, 1.0f, 0.0f, false);
                 countAnimationInLayout = new StaticLayout(newSpannableStr, textPaint, countNewWidth, Layout.Alignment.ALIGN_CENTER, 1.0f, 0.0f, false);
 
-                if (countStartIndex > 0) {
-                    SpannableStringBuilder stableString2 = new SpannableStringBuilder(newStr);
-                    stableString2.setSpan(new EmptyStubSpan(), countStartIndex, newStr.length(), 0);
+                if (stableString2 != null) {
                     countAnimationStableLayout2 = new StaticLayout(stableString2, textPaint, countNewWidth, Layout.Alignment.ALIGN_CENTER, 1.0f, 0.0f, false);
                 } else {
                     countAnimationStableLayout2 = null;

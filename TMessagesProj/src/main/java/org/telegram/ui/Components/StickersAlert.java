@@ -40,7 +40,7 @@ import android.transition.TransitionValues;
 import android.util.SparseArray;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -1123,6 +1123,8 @@ public class StickersAlert extends BottomSheet implements NotificationCenter.Not
         containerView.addView(optionsButton, LayoutHelper.createFrame(40, 40, Gravity.TOP | Gravity.RIGHT, 0, 5, 5, 0));
         optionsButton.addSubItem(1, R.drawable.msg_share, LocaleController.getString(R.string.StickersShare));
         optionsButton.addSubItem(2, R.drawable.msg_link, LocaleController.getString(R.string.CopyLink));
+        optionsButton.addSubItem(100, R.drawable.msg_retry, LocaleController.getString(R.string.InuRefreshStickerSet));
+        optionsButton.addSubItem(desu.inugram.helpers.StickerPackZipHelper.MENU_ID, R.drawable.msg_download, LocaleController.getString(R.string.InuDownloadStickerPackZip));
 
         optionsButton.setOnClickListener(v -> {
             checkOptions();
@@ -1424,6 +1426,10 @@ public class StickersAlert extends BottomSheet implements NotificationCenter.Not
                 dismiss();
                 MediaDataController.getInstance(currentAccount).toggleStickerSet(getContext(), stickerSet, 1, parentFragment, false, false);
             });
+        } else if (id == 100) {
+            desu.inugram.helpers.StickerSetHelper.refreshStickerSet(currentAccount, (FrameLayout) containerView, resourcesProvider, stickerSet, this::updateStickerSet);
+        } else if (id == desu.inugram.helpers.StickerPackZipHelper.MENU_ID) {
+            desu.inugram.helpers.StickerPackZipHelper.download(parentActivity != null ? parentActivity : parentFragment != null ? parentFragment.getParentActivity() : null, currentAccount, (FrameLayout) containerView, resourcesProvider, stickerSet);
         }
     }
 
@@ -2421,6 +2427,11 @@ public class StickersAlert extends BottomSheet implements NotificationCenter.Not
         optionsButton.postDelayed(() -> adapter.notifyDataSetChanged(), 200);
 //        optionsButton.animate().alpha(1f).start();
         pickerBottomLayout.setText(LocaleController.getString(R.string.EditStickers), true);
+    }
+
+    @Override
+    public boolean inu_canPredictiveBack() {
+        return inu_canPredictiveBack(StickersAlert.class) && !ContentPreviewViewer.getInstance().isVisible();
     }
 
     @Override

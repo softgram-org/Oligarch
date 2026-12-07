@@ -104,6 +104,10 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
     private int rotationTimeoutRow;
     private int rotationTimeoutInfoRow;
     private int deleteAllRow;
+    private int inu_importRow;
+    private int inu_pingAllRow = -1;
+    private int inu_deleteFailedRow = -1;
+    private ActionBarMenuItem inu_moreMenuItem;
 
     private ItemTouchHelper itemTouchHelper;
     private ActionBarMenuItem shareMenuItem;
@@ -490,6 +494,13 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
                 ConnectionsManager.setProxySettings(useProxySettings, SharedConfig.currentProxy.settings);
             } else if (position == proxyAddRow) {
                 presentFragment(new ProxySettingsActivity());
+            } else if (position == inu_importRow) {
+                desu.inugram.helpers.ProxyImportHelper.importFromClipboard(this);
+            } else if (position == inu_pingAllRow) {
+                desu.inugram.helpers.proxy.ProxyListToolsHelper.resetCheckTimes(proxyList);
+                updateRows(true);
+            } else if (position == inu_deleteFailedRow) {
+                desu.inugram.helpers.proxy.ProxyListToolsHelper.confirmDeleteFailed(this, proxyList, this::inu_onProxiesDeleted);
             } else if (position == deleteAllRow) {
                 AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
                 builder.setMessage(getString(R.string.DeleteAllProxiesConfirm));
@@ -524,6 +535,9 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
             }
             return false;
         });
+
+        inu_moreMenuItem = desu.inugram.helpers.proxy.ProxyListMenuHelper.create(simpleActionBar);
+        desu.inugram.helpers.proxy.ProxyListMenuHelper.update(inu_moreMenuItem, proxyList);
 
         SimpleActionBarMenu actionMode = simpleActionBar.createActionMode();
 
@@ -593,7 +607,16 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
                             listAdapter.clearSelected();
                         }
                         break;
+                    default:
+                        desu.inugram.helpers.proxy.ProxyListMenuHelper.handle(ProxyListActivity.this, id, proxyList, () -> updateRows(true), ProxyListActivity.this::inu_onProxiesDeleted);
+                        break;
                 }
+            }
+
+            @Override
+            public boolean canOpenMenu() {
+                desu.inugram.helpers.proxy.ProxyListMenuHelper.update(inu_moreMenuItem, proxyList);
+                return true;
             }
         });
 
@@ -674,15 +697,33 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
             proxyEndRow = -1;
         }
         proxyAddRow = rowCount++;
+        inu_importRow = rowCount++;
         proxyShadowRow = rowCount++;
+        inu_pingAllRow = desu.inugram.helpers.proxy.ProxyListToolsHelper.showPingAll(proxyList) ? rowCount++ : -1;
+        inu_deleteFailedRow = desu.inugram.helpers.proxy.ProxyListToolsHelper.showDeleteFailed(proxyList) ? rowCount++ : -1;
         if (proxyList.size() >= 10) {
             deleteAllRow = rowCount++;
         } else {
             deleteAllRow = -1;
         }
         checkProxyList();
+        desu.inugram.helpers.proxy.ProxyListMenuHelper.update(inu_moreMenuItem, proxyList);
         if (notify && listAdapter != null) {
             listAdapter.notifyDataSetChanged();
+        }
+    }
+
+    private void inu_onProxiesDeleted(boolean removedCurrent) {
+        if (removedCurrent) {
+            useProxySettings = false;
+        }
+        NotificationCenter.getGlobalInstance().removeObserver(ProxyListActivity.this, NotificationCenter.proxySettingsChanged);
+        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.proxySettingsChanged);
+        NotificationCenter.getGlobalInstance().addWeakObserver(ProxyListActivity.this, NotificationCenter.proxySettingsChanged);
+        updateRows(true);
+        if (listAdapter != null) {
+            listAdapter.notifyItemChanged(useProxyRow, ListAdapter.PAYLOAD_CHECKED_CHANGED);
+            listAdapter.clearSelected();
         }
     }
 
@@ -857,7 +898,14 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
                     TextSettingsCell textCell = (TextSettingsCell) holder.itemView;
                     ThemeBind.textColor(textCell.getTextView(), Theme.key_windowBackgroundWhiteBlackText);
                     if (position == proxyAddRow) {
-                        textCell.setText(getString(R.string.AddProxy), deleteAllRow != -1);
+                        textCell.setText(getString(R.string.AddProxy), true);
+                    } else if (position == inu_importRow) {
+                        textCell.setText(getString(R.string.InuProxyImportFromClipboard), deleteAllRow != -1);
+                    } else if (position == inu_pingAllRow) {
+                        textCell.setText(getString(R.string.InuPingAllProxies), inu_deleteFailedRow != -1 || deleteAllRow != -1);
+                    } else if (position == inu_deleteFailedRow) {
+                        ThemeBind.textColor(textCell.getTextView(), Theme.key_text_RedRegular);
+                        textCell.setText(getString(R.string.InuDeleteFailedProxies), deleteAllRow != -1);
                     } else if (position == deleteAllRow) {
                         ThemeBind.textColor(textCell.getTextView(), Theme.key_text_RedRegular);
                         textCell.setText(getString(R.string.DeleteAllProxies), false);
@@ -955,7 +1003,7 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
             int position = holder.getAdapterPosition();
-            return position == useProxyRow || position == rotationRow || position == proxyAddRow || position == deleteAllRow || position >= proxyStartRow && position < proxyEndRow;
+            return position == useProxyRow || position == rotationRow || position == proxyAddRow || position == inu_importRow || position == inu_pingAllRow || position == inu_deleteFailedRow || position == deleteAllRow || position >= proxyStartRow && position < proxyEndRow;
         }
 
         @Override
@@ -967,27 +1015,22 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
                     break;
                 case VIEW_TYPE_TEXT_SETTING:
                     view = new TextSettingsCell(mContext);
-                    ThemeBind.backgroundColor(view, Theme.key_windowBackgroundWhite);
                     break;
                 case VIEW_TYPE_HEADER:
                     view = new HeaderCell(mContext);
-                    ThemeBind.backgroundColor(view, Theme.key_windowBackgroundWhite);
                     break;
                 case VIEW_TYPE_TEXT_CHECK:
                     view = new TextCheckCell(mContext);
-                    ThemeBind.backgroundColor(view, Theme.key_windowBackgroundWhite);
                     break;
                 case VIEW_TYPE_INFO:
                     view = new TextInfoPrivacyCell(mContext);
                     break;
                 case VIEW_TYPE_SLIDE_CHOOSER:
                     view = new SlideChooseView(mContext);
-                    ThemeBind.backgroundColor(view, Theme.key_windowBackgroundWhite);
                     break;
                 case VIEW_TYPE_PROXY_DETAIL:
                 default:
                     view = new TextDetailProxyCell(mContext);
-                    ThemeBind.backgroundColor(view, Theme.key_windowBackgroundWhite);
                     break;
             }
             view.setLayoutParams(new RecyclerView.LayoutParams(RecyclerView.LayoutParams.MATCH_PARENT, RecyclerView.LayoutParams.WRAP_CONTENT));
@@ -1015,6 +1058,12 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
                 return -10;
             } else if (position == rotationTimeoutInfoRow) {
                 return -11;
+            } else if (position == inu_importRow) {
+                return -12;
+            } else if (position == inu_deleteFailedRow) {
+                return -13;
+            } else if (position == inu_pingAllRow) {
+                return -14;
             } else if (position >= proxyStartRow && position < proxyEndRow) {
                 return proxyList.get(position - proxyStartRow).hashCode();
             } else {
@@ -1026,7 +1075,7 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
         public int getItemViewType(int position) {
             if (position == useProxyShadowRow || position == proxyShadowRow) {
                 return VIEW_TYPE_SHADOW;
-            } else if (position == proxyAddRow || position == deleteAllRow) {
+            } else if (position == proxyAddRow || position == inu_importRow || position == inu_pingAllRow || position == inu_deleteFailedRow || position == deleteAllRow) {
                 return VIEW_TYPE_TEXT_SETTING;
             } else if (position == useProxyRow || position == rotationRow) {
                 return VIEW_TYPE_TEXT_CHECK;

@@ -77,7 +77,7 @@ public class ProfileBalanceView extends ProfileMusicView {
         canvas.translate(0, -dp(20) * ejectProgress);
         label.draw(canvas, 0, cy, textColor, 0.85f * alpha);
         canvas.translate(label.getWidth() + dp(4), 0);
-        final Drawable icon = hasProfileColor || isOnProfilePhoto() ? gramColorIcon : gramIcon;
+        final Drawable icon = (hasProfileColor || isOnProfilePhoto()) && !(isOnProfilePhoto() && desu.inugram.helpers.profile.ProfileHelper.useProfilePhotoGradientFade()) ? gramColorIcon : gramIcon;
         final int size = dp(13);
         icon.setBounds(0, (int) cy - size / 2, size, (int) cy - size / 2 + size);
         icon.setAlpha((int) (255 * alpha));

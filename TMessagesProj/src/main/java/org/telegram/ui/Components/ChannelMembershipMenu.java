@@ -49,6 +49,7 @@ public class ChannelMembershipMenu implements MenuOverlayHost {
 
     private boolean shown;
     private Runnable pendingAction;
+    public ItemOptions inu_options;
 
     /**
      * @param glassFactory the glass of the menu, made of {@code glassSource}: the pill's glass going over to the frosted one
@@ -80,6 +81,10 @@ public class ChannelMembershipMenu implements MenuOverlayHost {
     }
 
     public ChannelMembershipMenu add(int icon, CharSequence text, boolean destructive, Runnable action) {
+        if (inu_options != null) {
+            inu_options.add(icon, text, destructive, action);
+            return this;
+        }
         final ActionBarMenuSubItem row = new ActionBarMenuSubItem(source.getContext(), false, false, resourcesProvider);
         row.setPadding(dp(18), 0, dp(18), 0);
         row.setMinimumWidth(dp(232));
@@ -99,6 +104,10 @@ public class ChannelMembershipMenu implements MenuOverlayHost {
     }
 
     public void show() {
+        if (inu_options != null) {
+            inu_options.show();
+            return;
+        }
         if (isShowing() || !source.getContainer().isAttachedToWindow() || source.getContainer().getWidth() == 0) {
             return;
         }

@@ -1379,6 +1379,10 @@ public class GiftSheet extends BottomSheetWithRecyclerListView implements Notifi
 
             imageView = new BackupImageView(context);
             imageView.getImageReceiver().setAutoRepeat(0);
+            if (desu.inugram.helpers.profile.ProfileHelper.reduceMotion()) {
+                imageView.getImageReceiver().setAllowStartLottieAnimation(false);
+                imageView.getImageReceiver().setAllowStartAnimation(false);
+            }
             card.addView(imageView, imageViewLayoutParams = LayoutHelper.createFrame(80, 80, Gravity.CENTER, 0, 12, 0, 12));
 
             lockView = new PremiumLockIconView(context, PremiumLockIconView.TYPE_GIFT_LOCK, resourcesProvider);

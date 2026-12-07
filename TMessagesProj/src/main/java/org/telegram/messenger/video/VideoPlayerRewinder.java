@@ -222,8 +222,6 @@ public class VideoPlayerRewinder {
                 } else {
                     seekTo(rewindBackSeekPlayerPosition, false);
                 }
-            } else {
-                seekTo(getCurrentPosition(), false);
             }
             setPlaybackSpeed(playSpeed);
         }

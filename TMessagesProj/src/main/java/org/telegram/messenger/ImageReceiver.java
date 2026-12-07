@@ -326,6 +326,8 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
     private final int[] roundRadius = new int[4];
     private int[] emptyRoundRadius;
     private boolean isRoundRect = true;
+    public boolean inu_isAvatarImage = false;
+    public boolean inu_isForumAvatar = false;
     private Object mark;
 
     private Paint roundPaint;
@@ -425,6 +427,8 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
     }
 
     public void setForUserOrChat(TLObject object, Drawable avatarDrawable, Object parentObject, boolean animationEnabled, int vectorType, boolean big) {
+        inu_isAvatarImage = true;
+        inu_isForumAvatar = object instanceof TLRPC.Chat && ((TLRPC.Chat) object).forum;
         if (parentObject == null) {
             parentObject = object;
         }
@@ -449,7 +453,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                         }
                     }
                 }
-                if (vectorImageMarkup == null && animationEnabled && MessagesController.getInstance(currentAccount).isPremiumUser(user) && user.photo.has_video && LiteMode.isEnabled(LiteMode.FLAG_AUTOPLAY_VIDEOS)) {
+                if (vectorImageMarkup == null && animationEnabled && !desu.inugram.InuConfig.DISABLE_ANIMATED_AVATARS.getValue() && MessagesController.getInstance(currentAccount).isPremiumUser(user) && user.photo.has_video && LiteMode.isEnabled(LiteMode.FLAG_AUTOPLAY_VIDEOS)) {
                     final TLRPC.UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(user.id);
                     if (userFull == null) {
                         MessagesController.getInstance(currentAccount).loadFullUser(user, currentGuid, false);
@@ -501,6 +505,9 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                 setImage(videoLocation, "avatar", location, filter, null, null, strippedBitmap, 0, null, parentObject, 0);
                 animatedFileDrawableRepeatMaxCount = 3;
             } else {
+                if (desu.inugram.InuConfig.DISABLE_ANIMATED_AVATARS.getValue() && currentMediaLocation != null) {
+                    setImageBitmap((Drawable) null);
+                }
                 if (strippedBitmap != null) {
                     setImage(location, filter, strippedBitmap, null, parentObject, 0);
                 } else if (hasStripped) {
@@ -570,6 +577,9 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
     }
 
     public void setImage(ImageLocation mediaLocation, String mediaFilter, ImageLocation imageLocation, String imageFilter, ImageLocation thumbLocation, String thumbFilter, Drawable thumb, long size, String ext, Object parentObject, int cacheType) {
+        if (parentObject instanceof MessageObject) {
+            currentAccount = ((MessageObject) parentObject).currentAccount;
+        }
         if (allowLoadingOnAttachedOnly && !attachedToWindow) {
             if (setImageBackup == null) {
                 setImageBackup = new SetImageBackup();
@@ -1407,10 +1417,12 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                         if (isRoundRect && useRoundRadius) {
                             try {
                                 if (canvas != null) {
-                                    if (roundRadius[0] == 0) {
+                                    final int maxR = (int) (Math.min(roundRect.width(), roundRect.height()) / 2f);
+                                    final int inu_r = inu_isAvatarImage ? desu.inugram.helpers.theme.AvatarShapeHelper.resolveAvatarRadius(roundRadius[0], maxR, inu_isForumAvatar) : roundRadius[0];
+                                    if (inu_r == 0) {
                                         canvas.drawRect(roundRect, roundPaint);
                                     } else {
-                                        canvas.drawRoundRect(roundRect, roundRadius[0], roundRadius[0], roundPaint);
+                                        canvas.drawRoundRect(roundRect, inu_r, inu_r, roundPaint);
                                     }
                                 }
                             } catch (Exception e) {
@@ -1517,7 +1529,9 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                         if (isRoundRect && useRoundRadius) {
                             try {
                                 if (canvas != null) {
-                                    if (roundRadius[0] == 0) {
+                                    final int maxR = (int) (Math.min(roundRect.width(), roundRect.height()) / 2f);
+                                    final int inu_r = inu_isAvatarImage ? desu.inugram.helpers.theme.AvatarShapeHelper.resolveAvatarRadius(roundRadius[0], maxR, inu_isForumAvatar) : roundRadius[0];
+                                    if (inu_r == 0) {
                                         if (reactionLastFrame) {
                                             AndroidUtilities.rectTmp.set(roundRect);
                                             AndroidUtilities.rectTmp.inset(-(drawRegion.width() * ReactionLastFrame.LAST_FRAME_SCALE - drawRegion.width()) / 2f, -(drawRegion.height() * ReactionLastFrame.LAST_FRAME_SCALE - drawRegion.height()) / 2f);
@@ -1526,7 +1540,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                                             canvas.drawRect(roundRect, roundPaint);
                                         }
                                     } else {
-                                        canvas.drawRoundRect(roundRect, roundRadius[0], roundRadius[0], roundPaint);
+                                        canvas.drawRoundRect(roundRect, inu_r, inu_r, roundPaint);
                                     }
                                 }
                             } catch (Exception e) {

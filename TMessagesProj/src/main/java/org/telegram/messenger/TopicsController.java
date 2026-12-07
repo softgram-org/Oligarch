@@ -282,6 +282,7 @@ public class TopicsController extends BaseController {
                     deletedTopics.add((long) newTopic.id);
                     continue;
                 }
+                desu.inugram.helpers.security.GhostHelper.preserveTopicRead(currentAccount, -chatId, newTopic);
                 if (!topicsMap.containsKey(newTopic.id)) {
                     if (messagesMap != null) {
                         newTopic.topMessage = messagesMap.get(newTopic.top_message);
@@ -704,6 +705,7 @@ public class TopicsController extends BaseController {
             if (mentionsUnread >= 0) {
                 topic.unread_mentions_count = mentionsUnread;
             }
+            desu.inugram.helpers.security.GhostHelper.preserveTopicRead(currentAccount, -chatId, topic);
             sortTopics(chatId);
         }
     }
@@ -768,7 +770,7 @@ public class TopicsController extends BaseController {
             for (int i = 0; i < topics.size(); i++) {
                 TLRPC.TL_forumTopic topic = topics.get(i);
                 countsTmp[0] += topic.unread_count > 0 ? 1 : 0;
-                countsTmp[1] += topic.unread_mentions_count > 0 ? 1 : 0;
+                countsTmp[1] += desu.inugram.helpers.security.GhostHelper.effectiveMentions(topic) > 0 ? 1 : 0;
                 countsTmp[2] += topic.unread_reactions_count > 0 ? 1 : 0;
                 if (!getMessagesController().isDialogMuted(-chatId, topic.id)) {
                     countsTmp[3] += topic.unread_count;
@@ -1226,6 +1228,7 @@ public class TopicsController extends BaseController {
                         if (update.totalMessagesCount > 0) {
                             topic.totalMessagesCount = update.totalMessagesCount;
                         }
+                        desu.inugram.helpers.security.GhostHelper.preserveTopicRead(currentAccount, update.dialogId, topic);
                         changedDialogs.add(-update.dialogId);
                     }
                     if (topic != null && update.checkForDelete) {

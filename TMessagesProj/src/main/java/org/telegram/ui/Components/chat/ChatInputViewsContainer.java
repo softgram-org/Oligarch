@@ -56,6 +56,8 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         fadeView = new View(context) {
             @Override
             protected void dispatchDraw(@NonNull Canvas canvas) {
+                if (desu.inugram.helpers.chat.ChatHelper.shouldHideFadeView()) return;
+                if (desu.inugram.helpers.theme.NonIslandHelper.chatElements()) return;
                 if (backgroundWithFadeDrawable != null) {
                     backgroundWithFadeDrawable.draw(canvas);
                 }
@@ -88,6 +90,10 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
     private BlurredBackgroundDrawable underKeyboardBackgroundDrawable;
     public void setInputIslandBubbleDrawable(BlurredBackgroundDrawable drawable) {
         blurredBackgroundDrawable = drawable;
+        if (desu.inugram.helpers.theme.NonIslandHelper.chatElements()) {
+            blurredBackgroundDrawable.setStrokeWidth(0, 0);
+            return;
+        };
         blurredBackgroundDrawable.setPadding(dp(7));
         blurredBackgroundDrawable.setRadius(dp(INPUT_BUBBLE_RADIUS));
     }
@@ -95,7 +101,8 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
     public void setUnderKeyboardBackgroundDrawable(BlurredBackgroundDrawable drawable) {
         underKeyboardBackgroundDrawable = drawable;
         underKeyboardBackgroundDrawable.enableInAppKeyboardOptimization();
-        underKeyboardBackgroundDrawable.setRadius(dp(INPUT_KEYBOARD_RADIUS), dp(INPUT_KEYBOARD_RADIUS), 0, 0);
+        final int topRadius = desu.inugram.helpers.theme.NonIslandHelper.chatElements() ? 0 : dp(INPUT_KEYBOARD_RADIUS);
+        underKeyboardBackgroundDrawable.setRadius(topRadius, topRadius, 0, 0);
         underKeyboardBackgroundDrawable.setThickness(dp(32));
         underKeyboardBackgroundDrawable.setIntensity(0.4f);
     }
@@ -193,7 +200,8 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
                     rightBottomRadius = bottomRight == null ? 0 : bottomRight.getRadius();
                 }
             }
-            underKeyboardBackgroundDrawable.setRadius(dp(INPUT_KEYBOARD_RADIUS), dp(INPUT_KEYBOARD_RADIUS), rightBottomRadius, leftBottomRadius, true);
+            final int topRadius = desu.inugram.helpers.theme.NonIslandHelper.chatElements() ? 0 : dp(INPUT_KEYBOARD_RADIUS);
+            underKeyboardBackgroundDrawable.setRadius(topRadius, topRadius, rightBottomRadius, leftBottomRadius, true);
         }
     }
 
@@ -283,21 +291,35 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         );
         tmpRect.inset(0, -dp(7));
         tmpRect.offset(0, blurTop + (int) bubbleInputTranlationY);
-
-        blurredBackgroundDrawable.setBounds(tmpRect);
-        if (drawInputBackground)
-            blurredBackgroundDrawable.draw(canvas);
-        if (dictationDrawer != null && drawInputBackground) { // [DICTATION] glow above the island's glass, under its content
-            dictationDrawer.draw(canvas, blurredBackgroundDrawable.getPaddedBounds());
-        }
-        if (voiceRimDrawer != null && drawInputBackground) { // [VOICE-RIM-WAVES] the same slot: above the glass, under the content
-            voiceRimDrawer.draw(canvas, blurredBackgroundDrawable.getPaddedBounds());
-        }
-        if (aiGlowDrawer != null && drawInputBackground) { // [AI-ALWAYS]
-            aiGlowDrawer.draw(canvas, blurredBackgroundDrawable.getPaddedBounds());
+        final boolean nonIsland = desu.inugram.helpers.theme.NonIslandHelper.chatElements();
+        final boolean hasBar = inputBubbleHeight > 0;
+        if (nonIsland && hasBar) {
+            tmpRect.top += dp(16);
+            tmpRect.bottom = getMeasuredHeight();
+            tmpRect.left = 0;
+            tmpRect.right = getMeasuredWidth();
         }
 
-        if (needDrawInAppKeyboard) {
+        if (!nonIsland || hasBar) {
+            blurredBackgroundDrawable.setBounds(tmpRect);
+            if (drawInputBackground)
+                blurredBackgroundDrawable.draw(canvas);
+            if (dictationDrawer != null && drawInputBackground) { // [DICTATION] glow above the island's glass, under its content
+                dictationDrawer.draw(canvas, blurredBackgroundDrawable.getPaddedBounds());
+            }
+            if (voiceRimDrawer != null && drawInputBackground) { // [VOICE-RIM-WAVES] the same slot: above the glass, under the content
+                voiceRimDrawer.draw(canvas, blurredBackgroundDrawable.getPaddedBounds());
+            }
+            if (aiGlowDrawer != null && drawInputBackground) { // [AI-ALWAYS]
+                aiGlowDrawer.draw(canvas, blurredBackgroundDrawable.getPaddedBounds());
+            }
+        }
+
+        // in non-island mode the bubble bg also covers the under-keyboard area, but
+        // only when fully opaque — when the bar fades out (e.g. selection mode + open
+        // stickers panel) we need the under-keyboard bg as fallback.
+        final boolean bubbleCoversKeyboard = nonIsland && hasBar && blurredBackgroundDrawable.getAlpha() == 255;
+        if (needDrawInAppKeyboard && !bubbleCoversKeyboard) {
             underKeyboardBackgroundDrawable.draw(canvas);
         }
 

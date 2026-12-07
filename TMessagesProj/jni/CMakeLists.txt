@@ -152,13 +152,13 @@ target_include_directories(tgnet PUBLIC
 # tgnet's sessions in engine mode (tgnet/EngineHost.h), chosen by the debug switch SharedConfig.mtprotoRustEngine.
 add_library(tgrust STATIC IMPORTED)
 set_target_properties(tgrust PROPERTIES
-        IMPORTED_LOCATION ${CMAKE_HOME_DIRECTORY}/prebuild/lib/${ANDROID_ABI}/libtgrust.a)
+        IMPORTED_LOCATION ${INU_RUST_BUNDLE_DIR}/lib/${ANDROID_ABI}/libtgrust.a)
 target_link_libraries(tgnet
         crypto
         tgrust)
 
 # Wallet Engine: the generated UniFFI C++20 wrapper over its scaffolding in tgrust.
-set(WALLET_ENGINE_INCLUDE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/prebuild/include/wallet-engine)
+set(WALLET_ENGINE_INCLUDE_DIR ${INU_RUST_BUNDLE_DIR}/include/wallet-engine)
 
 add_library(wallet_engine_cpp STATIC
         ${WALLET_ENGINE_INCLUDE_DIR}/wallet_engine.cpp

@@ -40,7 +40,7 @@ import android.text.style.StrikethroughSpan;
 import android.text.style.URLSpan;
 import android.util.StateSet;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.SoundEffectConstants;
 import android.widget.Toast;
@@ -217,7 +217,9 @@ class ChatMessagePoll {
                         Theme.chat_replyNamePaint, maxWidth - dp(30), Layout.Alignment.ALIGN_NORMAL, 1.0f, 0.0f, false);
                 cell.explanationLayout = new MessageObject.TextLayoutBlocks(messageObject, currentExplanation, Theme.chat_quoteTextPaint, explanationWidth - dp(11));
                 explanationHeight = cell.explanationLayout.textHeight() + dp(26 + 8 + 3) + (explanationContentHeight > 0 ? explanationContentHeight + dp(8 + 6) : 0);
-                cell.animatedEmojiPollExplanation = AnimatedEmojiSpan.update(AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES, cell, false, cell.animatedEmojiPollExplanation, cell.explanationLayout.textLayoutBlocks);
+                if (cell.imageReceiversAttachState) {
+                    cell.animatedEmojiPollExplanation = AnimatedEmojiSpan.update(AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES, cell, false, cell.animatedEmojiPollExplanation, cell.explanationLayout.textLayoutBlocks);
+                }
             }
         } else {
             TLRPC.TL_messageMediaToDo media = (TLRPC.TL_messageMediaToDo) m;
@@ -2015,7 +2017,7 @@ class ChatMessagePoll {
 
             cell.instantButtonRect.set(textX, instantY, textX + cell.instantWidth, instantY + dp(44));
             if (cell.selectorDrawable[0] != null && cell.selectorDrawableMaskType[0] == 2) {
-                cell.selectorDrawable[0].setBounds(textX - dp(instantViewTouchesBottom ? 6 : 0), instantY, textX + cell.instantWidth, instantY + dp(44));
+                cell.selectorDrawable[0].setBounds(textX - dp(instantViewTouchesBottom && desu.inugram.InuConfig.BUBBLE_TAILS.getValue() ? 6 : 0), instantY, textX + cell.instantWidth, instantY + dp(44));
                 cell.selectorDrawable[0].draw(canvas);
             }
             if (cell.currentMessageObject.isPoll() && instantButtonDrawable != null) {

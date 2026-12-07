@@ -55,7 +55,7 @@ import android.util.SparseArray;
 import android.util.SparseIntArray;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.VelocityTracker;
 import android.view.View;
@@ -165,6 +165,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+import desu.inugram.InuConfig;
 import me.vkryl.android.animator.BoolAnimator;
 import me.vkryl.android.animator.FactorAnimator;
 import me.vkryl.core.BitwiseUtils;
@@ -551,6 +552,8 @@ public class EmojiView extends FrameLayout implements
 
         void onDrag(int offset);
     }
+
+    public ContentPreviewViewer.ContentPreviewViewerDelegate getContentPreviewViewerDelegate() { return contentPreviewViewerDelegate; }
 
     private ContentPreviewViewer.ContentPreviewViewerDelegate contentPreviewViewerDelegate = new ContentPreviewViewer.ContentPreviewViewerDelegate() {
         @Override
@@ -2584,7 +2587,7 @@ public class EmojiView extends FrameLayout implements
         pager = new ViewPager(context) {
             @Override
             public boolean onInterceptTouchEvent(MotionEvent ev) {
-                if (ignorePagerScroll) {
+                if (ignorePagerScroll || isFakeDragging()) {
                     return false;
                 }
                 if (getParent() != null) {
@@ -3937,7 +3940,8 @@ public class EmojiView extends FrameLayout implements
         private float lockT;
         private Boolean lockShow;
         private ValueAnimator lockAnimator;
-        private void updateLock(boolean show, boolean animated) {
+        private void updateLock(boolean inu_show, boolean animated) {
+            final boolean show = inu_show && !desu.inugram.InuConfig.HIDE_EMOJI_PREMIUM_UPSELL.getValue();
             if (lockAnimator != null) {
                 lockAnimator.cancel();
                 lockAnimator = null;
@@ -4324,7 +4328,8 @@ public class EmojiView extends FrameLayout implements
 
         private int currentButtonState;
         private AnimatorSet stateAnimator;
-        public void updateState(int state, boolean animated) {
+        public void updateState(int inu_state, boolean animated) {
+            final int state = (inu_state == BUTTON_STATE_LOCKED && desu.inugram.InuConfig.HIDE_EMOJI_PREMIUM_UPSELL.getValue()) ? BUTTON_STATE_EMPTY : inu_state;
             if ((state == BUTTON_STATE_EMPTY) != (currentButtonState == BUTTON_STATE_EMPTY)) {
                 requestLayout();
             }
@@ -6346,6 +6351,7 @@ public class EmojiView extends FrameLayout implements
             colorPickerView.dismiss();
         }
         ContentPreviewViewer.getInstance().clearDelegate(contentPreviewViewerDelegate);
+        onDestroy();
     }
 
     private void checkDocuments(boolean isGif) {
@@ -7067,6 +7073,11 @@ public class EmojiView extends FrameLayout implements
                             ((ChatActivity) fragment).openAttachMenuForCreatingSticker();
                         }
                     });
+                    containerLayout.setOnLongClickListener(v -> {
+                        InuConfig.MINIMIZE_STICKERS_CREATOR.toggle();
+                        checkDocuments(false);
+                        return true;
+                    });
 
                     final ImageView icon = new ImageView(context);
                     icon.setImageResource(R.drawable.menu_sticker_add);
@@ -7161,6 +7172,17 @@ public class EmojiView extends FrameLayout implements
                             }
                         } else if (object == recentStickers) {
                             cell.setText(getString(R.string.RecentStickers), R.drawable.msg_close, getString(R.string.ClearRecentStickersAlertTitle));
+                            if (InuConfig.MINIMIZE_STICKERS_CREATOR.getValue()) {
+                                cell.setCreate(v -> {
+                                    if (fragment instanceof ChatActivity) {
+                                        ((ChatActivity) fragment).openAttachMenuForCreatingSticker();
+                                    }
+                                }, v -> {
+                                    InuConfig.MINIMIZE_STICKERS_CREATOR.toggle();
+                                    checkDocuments(false);
+                                    return true;
+                                });
+                            }
                         } else if (object == favouriteStickers) {
                             cell.setText(getString(R.string.FavoriteStickers), 0);
                         } else if (object == premiumStickers) {

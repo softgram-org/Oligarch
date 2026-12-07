@@ -26,7 +26,7 @@ import android.text.TextWatcher;
 import android.text.method.PasswordTransformationMethod;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
@@ -274,6 +274,7 @@ public class TwoStepVerificationActivity extends BaseFragment implements Notific
         passwordEditText.setBackground(null);
         passwordEditText.setSingleLine(true);
         passwordEditText.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        desu.inugram.helpers.InuUtils.setAutofillHint(passwordEditText, View.AUTOFILL_HINT_PASSWORD);
         passwordEditText.setTransformationMethod(PasswordTransformationMethod.getInstance());
         passwordEditText.setTypeface(Typeface.DEFAULT);
         ThemeBind.cursorColor(passwordEditText, Theme.key_windowBackgroundWhiteInputFieldActivated);
@@ -1282,6 +1283,7 @@ public class TwoStepVerificationActivity extends BaseFragment implements Notific
         if (otherwiseReloginDays >= 0) {
             final Bundle args = new Bundle();
             args.putBoolean("afterSignup", true);
+            desu.inugram.helpers.dialogs.DrawerHelper.ensureSetup(getParentLayout());
             MainTabsActivity mainTabsActivity = new MainTabsActivity();
             mainTabsActivity.prepareDialogsActivity(args);
             presentFragment(mainTabsActivity, true);

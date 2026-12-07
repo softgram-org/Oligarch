@@ -220,6 +220,8 @@ public class EditTextBoldCursor extends EditTextEffects {
             setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         }
         init();
+        desu.inugram.helpers.TextClassifierHelper.configure(this);
+        desu.inugram.helpers.SafeEditableHelper.install(this);
     }
 
     public void useAnimatedTextDrawable() {
@@ -326,6 +328,7 @@ public class EditTextBoldCursor extends EditTextEffects {
     @TargetApi(Build.VERSION_CODES.O)
     @Override
     public int getAutofillType() {
+        if (getAutofillHints() != null) return super.getAutofillType();
         return AUTOFILL_TYPE_NONE;
     }
 
@@ -1316,8 +1319,10 @@ public class EditTextBoldCursor extends EditTextEffects {
             };
             callback.onCreateActionMode(floatingActionMode, floatingActionMode.getMenu());
             extendActionMode(floatingActionMode, floatingActionMode.getMenu());
-            floatingActionMode.invalidate();
-            getViewTreeObserver().addOnPreDrawListener(floatingToolbarPreDrawListener);
+            if (!desu.inugram.ui.FormattingPopup.tryHandle(this, floatingActionMode.getMenu())) {
+                floatingActionMode.invalidate();
+                getViewTreeObserver().addOnPreDrawListener(floatingToolbarPreDrawListener);
+            }
             invalidate();
             return floatingActionMode;
         } else {

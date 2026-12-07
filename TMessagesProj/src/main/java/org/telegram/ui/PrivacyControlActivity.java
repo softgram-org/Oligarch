@@ -959,6 +959,7 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
                 Collections.sort(currentPlus);
                 if (!initialPlus.equals(currentPlus)) {
                     done[0] = false;
+                    desu.inugram.helpers.security.ParanoiaHelper.restorePrivacyExceptions(currentAccount, ContactsController.PRIVACY_RULES_TYPE_NO_PAID_MESSAGES, currentPlus, currentMinus);
                     TL_account.setPrivacy req = new TL_account.setPrivacy();
                     req.key = new TLRPC.TL_inputPrivacyKeyNoPaidMessages();
                     req.rules.add(new TLRPC.TL_inputPrivacyValueAllowContacts());
@@ -982,6 +983,7 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
                         req.rules.add(usersRule);
                         req.rules.add(chatsRule);
                     }
+                    desu.inugram.helpers.security.ParanoiaHelper.stripPrivacyExceptions(currentAccount, currentPlus, currentMinus);
                     getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                         if (error == null) {
                             final TL_account.privacyRules privacyRules = (TL_account.privacyRules) response;
@@ -1098,6 +1100,7 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
         } else {
             req.key = new TLRPC.TL_inputPrivacyKeyStatusTimestamp();
         }
+        desu.inugram.helpers.security.ParanoiaHelper.restorePrivacyExceptions(currentAccount, rulesType, currentPlus, currentMinus);
         if (currentType != 0 && currentPlus.size() > 0) {
             TLRPC.TL_inputPrivacyValueAllowUsers usersRule = new TLRPC.TL_inputPrivacyValueAllowUsers();
             TLRPC.TL_inputPrivacyValueAllowChatParticipants chatsRule = new TLRPC.TL_inputPrivacyValueAllowChatParticipants();
@@ -1138,6 +1141,7 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
             req.rules.add(usersRule);
             req.rules.add(chatsRule);
         }
+        desu.inugram.helpers.security.ParanoiaHelper.stripPrivacyExceptions(currentAccount, currentPlus, currentMinus);
         if (currentType == TYPE_EVERYBODY) {
             req.rules.add(new TLRPC.TL_inputPrivacyValueAllowAll());
         } else if (currentType == TYPE_NOBODY) {
@@ -2218,7 +2222,7 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
                                 radioCell.setText(LocaleController.getString(R.string.LastSeenContacts), currentType == TYPE_CONTACTS, nobodyRow != -1 || payRow != -1);
                             }
                         } else if (position == payRow) {
-                            if (rulesType == PRIVACY_RULES_TYPE_MESSAGES && !getUserConfig().isPremium()/* || rulesType == PRIVACY_RULES_TYPE_MESSAGES && !getMessagesController().newNoncontactPeersRequirePremiumWithoutOwnpremium && !getUserConfig().isPremium()*/) {
+                            if (rulesType == PRIVACY_RULES_TYPE_MESSAGES && !getUserConfig().isPremium()/* || rulesType == PRIVACY_RULES_TYPE_MESSAGES && !getMessagesController().config.newNoncontactPeersRequirePremiumWithoutOwnpremium.get() && !getUserConfig().isPremium()*/) {
                                 radioCell.setRadioIcon(getContext().getResources().getDrawable(R.drawable.mini_switch_lock).mutate());
                             }
                             radioCell.setText(getString(R.string.PrivateMessagesChargePrice), currentType == TYPE_PAY, false);

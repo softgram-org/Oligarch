@@ -21,7 +21,7 @@ import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.text.SpannableStringBuilder;
 import android.text.TextPaint;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
@@ -97,6 +97,11 @@ public class StoriesUtilities {
     private final static RectF rectTmp = new RectF();
 
     public static void drawAvatarWithStory(long dialogId, Canvas canvas, ImageReceiver avatarImage, AvatarStoryParams params) {
+        if (desu.inugram.InuConfig.HIDE_STORY_AVATARS.getValue()) {
+            avatarImage.setImageCoords(params.originalAvatarRect);
+            avatarImage.draw(canvas);
+            return;
+        }
         StoriesController storiesController = MessagesController.getInstance(UserConfig.selectedAccount).getStoriesController();
         boolean hasStories = storiesController.hasStories(dialogId);
         drawAvatarWithStory(dialogId, canvas, avatarImage, UserConfig.getInstance(UserConfig.selectedAccount).getClientUserId() != dialogId && hasStories, params);
@@ -664,10 +669,12 @@ public class StoriesUtilities {
     private static final RectF forumRect = new RectF();
 
     private static void drawCircleInternal(Canvas canvas, View view, AvatarStoryParams params, Paint paint, boolean isForum) {
-        if (isForum) {
+        boolean inu_treatForum = isForum && !desu.inugram.InuConfig.UNIFIED_AVATAR_RADIUS.getValue();
+        if (inu_treatForum || desu.inugram.InuConfig.AVATAR_CORNERS.getValue() < 28.0f) {
+            float r = inu_treatForum ? dp(18) : desu.inugram.helpers.theme.AvatarShapeHelper.resolveRadius((int) (rectTmp.height() / 2f), (int) (rectTmp.height() / 2f));
             forumRect.set(rectTmp);
             forumRect.inset(dp(0.5f), dp(0.5f));
-            canvas.drawRoundRect(forumRect, dp(18), dp(18), paint);
+            canvas.drawRoundRect(forumRect, r, r, paint);
             return;
         }
         if (params.progressToArc == 0) {
@@ -683,8 +690,9 @@ public class StoriesUtilities {
     private static final Path forumSegmentPath = new Path();
 
     private static void drawSegment(Canvas canvas, RectF rectTmp, Paint paint, float startAngle, float endAngle, AvatarStoryParams params, boolean isForum) {
-        if (isForum) {
-            float r = rectTmp.height() * 0.32f;
+        boolean inu_treatForum = isForum && !desu.inugram.InuConfig.UNIFIED_AVATAR_RADIUS.getValue();
+        if (inu_treatForum || desu.inugram.InuConfig.AVATAR_CORNERS.getValue() < 28.0f) {
+            float r = inu_treatForum ? rectTmp.height() * 0.32f : desu.inugram.helpers.theme.AvatarShapeHelper.resolveRadius((int) (rectTmp.height() / 2f), (int) (rectTmp.height() / 2f));
             float rotateAngle = (((int)(startAngle)) / 90) * 90 + 90;
             float pathAngleStart = -199 + rotateAngle;
             float percentFrom = (startAngle - pathAngleStart) / 360;
@@ -1292,6 +1300,9 @@ public class StoriesUtilities {
         }
 
         public boolean checkOnTouchEvent(MotionEvent event, View view) {
+            if (desu.inugram.InuConfig.HIDE_STORY_AVATARS.getValue()) {
+                return false;
+            }
             child = view;
             StoriesController storiesController = MessagesController.getInstance(UserConfig.selectedAccount).getStoriesController();
             if (event.getAction() == MotionEvent.ACTION_DOWN && originalAvatarRect.contains(event.getX(), event.getY())) {

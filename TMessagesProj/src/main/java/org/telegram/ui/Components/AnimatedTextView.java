@@ -228,6 +228,7 @@ public class AnimatedTextView extends View {
             this.startFromEnd = startFromEnd;
             this.enforceByLetter = enforceByLetter;
             this.startEndDiff = startEndDiff;
+            desu.inugram.helpers.font.FontHelper.applyDefaultFont(textPaint);
         }
 
         public void setAllowCancel(boolean allowCancel) {

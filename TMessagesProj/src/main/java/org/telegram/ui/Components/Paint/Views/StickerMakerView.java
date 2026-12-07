@@ -785,8 +785,14 @@ public class StickerMakerView extends FrameLayout implements NotificationCenter.
 
     private Bitmap createSmoothEdgesSegmentedImage(int x, int y, Bitmap inputBitmap, boolean full) {
         Bitmap srcBitmap = getSourceBitmap();
-        if (inputBitmap == null || inputBitmap.isRecycled() || srcBitmap == null) {
+        if (inputBitmap == null || inputBitmap.isRecycled() || srcBitmap == null || srcBitmap.isRecycled()) {
             return null;
+        }
+        if (full) {
+            // A completed brush edit already contains its final colors and alpha.
+            Bitmap result = Bitmap.createBitmap(srcBitmap.getWidth(), srcBitmap.getHeight(), Bitmap.Config.ARGB_8888);
+            new Canvas(result).drawBitmap(inputBitmap, null, new Rect(0, 0, result.getWidth(), result.getHeight()), new Paint(Paint.FILTER_BITMAP_FLAG));
+            return result;
         }
         Paint bitmapPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         Bitmap bluredBitmap = Bitmap.createBitmap(srcBitmap.getWidth(), srcBitmap.getHeight(), Bitmap.Config.ARGB_8888);
@@ -831,7 +837,7 @@ public class StickerMakerView extends FrameLayout implements NotificationCenter.
             final ArrayList<SegmentedObject> finalObjects = new ArrayList<>();
 
             Utilities.themeQueue.postRunnable(() -> {
-                if (sourceBitmap == null || segmentingLoaded) return;
+                if (sourceBitmap == null || sourceBitmap.isRecycled() || segmentingLoaded) return;
                 Matrix matrix = new Matrix();
                 matrix.postScale(1f / sourceBitmap.getWidth(), 1f / sourceBitmap.getHeight());
                 matrix.postTranslate(-.5f, -.5f);
@@ -930,19 +936,27 @@ public class StickerMakerView extends FrameLayout implements NotificationCenter.
 
     private void segment(Bitmap bitmap, int orientation, Utilities.Callback<List<SubjectMock>> whenDone, Utilities.Callback<SegmentedObject> whenEmpty) {
         segmentingLoading = true;
-        SubjectSegmenter segmenter = SubjectSegmentation.getClient(
-            new SubjectSegmenterOptions.Builder()
-                .enableMultipleSubjects(
-                    new SubjectSegmenterOptions.SubjectResultOptions.Builder()
-                        .enableSubjectBitmap()
-                        .build()
-                )
-                .build()
-        );
         if (EmuDetector.with(getContext()).detect()) {
             ArrayList<SubjectMock> list = new ArrayList<>();
             list.add(SubjectMock.mock(sourceBitmap));
             whenDone.run(list);
+            return;
+        }
+        final SubjectSegmenter segmenter;
+        try {
+            segmenter = SubjectSegmentation.getClient(
+                new SubjectSegmenterOptions.Builder()
+                    .enableMultipleSubjects(
+                        new SubjectSegmenterOptions.SubjectResultOptions.Builder()
+                            .enableSubjectBitmap()
+                            .build()
+                    )
+                    .build()
+            );
+        } catch (Throwable e) {
+            segmentingLoading = false;
+            FileLog.e(e);
+            whenDone.run(new ArrayList<>());
             return;
         }
         InputImage inputImage = InputImage.fromBitmap(bitmap, orientation);

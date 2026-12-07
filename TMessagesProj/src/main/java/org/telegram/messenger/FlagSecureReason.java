@@ -64,6 +64,11 @@ public class FlagSecureReason {
             return;
         }
 
+        if (desu.inugram.InuConfig.ALLOW_SCREENSHOTS.getValue()) {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            return;
+        }
+
         if (isSecuredNow(window)) {
             window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
             AndroidUtilities.logFlagSecure();

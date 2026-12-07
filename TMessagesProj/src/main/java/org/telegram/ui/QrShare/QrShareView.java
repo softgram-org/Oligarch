@@ -28,7 +28,7 @@ import android.text.StaticLayout;
 import android.text.TextPaint;
 import android.text.TextUtils;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.animation.AnimationUtils;
@@ -4979,6 +4979,7 @@ public class QrShareView extends View {
      * inset < 0 grows the rim geometry. shape == null → a round rect (r, radius).
      */
     private void drawDarkOut(Canvas c, Path shape, RectF r, float radius, float alpha) {
+        if (desu.inugram.InuConfig.DISABLE_GLASS_GLARE.getValue()) return;
         if (shape == null && QrGlass.drawRim(c, r, radius, rimGroup(), alpha)) return; // baked (see QrGlass)
         ensureRims();
         final int grp = rimGroup();

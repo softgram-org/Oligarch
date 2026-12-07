@@ -203,7 +203,7 @@ public class LogoutActivity extends BaseFragment {
         GramWallet.ensureLocalWalletBalances(currentAccount, () -> {
             progressDialog.dismiss();
             long localGramBalance = 0L;
-            if (MessagesController.getInstance(currentAccount).config.walletAvailable.get()) {
+            if (MessagesController.getInstance(currentAccount).config.inu_walletAvailableUnfiltered.get()) {
                 final GramWallet wallet = GramWallet.getInstance(currentAccount);
                 if (wallet.getBalance() > 0 && !wallet.isBackupEnabled() && !wallet.cantAccessWallet()) {
                     localGramBalance += wallet.getBalance();
@@ -223,7 +223,7 @@ public class LogoutActivity extends BaseFragment {
             .setTitle(getString(R.string.LogOut))
             .setMessage(AndroidUtilities.replaceTags(grams > 0 ? formatString(R.string.AreYouSureLogoutGrams, GramWallet.formatGramsWithUnit(grams)) : getString(R.string.AreYouSureLogout)))
             .setPositiveButton(getString(R.string.LogOut), (dialogInterface, i) -> {
-                MessagesController.getInstance(currentAccount).performLogout(1);
+                desu.inugram.helpers.security.BiometricHelper.gate(getContext(), desu.inugram.InuConfig.BIOMETRIC_CONFIRM_LOGOUT.getValue(), () -> MessagesController.getInstance(currentAccount).performLogout(1));
             })
             .setNegativeButton(getString(R.string.Cancel), null)
             .makeRed(DialogInterface.BUTTON_POSITIVE)
@@ -311,7 +311,9 @@ public class LogoutActivity extends BaseFragment {
             switch (viewType) {
                 case 0: {
                     view = new HeaderCell(mContext);
-                    ThemeBind.backgroundColor(view, Theme.key_windowBackgroundWhite);
+                    if (!desu.inugram.helpers.theme.M3SectionsHelper.isEnabled()) {
+                        ThemeBind.backgroundColor(view, Theme.key_windowBackgroundWhite);
+                    }
                     break;
                 }
                 case 1: {

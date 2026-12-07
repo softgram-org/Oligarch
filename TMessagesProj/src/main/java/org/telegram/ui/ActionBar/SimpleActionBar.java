@@ -5,6 +5,7 @@ import static org.telegram.messenger.AndroidUtilities.lerp;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.PorterDuff;
@@ -131,6 +132,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
 
     private boolean occupyStatusBar = true;
     private int extraHeight;
+    boolean inu_classic;
     private boolean animationsAllowed;
     private boolean attached;
 
@@ -158,6 +160,26 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
             onItemClick(-1);
         });
         addView(backButton, LayoutHelper.createFrame(46, 46, Gravity.TOP | Gravity.LEFT));
+    }
+
+    public void inu_setClassic(boolean classic) {
+        if (inu_classic == classic) {
+            return;
+        }
+        inu_classic = classic;
+        if (menu != null) {
+            menu.inu_updateIconItemMargins();
+        }
+        if (actionMode != null) {
+            actionMode.inu_updateIconItemMargins();
+        }
+        titleLayout.inu_updateStyle();
+        updateColors();
+        requestLayout();
+    }
+
+    public void inu_setTitleBackProgress(float progress) {
+        titleLayout.setTranslationX(inu_classic && hasBackButton() ? (dp(18) - titleLayout.inu_leftInset) * (1f - progress) : 0);
     }
 
     /* Glass */
@@ -350,7 +372,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     }
 
     private boolean isMenuPillInOverlay() {
-        return openMenuItem != null && openMenuItem.getParent() == menu;
+        return !inu_classic && openMenuItem != null && openMenuItem.getParent() == menu;
     }
 
     /** The menu of the title (see {@link #openTitleMenu}) is shown: the overlay draws the title meanwhile. */
@@ -388,6 +410,11 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
      */
     public void openMenu(SimpleActionBarMenuItem item, ActionBarMenuItem owner) {
         final SimpleActionBarMenuOverlay overlay = getMenuOverlay();
+        if (desu.inugram.helpers.theme.MenuMotionHelper.getEnabled()) {
+            inu_popupOwner = owner;
+            owner.inu_toggleSubMenuFrom(item);
+            return;
+        }
         if (overlay == null) {
             owner.toggleSubMenu();
             return;
@@ -454,6 +481,24 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         if (openMenuOverlay != null) {
             openMenuOverlay.close(animated);
         }
+        if (inu_popupOwner != null) {
+            inu_popupOwner.closeSubMenu();
+            inu_popupOwner = null;
+        }
+    }
+
+    private ActionBarMenuItem inu_popupOwner;
+
+    public void inu_openTitleMenu(ActionBarMenuItem owner) {
+        if (!desu.inugram.helpers.theme.MenuMotionHelper.getEnabled()) {
+            openTitleMenu(owner.getPopupLayout());
+            return;
+        }
+        if (titleLayout.titleViews[0] == null || getTitlesAlpha() <= 0) {
+            return;
+        }
+        inu_popupOwner = owner;
+        owner.inu_toggleSubMenuFrom(titleLayout.titleViews[0]);
     }
 
     /** The side padding of the title's pill, see {@link #setTitleClickListener}. */
@@ -492,7 +537,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
             out.set(getTitlePillLeft(), cy - half, getTitlePillRight(), cy + half);
             return true;
         }
-        if (item.getParent() == menu && getSearchFactor() == 0 && getActionModeFactor() == 0) {
+        if (!inu_classic && item.getParent() == menu && getSearchFactor() == 0 && getActionModeFactor() == 0) {
             computeMenuPill(out);
             return true;
         }
@@ -510,7 +555,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
 
         final int p = dp(6);
 
-        if (glassBack != null && backButton.getVisibility() == VISIBLE && backButton.getAlpha() > 0) {
+        if (!inu_classic && glassBack != null && backButton.getVisibility() == VISIBLE && backButton.getAlpha() > 0) {
             final float cx = backButton.getX() + backButton.getWidth() / 2f, cy = backButton.getY() + backButton.getHeight() / 2f;
             final float hw = backButton.getWidth() / 2f * backButton.getScaleX(), hh = backButton.getHeight() / 2f * backButton.getScaleY();
             glassBack.setBounds((int) (cx - hw) - p, (int) (cy - hh) - p, (int) (cx + hw) + p, (int) (cy + hh) + p);
@@ -518,7 +563,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
             glassBack.draw(canvas);
         }
 
-        if (glassDone != null && doneButton != null && doneButton.drawsGlass() && doneButton.getVisibility() == VISIBLE && doneButton.getAlpha() > 0) {
+        if (!inu_classic && glassDone != null && doneButton != null && doneButton.drawsGlass() && doneButton.getVisibility() == VISIBLE && doneButton.getAlpha() > 0) {
             // the scaled button around its pivot (the centre, or the corner it keeps when compact)
             final float cx = getScaledCenter(doneButton.getX(), doneButton.getWidth(), doneButton.getPivotX(), doneButton.getScaleX()), cy = getScaledCenter(doneButton.getY(), doneButton.getHeight(), doneButton.getPivotY(), doneButton.getScaleY());
             final float hw = doneButton.getWidth() / 2f * doneButton.getScaleX(), hh = doneButton.getHeight() / 2f * doneButton.getScaleY();
@@ -530,7 +575,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         // the glass is under a title with a menu: the shown one while it can be tapped, and one fading out with it; when
         // both have it, one pill goes from the old title's width to the new one's
         final float clickable = titleGlassAlpha.set(titleLayout.onClick != null && titleLayout.viewArrows[0] == TITLE_ARROW_MENU);
-        if (glassTitle != null) {
+        if (!inu_classic && glassTitle != null) {
             final float layoutAlpha = titleLayout.getVisibility() == VISIBLE ? titleLayout.getAlpha() : 0;
             float weight = 0, left = 0, right = 0;
             for (int i = 0; i < 2; i++) {
@@ -556,7 +601,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
             }
         }
 
-        if (glassMenu != null) {
+        if (!inu_classic && glassMenu != null) {
             final float alpha = computeMenuPill(menuPillRect);
             // a menu growing out of the pill takes over its glass
             final boolean pillInOverlay = isMenuPillInOverlay();
@@ -832,15 +877,17 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         int titleSide = Math.max(hasBack ? dp(64) : dp(18), menuWidth > 0 || doneSpace > 0 ? (int) (menuWidth + doneSpace) + dp(6 + 12) : 0);
         titleSide = Math.max(titleSide, titleMinSideInset);
         titleLayout.setSideInset(titleSide);
+        titleLayout.inu_leftInset = hasBack ? dp(AndroidUtilities.isTablet() ? 80 : 72) : dp(18);
+        titleLayout.inu_rightInset = menuWidth > 0 || doneSpace > 0 ? (int) (menuWidth + doneSpace) + dp(6 + 12) : dp(18);
         setMargins(titleLayout, 0, rowTop, 0);
         titleLayout.getLayoutParams().height = rowHeight;
 
         if (menu != null) {
-            setMargins(menu, 0, rowTop, dp(10));
+            setMargins(menu, 0, rowTop, inu_classic ? dp(4) : dp(10));
             menu.getLayoutParams().height = rowHeight;
         }
         if (actionMode != null) {
-            setMargins(actionMode, 0, rowTop, dp(10));
+            setMargins(actionMode, 0, rowTop, inu_classic ? dp(4) : dp(10));
             actionMode.getLayoutParams().height = rowHeight;
         }
         if (actionModeTitle != null) {
@@ -900,7 +947,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
             } else {
                 l = lp.leftMargin;
             }
-            final int t = rowTop + (rowHeight - h) / 2 + lp.topMargin - lp.bottomMargin;
+            final int t = (lp.gravity & Gravity.VERTICAL_GRAVITY_MASK) == Gravity.BOTTOM ? rowTop + rowHeight - h - lp.bottomMargin : rowTop + (rowHeight - h) / 2 + lp.topMargin - lp.bottomMargin;
             child.layout(l, t, l + w, t + h);
         }
     }
@@ -933,11 +980,11 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     }
 
     private void resolveColors() {
-        if (!hasCustomTitleColor) titleColor = getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
-        if (!hasCustomSubtitleColor) subtitleColor = getThemedColor(Theme.key_windowBackgroundWhiteGrayText);
-        if (!hasCustomItemsColor) itemsColor = getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
+        if (!hasCustomTitleColor) titleColor = getThemedColor(inu_classic ? Theme.key_actionBarDefaultTitle : Theme.key_windowBackgroundWhiteBlackText);
+        if (!hasCustomSubtitleColor) subtitleColor = getThemedColor(inu_classic ? Theme.key_actionBarDefaultSubtitle : Theme.key_windowBackgroundWhiteGrayText);
+        if (!hasCustomItemsColor) itemsColor = getThemedColor(inu_classic ? Theme.key_actionBarDefaultIcon : Theme.key_windowBackgroundWhiteBlackText);
         if (!hasCustomItemsActionModeColor) itemsActionModeColor = getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
-        if (!hasCustomItemsBackgroundColor) itemsBackgroundColor = getThemedColor(Theme.key_listSelector);
+        if (!hasCustomItemsBackgroundColor) itemsBackgroundColor = getThemedColor(inu_classic ? Theme.key_actionBarDefaultSelector : Theme.key_listSelector);
         if (!hasCustomItemsActionModeBackgroundColor) itemsActionModeBackgroundColor = getThemedColor(Theme.key_listSelector);
     }
 
@@ -2177,6 +2224,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         /** The arrow each title view shows, with {@link #titleViews}: an outgoing title keeps its own. */
         final int[] viewArrows = new int[2];
         private boolean pressed;
+        int inu_leftInset, inu_rightInset;
 
         TitleLayout(Context context) {
             super(context);
@@ -2254,9 +2302,9 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
                 return;
             }
             final SimpleTextView view = new SimpleTextView(getContext());
-            view.setGravity(Gravity.CENTER);
+            view.setGravity(inu_getGravity());
             view.setTypeface(AndroidUtilities.bold());
-            view.setTextSize(17);
+            view.setTextSize(inu_getTitleTextSize());
             view.setTextColor(titleColor);
             view.setEmojiColor(titleColor);
             view.setDrawablePadding(dp(4));
@@ -2267,6 +2315,32 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
                 applyArrow(i);
             }
             addView(view, 0, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP));
+        }
+
+        private int inu_getTitleTextSize() {
+            if (!inu_classic) {
+                return 17;
+            }
+            return !AndroidUtilities.isTablet() && getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE ? 18 : 20;
+        }
+
+        private int inu_getGravity() {
+            return inu_classic ? Gravity.LEFT | Gravity.CENTER_VERTICAL : Gravity.CENTER;
+        }
+
+        void inu_updateStyle() {
+            for (SimpleTextView view : titleViews) {
+                if (view != null) {
+                    view.setTextSize(inu_getTitleTextSize());
+                    view.setGravity(inu_getGravity());
+                }
+            }
+            for (SimpleTextView view : new SimpleTextView[] { subtitleView, subtitleOutView }) {
+                if (view != null) {
+                    view.setGravity(inu_getGravity());
+                }
+            }
+            requestLayout();
         }
 
         void setTitle(CharSequence value) {
@@ -2308,7 +2382,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
 
         private SimpleTextView createSubtitleView() {
             final SimpleTextView view = new SimpleTextView(getContext());
-            view.setGravity(Gravity.CENTER);
+            view.setGravity(inu_getGravity());
             view.setTextSize(14);
             view.setTextColor(subtitleColor);
             addView(view, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP));
@@ -2398,7 +2472,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
             final int width = MeasureSpec.getSize(widthMeasureSpec);
             final int height = MeasureSpec.getSize(heightMeasureSpec);
-            final int available = Math.max(0, width - sideInset * 2);
+            final int available = Math.max(0, inu_classic ? width - inu_leftInset - inu_rightInset : width - sideInset * 2);
             for (SimpleTextView view : titleViews) {
                 if (view != null && view.getVisibility() != GONE) {
                     view.measure(MeasureSpec.makeMeasureSpec(available, MeasureSpec.AT_MOST),
@@ -2432,7 +2506,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
                 final int textTop = hasSubtitle
                     ? (rowHeight / 2 - view.getTextHeight()) / 2 + dp(5)
                     : (rowHeight - view.getTextHeight()) / 2;
-                final int l = (width - view.getMeasuredWidth()) / 2;
+                final int l = inu_classic ? inu_leftInset : (width - view.getMeasuredWidth()) / 2;
                 final int t = textTop - view.getPaddingTop();
                 view.layout(l, t, l + view.getMeasuredWidth(), t + view.getMeasuredHeight());
             }
@@ -2442,7 +2516,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
                         continue;
                     }
                     final int textTop = rowHeight / 2 + (rowHeight / 2 - view.getTextHeight()) / 2 - dp(2);
-                    final int l = (width - view.getMeasuredWidth()) / 2;
+                    final int l = inu_classic ? inu_leftInset : (width - view.getMeasuredWidth()) / 2;
                     view.layout(l, textTop, l + view.getMeasuredWidth(), textTop + view.getTextHeight());
                 }
             }

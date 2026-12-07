@@ -112,6 +112,13 @@ public class HeaderCell extends FrameLayout {
         ViewCompat.setAccessibilityHeading(this, true);
     }
 
+    // inu: primarily only needed for SectionsScrollView. can be proably removed once stock migrates off of it completely.
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        desu.inugram.helpers.theme.M3SectionsHelper.styleScrollHeaderCell(this);
+    }
+
     public void setOnWidthUpdateListener(Runnable listener) {
         animatedTextView.setOnWidthUpdatedListener(listener);
     }

@@ -11,7 +11,7 @@ import android.hardware.camera2.CameraAccessException;
 import android.os.Build;
 import android.text.TextUtils;
 import android.util.Log;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.ViewConfiguration;
 

@@ -34,6 +34,10 @@ public class AnimatedLinearLayout extends LinearLayout {
         super(context);
     }
 
+    protected final void inu_remeasureItems() {
+        listAnimator.measure(true);
+    }
+
     public boolean isViewVisible(View child) {
         final Holder holder = viewHolders.get(child);
         return holder != null && holder.isVisible;

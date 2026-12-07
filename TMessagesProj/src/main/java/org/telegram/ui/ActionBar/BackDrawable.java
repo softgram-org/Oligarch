@@ -39,6 +39,8 @@ public class BackDrawable extends Drawable {
     private float animationTime = 300.0f;
     private boolean rotated = true;
     private int arrowRotation;
+    private final desu.inugram.helpers.icons.BackIcon inu_packIcon;
+    public float inu_tail = 1f;
 
     public float getRotation() {
         return finalRotation;
@@ -51,6 +53,7 @@ public class BackDrawable extends Drawable {
         prevPaint.setStrokeWidth(AndroidUtilities.dp(2));
         prevPaint.setColor(Color.RED);
         alwaysClose = close;
+        inu_packIcon = desu.inugram.helpers.icons.BackIcon.create(close);
     }
 
     public void setColor(int value) {
@@ -120,9 +123,13 @@ public class BackDrawable extends Drawable {
         }
 
         paint.setColor(ColorUtils.blendARGB(color, rotatedColor, currentRotation));
+        if (inu_packIcon != null) {
+            inu_packIcon.draw(canvas, getIntrinsicWidth(), currentRotation, arrowRotation, paint.getColor(), paint.getColorFilter());
+            return;
+        }
 
         canvas.save();
-        canvas.translate(getIntrinsicWidth() / 2f, getIntrinsicHeight() / 2f);
+        canvas.translate(getIntrinsicWidth() / 2f + AndroidUtilities.dp(3.25f) * (1f - inu_tail) * (1f - currentRotation), getIntrinsicHeight() / 2f);
         if (arrowRotation != 0) {
             canvas.rotate(arrowRotation);
         }
@@ -134,7 +141,8 @@ public class BackDrawable extends Drawable {
             canvas.rotate(135 + currentRotation * (reverseAngle ? -180 : 180));
             rotation = 1.0f;
         }
-        canvas.drawLine(AndroidUtilities.dp(AndroidUtilities.lerp(-6.75f, -8f, rotation)), 0, AndroidUtilities.dp(8) - (paint.getStrokeWidth() / 2f) * (1f - rotation), 0, paint);
+        float inu_x0 = AndroidUtilities.dp(AndroidUtilities.lerp(-6.75f, -8f, rotation));
+        canvas.drawLine(inu_x0, 0, AndroidUtilities.lerp(inu_x0, AndroidUtilities.dp(8) - (paint.getStrokeWidth() / 2f) * (1f - rotation), Math.max(inu_tail, rotation)), 0, paint);
         float startYDiff = AndroidUtilities.dp(-0.25f);
         float endYDiff = AndroidUtilities.dp(AndroidUtilities.lerp(7f, 8f, rotation)) - (paint.getStrokeWidth() / 4f) * (1f - rotation);
         float startXDiff = AndroidUtilities.dp(AndroidUtilities.lerp(-7f - 0.25f, 0f, rotation));

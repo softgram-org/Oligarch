@@ -1,0 +1,81 @@
+package desu.inugram.helpers.plugins.market
+
+import desu.inugram.core.plugins.PluginManifest
+import desu.inugram.helpers.plugins.PluginRepoPost
+import org.telegram.messenger.R
+
+enum class MarketSource { OFFICIAL, CHANNEL, LOCAL }
+
+class MarketFile(val url: String, val size: Long, val sha256: String)
+
+class MarketEntry(
+    val id: String,
+    val manifest: PluginManifest,
+    val tags: List<String>,
+    val source: MarketSource,
+    val changelog: String? = null,
+    val file: MarketFile? = null,
+    val post: PluginRepoPost? = null,
+) {
+    val slug: String = id.removePrefix(OFFICIAL_PREFIX)
+    val name: String get() = manifest.name
+    val official: Boolean get() = source == MarketSource.OFFICIAL || id.startsWith(OFFICIAL_PREFIX)
+
+    companion object {
+        const val OFFICIAL_PREFIX = "entinygram."
+    }
+}
+
+class MarketTag(val id: String, val iconRes: Int, val nameRes: Int, val aboutRes: Int)
+
+object MarketTags {
+    val ALL = listOf(
+        MarketTag("privacy", R.drawable.entiny_permissions, R.string.InuMarketTagPrivacy, R.string.InuMarketTagPrivacyAbout),
+        MarketTag("chat", R.drawable.entiny_chat_more, R.string.InuMarketTagChat, R.string.InuMarketTagChatAbout),
+        MarketTag("media", R.drawable.entiny_camera, R.string.InuMarketTagMedia, R.string.InuMarketTagMediaAbout),
+        MarketTag("ui", R.drawable.entiny_chat_header, R.string.InuMarketTagUi, R.string.InuMarketTagUiAbout),
+        MarketTag("calls", R.drawable.entiny_phone, R.string.InuMarketTagCalls, R.string.InuMarketTagCallsAbout),
+        MarketTag("ai", R.drawable.entiny_sparkles, R.string.InuMarketTagAi, R.string.InuMarketTagAiAbout),
+        MarketTag("tools", R.drawable.entiny_layers, R.string.InuMarketTagTools, R.string.InuMarketTagToolsAbout),
+        MarketTag("integrations", R.drawable.entiny_globe, R.string.InuMarketTagIntegrations, R.string.InuMarketTagIntegrationsAbout),
+        MarketTag("fun", R.drawable.entiny_smile, R.string.InuMarketTagFun, R.string.InuMarketTagFunAbout),
+        MarketTag("dev", R.drawable.entiny_code, R.string.InuMarketTagDev, R.string.InuMarketTagDevAbout),
+    )
+
+    const val MAX_PER_PLUGIN = 3
+
+    private val byId = ALL.associateBy { it.id }
+
+    // entiny: keep in sync with ALIASES in sdk/entiny/src/tags.ts
+    private val aliases: Map<String, String> = mapOf(
+        "приватность" to "privacy", "приватність" to "privacy", "ghost" to "privacy",
+        "чаты" to "chat", "чати" to "chat", "chats" to "chat", "messages" to "chat", "folders" to "chat", "папки" to "chat",
+        "notifications" to "chat", "уведомления" to "chat", "сповіщення" to "chat",
+        "медиа" to "media", "медіа" to "media", "music" to "media", "video" to "media", "audio" to "media",
+        "внешний_вид" to "ui", "вигляд" to "ui", "оформление" to "ui", "оформлення" to "ui", "themes" to "ui", "theme" to "ui",
+        "design" to "ui", "look" to "ui", "animations" to "ui", "анимации" to "ui", "анімації" to "ui",
+        "звонки" to "calls", "дзвінки" to "calls", "call" to "calls",
+        "translate" to "ai", "translation" to "ai", "translator" to "ai", "перевод" to "ai", "переклад" to "ai",
+        "ии" to "ai", "ші" to "ai", "llm" to "ai", "gpt" to "ai",
+        "инструменты" to "tools", "інструменти" to "tools", "utilities" to "tools", "utils" to "tools", "tool" to "tools",
+        "search" to "tools", "поиск" to "tools", "пошук" to "tools", "automation" to "tools", "автоматизация" to "tools",
+        "интеграции" to "integrations", "інтеграції" to "integrations", "integration" to "integrations", "maps" to "integrations",
+        "развлечения" to "fun", "розваги" to "fun", "games" to "fun", "game" to "fun",
+        "разработка" to "dev", "розробка" to "dev", "developer" to "dev", "developers" to "dev", "sdk" to "dev",
+    )
+
+    private val hashtag = Regex("#([\\p{L}\\p{N}_]+)")
+
+    fun get(id: String): MarketTag? = byId[id]
+
+    fun of(word: String): String? {
+        val key = word.removePrefix("#").lowercase()
+        return if (byId.containsKey(key)) key else aliases[key]
+    }
+
+    fun fromText(text: String): List<String> =
+        hashtag.findAll(text).mapNotNull { of(it.groupValues[1]) }.distinct().take(MAX_PER_PLUGIN).toList()
+
+    fun fromHeader(raw: List<String>?): List<String> =
+        raw.orEmpty().flatMap { it.split(Regex("\\s+")) }.mapNotNull { of(it) }.distinct().take(MAX_PER_PLUGIN)
+}

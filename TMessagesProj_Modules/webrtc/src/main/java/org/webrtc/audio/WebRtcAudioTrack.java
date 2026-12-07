@@ -13,6 +13,7 @@ package org.webrtc.audio;
 import android.annotation.TargetApi;
 import android.content.Context;
 import android.media.AudioAttributes;
+import android.media.AudioDeviceInfo;
 import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioTrack;
@@ -276,6 +277,7 @@ class WebRtcAudioTrack {
     } else {
       initialBufferSizeInFrames = -1;
     }
+    inu_onAudioTrackCreated(audioTrack);
     logMainParameters();
     logMainParametersExtended();
     return minBufferSizeInBytes;
@@ -556,9 +558,41 @@ class WebRtcAudioTrack {
     speakerMute = mute;
   }
 
+  private static @Nullable AudioDeviceInfo inu_preferredDevice;
+  private static @Nullable AudioTrack inu_currentTrack;
+
+  static synchronized void inu_setPreferredDevice(@Nullable AudioDeviceInfo device) {
+    inu_preferredDevice = device;
+    if (Build.VERSION.SDK_INT >= 23 && inu_currentTrack != null) {
+      try {
+        inu_currentTrack.setPreferredDevice(device);
+      } catch (Throwable e) {
+        Logging.e(TAG, "inu_setPreferredDevice failed", e);
+      }
+    }
+  }
+
+  private static synchronized void inu_onAudioTrackCreated(AudioTrack track) {
+    inu_currentTrack = track;
+    if (Build.VERSION.SDK_INT >= 23 && inu_preferredDevice != null) {
+      try {
+        track.setPreferredDevice(inu_preferredDevice);
+      } catch (Throwable e) {
+        Logging.e(TAG, "inu_setPreferredDevice failed", e);
+      }
+    }
+  }
+
+  private static synchronized void inu_onAudioTrackReleased(@Nullable AudioTrack track) {
+    if (inu_currentTrack == track) {
+      inu_currentTrack = null;
+    }
+  }
+
   // Releases the native AudioTrack resources.
   private void releaseAudioResources() {
     Logging.d(TAG, "releaseAudioResources");
+    inu_onAudioTrackReleased(audioTrack);
     if (audioTrack != null) {
       audioTrack.release();
       audioTrack = null;

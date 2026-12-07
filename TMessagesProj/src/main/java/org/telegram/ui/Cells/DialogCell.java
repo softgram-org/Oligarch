@@ -46,7 +46,7 @@ import android.text.style.ClickableSpan;
 import android.text.style.ReplacementSpan;
 import android.text.style.StyleSpan;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.accessibility.AccessibilityEvent;
@@ -125,6 +125,7 @@ import org.telegram.ui.Components.Text;
 import org.telegram.ui.Components.TextStyleSpan;
 import org.telegram.ui.Components.TimerDrawable;
 import org.telegram.ui.Components.TypefaceSpan;
+import org.telegram.ui.Components.URLSpanMono;
 import org.telegram.ui.Components.URLSpanNoUnderline;
 import org.telegram.ui.Components.URLSpanNoUnderlineBold;
 import org.telegram.ui.Components.VectorAvatarThumbDrawable;
@@ -212,11 +213,17 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     public final StoriesUtilities.AvatarStoryParams storyParams = new StoriesUtilities.AvatarStoryParams(false) {
         @Override
         public boolean isAvatarClickable(long dialogId, TLRPC.Chat chat, TLRPC.User user) {
+            if (desu.inugram.helpers.dialogs.CommunityDisplayHelper.isInvisible()) {
+                return false;
+            }
             return (chat != null && chat.linked_community_id != 0 || user != null && user.linked_community_id != 0) && !insideCommunityList;
         }
 
         @Override
         public boolean onAvatarClick(View view, long dialogId) {
+            if (!desu.inugram.helpers.dialogs.CommunityDisplayHelper.isRegular()) {
+                return desu.inugram.helpers.dialogs.CommunityDisplayHelper.handleAvatarClick(DialogCell.this, currentAccount, dialogId);
+            }
             if (parentFragment != null && !insideCommunityList) {
                 if (dialogId > 0) {
                     final TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
@@ -234,6 +241,11 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             }
 
             return super.onAvatarClick(view, dialogId);
+        }
+
+        @Override
+        public boolean checkOnTouchEvent(MotionEvent event, View view) {
+            return inu_entry == null && super.checkOnTouchEvent(event, view);
         }
 
         @Override
@@ -255,6 +267,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             if (delegate == null) {
                 return;
             }
+            if (desu.inugram.helpers.dialogs.CommunityDisplayHelper.handleAvatarLongPress(DialogCell.this, parentFragment, currentAccount)) {
+                return;
+            }
             delegate.showChatPreview(DialogCell.this);
         }
     };
@@ -264,6 +279,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     private boolean drawForwardIcon, drawGiftIcon;
     private boolean visibleOnScreen = true;
     private boolean updateLayout;
+    private int inu_previewRev;
     private boolean wasDrawnOnline;
 
     public void setMoving(boolean moving) {
@@ -444,6 +460,42 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     private int paintIndex;
 
     private int currentAccount;
+    private desu.inugram.helpers.dialogs.DialogEntriesHelper.Entry inu_entry;
+    private desu.inugram.helpers.dialogs.LinkedChatsHelper.Badge inu_linkedBadge;
+
+    public desu.inugram.helpers.dialogs.DialogEntriesHelper.Entry inu_getEntry() {
+        return inu_entry;
+    }
+
+    public void inu_setEntry(desu.inugram.helpers.dialogs.DialogEntriesHelper.Entry entry, boolean linkedBadge) {
+        inu_entry = entry;
+        currentAccount = entry.account;
+        customDialog = null;
+        currentDialogId = 0;
+        isDialogCell = false;
+        user = null;
+        chat = null;
+        encryptedChat = null;
+        message = null;
+        avatarImage.setCurrentAccount(entry.account);
+        for (int i = 0; i < thumbImage.length; ++i) {
+            thumbImage[i].setCurrentAccount(entry.account);
+        }
+        if (!linkedBadge) {
+            if (inu_linkedBadge != null) {
+                inu_linkedBadge.detach();
+                inu_linkedBadge = null;
+            }
+            return;
+        }
+        if (inu_linkedBadge == null) {
+            inu_linkedBadge = new desu.inugram.helpers.dialogs.LinkedChatsHelper.Badge(this);
+            if (attachedToWindow) {
+                inu_linkedBadge.attach();
+            }
+        }
+        inu_linkedBadge.setAccount(entry.account);
+    }
     private CustomDialog customDialog;
     private long currentDialogId;
     private String customMessage;
@@ -867,6 +919,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     }
 
     private boolean isOnline() {
+        if (!desu.inugram.InuConfig.SHOW_ONLINE_INDICATOR.getValue()) {
+            return false;
+        }
         if (isForumCell()) {
             return false;
         }
@@ -977,6 +1032,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         for (int i = 0; i < thumbImage.length; ++i) {
             thumbImage[i].onDetachedFromWindow();
         }
+        if (inu_linkedBadge != null) {
+            inu_linkedBadge.detach();
+        }
         if (translationDrawable != null) {
             translationDrawable.stop();
             translationDrawable.setProgress(0.0f);
@@ -1007,6 +1065,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         avatarImage.onAttachedToWindow();
         for (int i = 0; i < thumbImage.length; ++i) {
             thumbImage[i].onAttachedToWindow();
+        }
+        if (inu_linkedBadge != null) {
+            inu_linkedBadge.attach();
         }
         resetPinnedArchiveState();
         animatedEmojiStack = AnimatedEmojiSpan.update(AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES, this, animatedEmojiStack, messageLayout);
@@ -1080,8 +1141,19 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         return height;
     }
 
+    public boolean inu_isIos() {
+        return parentFragment != null && desu.inugram.helpers.dialogs.DialogCellIosHelper.isEnabled() && !isTopic && !isForumCell() && !isTransitionSupport;
+    }
+
+    private int inu_iosDp() {
+        return inu_isIos() ? dp(5) : 0;
+    }
+
     private int getCollapsedHeight() {
         int height = dp(useForceThreeLines || SharedConfig.useThreeLinesLayout ? heightThreeLines : heightDefault);
+        if (inu_isIos()) {
+            height += dp(14);
+        }
         if (useSeparator || true) {
             height += 1;
         }
@@ -1466,7 +1538,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 }
             }
 
-            timeString = LocaleController.stringForMessageListDate(customDialog.date);
+            timeString = customDialog.date != 0 ? LocaleController.stringForMessageListDate(customDialog.date) : "";
 
             if (customDialog.unread_count != 0) {
                 drawCount = true;
@@ -1687,7 +1759,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     } else {
                         CharSequence mess;
                         if (draftMessage != null && draftMessage.rich_message != null) {
-                            mess = MessageObject.formatRichMessage(draftMessage.rich_message, false, false, 150);
+                            mess = AnimatedEmojiSpan.cloneSpans(MessageObject.formatRichMessage(draftMessage.rich_message, false, false, 150), -1, Theme.dialogs_messagePaint[paintIndex].getFontMetricsInt());
                         } else if (draftVoice) {
                             mess = getString(R.string.AttachAudio);
                         } else if (draftMessage != null) {
@@ -1967,7 +2039,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                                             if (message != null) {
                                                 message.spoilLoginCode();
                                             }
-                                            MediaDataController.addTextStyleRuns(message.messageOwner.entities, message.caption, msgBuilder, TextStyleSpan.FLAG_STYLE_SPOILER | TextStyleSpan.FLAG_STYLE_STRIKE);
+                                            MediaDataController.addTextStyleRuns(desu.inugram.helpers.chat.BlockedMessagesHelper.checkBlockedEntities(message), message.caption, msgBuilder, TextStyleSpan.FLAG_STYLE_SPOILER | TextStyleSpan.FLAG_STYLE_STRIKE);
                                             MediaDataController.addAnimatedEmojiSpans(message.messageOwner.entities, msgBuilder, currentMessagePaint == null ? null : currentMessagePaint.getFontMetricsInt());
                                         }
                                         messageString = new SpannableStringBuilder(emoji).append(msgBuilder);
@@ -2091,9 +2163,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                                         }
                                         messageString = AndroidUtilities.replaceNewLines(messageString);
                                     }
-                                    if (!(messageString instanceof SpannableStringBuilder)) {
-                                        messageString = new SpannableStringBuilder(messageString);
-                                    }
+                                    messageString = new SpannableStringBuilder(messageString);
                                     checkMessage = false;
                                     SpannableStringBuilder builder = (SpannableStringBuilder) messageString;
                                     builder.insert(0, " ");
@@ -2198,7 +2268,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     } else {
                         drawMention = false;
                     }
-                    drawReactionMention = reactionMentionCount > 0;
+                    drawReactionMention = reactionMentionCount > 0 && !desu.inugram.InuConfig.HIDE_REACTIONS_BADGES.getValue();
                     drawPollVotesMention = pollVotesMentionCount > 0;
                 }
 
@@ -2319,6 +2389,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 if (nameString != null && nameString.length() == 0) {
                     nameString = getString(R.string.HiddenName);
                 }
+                nameString = desu.inugram.helpers.security.GhostHelper.applyDialogListGhost(nameString, currentDialogId);
             }
         }
 
@@ -2510,7 +2581,8 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 avatarLeft = dp(avatarStart);
                 thumbLeft = avatarLeft + dp(56 + 13);
             }
-            storyParams.originalAvatarRect.set(avatarLeft, avatarTop, avatarLeft + dp(56), avatarTop + dp(56));
+            final float inu_inset56 = desu.inugram.helpers.dialogs.ChatListAvatarHelper.inset(dp(56));
+            storyParams.originalAvatarRect.set(avatarLeft + inu_inset56, avatarTop + inu_inset56, avatarLeft + dp(56) - inu_inset56, avatarTop + dp(56) - inu_inset56);
             for (int i = 0; i < thumbImage.length; ++i) {
                 thumbImage[i].setImageCoords(thumbLeft + (thumbSize + 2) * i, avatarTop + dp(31) + (twoLinesForName ? dp(20) : 0) - (!(useForceThreeLines || SharedConfig.useThreeLinesLayout) && tags != null && !tags.isEmpty() ? dp(9) : 0), dp(18), dp(18));
             }
@@ -2533,7 +2605,8 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 avatarLeft = dp(avatarStart);
                 thumbLeft = avatarLeft + dp(56 + 11);
             }
-            storyParams.originalAvatarRect.set(avatarLeft, avatarTop, avatarLeft + dp(52), avatarTop + dp(52));
+            final float inu_inset52 = desu.inugram.helpers.dialogs.ChatListAvatarHelper.inset(dp(52));
+            storyParams.originalAvatarRect.set(avatarLeft + inu_inset52, avatarTop + inu_inset52, avatarLeft + dp(52) - inu_inset52, avatarTop + dp(52) - inu_inset52);
             for (int i = 0; i < thumbImage.length; ++i) {
                 thumbImage[i].setImageCoords(thumbLeft + (thumbSize + 2) * i, avatarTop + dp(30) + (twoLinesForName ? dp(20) : 0) - (!(useForceThreeLines || SharedConfig.useThreeLinesLayout) && tags != null && !tags.isEmpty() ? dp(9) : 0), dp(thumbSize), dp(thumbSize));
             }
@@ -2668,7 +2741,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     messageNameLeft += w;
                 }
             }
-        } else if (allowBotOpenButton && !isFolderCell() && !isForumCell() && !isDialogFolder() && UserObject.isBot(user) && user.bot_has_main_app) {
+        } else if (allowBotOpenButton && !isFolderCell() && !isForumCell() && !isDialogFolder() && UserObject.isBot(user) && user.bot_has_main_app && !desu.inugram.InuConfig.HIDE_BOT_WEBVIEW_DIALOGS.getValue()) {
             setOpenBotButton(true);
             int buttonWidth = (int) (dp(2 * 13) + openButtonText.getCurrentWidth()), p = dp(13);
             messageWidth -= buttonWidth;
@@ -2726,6 +2799,10 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             }
         }
 
+        if (checkMessage && desu.inugram.helpers.chat.BlockedMessagesHelper.shouldHide(message)) {
+            messageString = "";
+            messageNameString = null;
+        }
         if (checkMessage) {
             if (messageString == null) {
                 messageString = "";
@@ -2759,6 +2836,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             }
         } else if ((useForceThreeLines || SharedConfig.useThreeLinesLayout) && !hasTags() && messageNameString != null && (currentDialogFolderId == 0 || currentDialogFolderDialogsCount == 1)) {
             try {
+                messageNameString = Emoji.replaceEmoji(messageNameString, Theme.dialogs_messageNamePaint.getFontMetricsInt(), false);
                 if (message != null && message.hasHighlightedWords()) {
                     CharSequence s = AndroidUtilities.highlightText(messageNameString, message.highlightedWords, resourcesProvider);
                     if (s != null) {
@@ -2796,6 +2874,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         try {
             buttonCreated = false;
             if (!TextUtils.isEmpty(buttonString)) {
+                if (message != null) buttonString = desu.inugram.helpers.dialogs.DialogPreviewHelper.spoil(buttonString);
                 buttonString = Emoji.replaceEmoji(buttonString, currentMessagePaint.getFontMetricsInt(), false);
                 CharSequence buttonStringFinal = TextUtils.ellipsize(buttonString, currentMessagePaint, messageWidth - dp(26), TextUtils.TruncateAt.END);
                 buttonLayout = new StaticLayout(buttonStringFinal, currentMessagePaint, messageWidth - dp(20), Layout.Alignment.ALIGN_NORMAL, 1.0f, 0.0f, false);
@@ -2829,11 +2908,12 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             if (messageString instanceof Spannable) {
                 Spannable messageStringSpannable = (Spannable) messageString;
                 for (Object span : messageStringSpannable.getSpans(0, messageStringSpannable.length(), Object.class)) {
-                    if (span instanceof ClickableSpan || span instanceof CodeHighlighting.Span || currentDialogCommunityId == 0 && !isFolderCell() && span instanceof TypefaceSpan || span instanceof CodeHighlighting.ColorSpan || span instanceof QuoteSpan || span instanceof QuoteSpan.QuoteStyleSpan || (span instanceof StyleSpan && ((StyleSpan) span).getStyle() == android.graphics.Typeface.BOLD)) {
+                    if (span instanceof ClickableSpan || span instanceof URLSpanMono || span instanceof CodeHighlighting.Span || currentDialogCommunityId == 0 && !isFolderCell() && span instanceof TypefaceSpan || span instanceof CodeHighlighting.ColorSpan || span instanceof QuoteSpan || span instanceof QuoteSpan.QuoteStyleSpan || (span instanceof StyleSpan && ((StyleSpan) span).getStyle() == android.graphics.Typeface.BOLD)) {
                         messageStringSpannable.removeSpan(span);
                     }
                 }
             }
+            if (message != null) messageString = desu.inugram.helpers.dialogs.DialogPreviewHelper.spoil(messageString);
             if ((useForceThreeLines || SharedConfig.useThreeLinesLayout) && !hasTags() && currentDialogFolderId != 0 && currentDialogFolderDialogsCount > 1) {
                 messageStringFinal = messageNameString;
                 messageNameString = null;
@@ -3046,6 +3126,22 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 statusDrawableLeft = (int) (typingLeft + x2 + dp(3));
             }
         }
+        if (inu_isIos()) {
+            final int o = inu_iosDp();
+            nameLockTop += o;
+            timeTop += o;
+            checkDrawTop += o;
+            errorTop += o;
+            pinTop += o;
+            countTop += o;
+            messageNameTop += o;
+            messageTop += o;
+            buttonTop += o;
+            storyParams.originalAvatarRect.offset(0, dp(7));
+            for (ImageReceiver receiver : thumbImage) {
+                receiver.setImageY(receiver.getImageY() + o);
+            }
+        }
         updateThumbsPosition();
     }
 
@@ -3115,14 +3211,13 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         }
     }
 
-    private CharSequence applyThumbs(CharSequence string) {
+    private SpannableStringBuilder applyThumbs(CharSequence string) {
+        SpannableStringBuilder builder = new SpannableStringBuilder(string);
         if (thumbsCount > 0) {
-            SpannableStringBuilder builder = SpannableStringBuilder.valueOf(string);
             builder.insert(0, " ");
             builder.setSpan(new FixedWidthSpan(dp((thumbSize + 2) * thumbsCount - 2 + 5)), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            return builder;
         }
-        return string;
+        return builder;
     }
 
     int topMessageTopicStartIndex;
@@ -3245,6 +3340,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     }
 
     public void setChecked(boolean checked, boolean animated) {
+        if (inu_entry != null) {
+            return;
+        }
         if (checkBox == null && !checked) {
             return;
         }
@@ -3320,6 +3418,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             } else {
                 avatarImage.setImage(null, "50_50", avatarDrawable, null, 0);
             }
+            if (inu_entry != null) {
+                inu_entry.applyAvatar(avatarImage);
+            }
 
             for (int i = 0; i < thumbImage.length; ++i) {
                 thumbImage[i].setImageBitmap((BitmapDrawable) null);
@@ -3345,6 +3446,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         groupMessages = MessagesController.getInstance(currentAccount).dialogMessage.get(dialog.id);
                         message = groupMessages != null && groupMessages.size() > 0 ? groupMessages.get(0) : null;
                         lastUnreadState = message != null && message.isUnread();
+                        message = desu.inugram.helpers.chat.BlockedMessagesHelper.dialogPreviewMessage(message);
                         TLRPC.Chat localChat = MessagesController.getInstance(currentAccount).getChat(-dialog.id);
                         boolean isForumCell = localChat != null && localChat.forum && !isTopic;
                         if (localChat != null && (localChat.forum || localChat.monoforum && ChatObject.canManageMonoForum(currentAccount, localChat))) {
@@ -3368,7 +3470,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                             hasUnmutedCommunityDialogs = unreadCounts.hasUnmutedUnreadDialogs;
                         } else {
                             unreadCount = dialog.unread_count;
-                            mentionCount = dialog.unread_mentions_count;
+                            mentionCount = desu.inugram.helpers.security.GhostHelper.effectiveMentions(dialog);
                             reactionMentionCount = dialog.unread_reactions_count;
                             pollVotesMentionCount = dialog.unread_poll_votes_count;
                         }
@@ -3380,9 +3482,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         lastMessageDate = dialog.last_message_date;
                         if (dialogsType == 7 || dialogsType == 8) {
                             MessagesController.DialogFilter filter = MessagesController.getInstance(currentAccount).selectedDialogFilter[dialogsType == 8 ? 1 : 0];
-                            drawPin = filter != null && filter.pinnedDialogs.indexOfKey(dialog.id) >= 0;
+                            drawPin = filter != null && (filter.pinnedDialogs.indexOfKey(dialog.id) >= 0 || desu.inugram.helpers.dialogs.PinHelper.isLocallyPinned(currentAccount, currentDialogFolderId, filter, dialog.id));
                         } else {
-                            drawPin = currentDialogFolderId == 0 && dialog.pinned;
+                            drawPin = currentDialogFolderId == 0 && (dialog.pinned || desu.inugram.helpers.dialogs.PinHelper.isLocallyPinned(currentAccount, currentDialogFolderId, null, dialog.id));
                         }
                         if (message != null) {
                             lastSendState = message.messageOwner.send_state;
@@ -3403,12 +3505,15 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             }
             if (forumTopic != null) {
                 unreadCount = forumTopic.unread_count;
-                mentionCount = forumTopic.unread_mentions_count;
+                mentionCount = desu.inugram.helpers.security.GhostHelper.effectiveMentions(forumTopic);
                 reactionMentionCount = forumTopic.unread_reactions_count;
                 pollVotesMentionCount = forumTopic.unread_poll_votes_count;
             }
             if (dialogsType == DialogsActivity.DIALOGS_TYPE_ADD_USERS_TO) {
                 drawPin = false;
+            }
+            if (inu_entry != null) {
+                drawPin = inu_entry.pinned;
             }
 
             if (tags != null) {
@@ -3546,7 +3651,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                             hasUnmutedCommunityDialogs = unreadCounts.hasUnmutedUnreadDialogs;
                         } else if (dialog != null) {
                             newCount = dialog.unread_count;
-                            newMentionCount = dialog.unread_mentions_count;
+                            newMentionCount = desu.inugram.helpers.security.GhostHelper.effectiveMentions(dialog);
                             newReactionCout = dialog.unread_reactions_count;
                             newPollVotesCount = dialog.unread_poll_votes_count;
                         } else {
@@ -3726,10 +3831,11 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                             }
                         }
 
-                        int countOldWidth = Math.max(dp(BADGE_TEXT_MIN_WIDTH), (int) Math.ceil(Theme.dialogs_countTextPaint2.measureText(oldStr)));
+                        int countOldWidth = Math.max(dp(BADGE_TEXT_MIN_WIDTH), (int) Math.ceil(Layout.getDesiredWidth(oldSpannableStr, Theme.dialogs_countTextPaint2)));
+                        int countNewWidth = Math.max(dp(BADGE_TEXT_MIN_WIDTH), (int) Math.ceil(Math.max(Layout.getDesiredWidth(newSpannableStr, Theme.dialogs_countTextPaint2), Layout.getDesiredWidth(stableStr, Theme.dialogs_countTextPaint2))));
                         countOldLayout = new StaticLayout(oldSpannableStr, Theme.dialogs_countTextPaint2, countOldWidth, Layout.Alignment.ALIGN_CENTER, 1.0f, 0.0f, false);
-                        countAnimationStableLayout = new StaticLayout(stableStr, Theme.dialogs_countTextPaint2, countOldWidth, Layout.Alignment.ALIGN_CENTER, 1.0f, 0.0f, false);
-                        countAnimationInLayout = new StaticLayout(newSpannableStr, Theme.dialogs_countTextPaint2, countOldWidth, Layout.Alignment.ALIGN_CENTER, 1.0f, 0.0f, false);
+                        countAnimationStableLayout = new StaticLayout(stableStr, Theme.dialogs_countTextPaint2, countNewWidth, Layout.Alignment.ALIGN_CENTER, 1.0f, 0.0f, false);
+                        countAnimationInLayout = new StaticLayout(newSpannableStr, Theme.dialogs_countTextPaint2, countNewWidth, Layout.Alignment.ALIGN_CENTER, 1.0f, 0.0f, false);
                     } else {
                         countOldLayout = countLayout;
                     }
@@ -3781,7 +3887,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 avatarRadius = dp(28);
             }
 
-            avatarImage.setRoundRadius(avatarRadius);
+            avatarImage.setRoundRadius(desu.inugram.helpers.dialogs.ChatListAvatarHelper.radius(avatarRadius));
         }
         if (!isTopic && (getMeasuredWidth() != 0 || getMeasuredHeight() != 0)) {
             rebuildLayout = true;
@@ -3805,6 +3911,10 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
        // }
         if (isForumCell() != oldIsForumCell) {
             requestLayout = true;
+        }
+        if (inu_previewRev != desu.inugram.helpers.dialogs.DialogPreviewHelper.getRev()) {
+            inu_previewRev = desu.inugram.helpers.dialogs.DialogPreviewHelper.getRev();
+            rebuildLayout = true;
         }
         if (rebuildLayout) {
             if (attachedToWindow) {
@@ -3848,7 +3958,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         }
         if (isSliding && !swipeCanceled) {
             boolean prevValue = drawRevealBackground;
-            drawRevealBackground = Math.abs(translationX) >= getMeasuredWidth() * 0.45f;
+            drawRevealBackground = Math.abs(translationX) >= getMeasuredWidth() * desu.inugram.helpers.SwipeSensitivity.adjustFractionCompletion(0.45f);
             if (prevValue != drawRevealBackground && archiveHidden == SharedConfig.archiveHidden) {
                 try {
                     performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
@@ -4181,7 +4291,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 Theme.dialogs_lockDrawable.draw(canvas);
             }
 
-            int nameTop = dp(useForceThreeLines || SharedConfig.useThreeLinesLayout ? 10 : 14);
+            int nameTop = dp(useForceThreeLines || SharedConfig.useThreeLinesLayout ? 10 : 14) + inu_iosDp();
             if ((!(useForceThreeLines || SharedConfig.useThreeLinesLayout) || isForumCell()) && hasTags()) {
                 nameTop -= dp(isForumCell() ? 8 : 9);
             }
@@ -4333,6 +4443,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
                             for (int i = 0; i < spoilers.size(); i++) {
                                 SpoilerEffect eff = spoilers.get(i);
+                                desu.inugram.helpers.chat.SpoilerHelper.setDrawAlphaMultiplier(eff, 1f - updateHelper.typingProgres);
                                 eff.setColor(messageLayout.getPaint().getColor());
                                 eff.draw(canvas);
                             }
@@ -4494,7 +4605,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             }
 
             if (drawBotVerified) {
-                int y = dp(useForceThreeLines || SharedConfig.useThreeLinesLayout ? 12.5f : 15.5f);
+                int y = dp(useForceThreeLines || SharedConfig.useThreeLinesLayout ? 12.5f : 15.5f) + inu_iosDp();
                 if ((!(useForceThreeLines || SharedConfig.useThreeLinesLayout) || isForumCell()) && hasTags()) {
                     y -= dp(9);
                 }
@@ -4528,7 +4639,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 }
                 int muteAnchor = drawPremium || drawScam == DRAW_SCAM_SPAM ? nameMutedIconLeft : nameMuteLeft;
                 float muteX = muteAnchor - dp(useForceThreeLines || SharedConfig.useThreeLinesLayout ? 0 : 1);
-                float muteY = dp(SharedConfig.useThreeLinesLayout ? 13.5f : 17.5f);
+                float muteY = dp(SharedConfig.useThreeLinesLayout ? 13.5f : 17.5f) + inu_iosDp();
                 if ((!(useForceThreeLines || SharedConfig.useThreeLinesLayout) || isForumCell()) && hasTags()) {
                     muteY -= dp(isForumCell() ? 8 : 9);
                 }
@@ -4567,7 +4678,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
             }
             if (drawVerified) {
-                float y = dp(useForceThreeLines || SharedConfig.useThreeLinesLayout ? 13.5f : 16.5f);
+                float y = dp(useForceThreeLines || SharedConfig.useThreeLinesLayout ? 13.5f : 16.5f) + inu_iosDp();
                 if ((!(useForceThreeLines || SharedConfig.useThreeLinesLayout) || isForumCell()) && hasTags()) {
                     y -= dp(9);
                 }
@@ -4576,7 +4687,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 Theme.dialogs_verifiedDrawable.draw(canvas);
                 Theme.dialogs_verifiedCheckDrawable.draw(canvas);
             } else if (drawPremium) {
-                int y = dp(useForceThreeLines || SharedConfig.useThreeLinesLayout ? 12.5f : 15.5f);
+                int y = dp(useForceThreeLines || SharedConfig.useThreeLinesLayout ? 12.5f : 15.5f) + inu_iosDp();
                 if ((!(useForceThreeLines || SharedConfig.useThreeLinesLayout) || isForumCell()) && hasTags()) {
                     y -= dp(9);
                 }
@@ -4597,11 +4708,11 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     emojiStatus.setColor(Theme.getColor(Theme.key_chats_verifiedBackground, resourcesProvider));
                 } else {
                     Drawable premiumDrawable = PremiumGradient.getInstance().premiumStarDrawableMini;
-                    setDrawableBounds(premiumDrawable, nameMuteLeft - dp(1), dp(useForceThreeLines || SharedConfig.useThreeLinesLayout ? 12.5f : 15.5f));
+                    setDrawableBounds(premiumDrawable, nameMuteLeft - dp(1), dp(useForceThreeLines || SharedConfig.useThreeLinesLayout ? 12.5f : 15.5f) + inu_iosDp());
                     premiumDrawable.draw(canvas);
                 }
             } else if (drawScam != 0) {
-                int y = dp(useForceThreeLines || SharedConfig.useThreeLinesLayout ? 12 : 15);
+                int y = dp(useForceThreeLines || SharedConfig.useThreeLinesLayout ? 12 : 15) + inu_iosDp();
                 if ((!(useForceThreeLines || SharedConfig.useThreeLinesLayout) || isForumCell()) && hasTags()) {
                     y -= dp(9);
                 }
@@ -4649,14 +4760,25 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         mentionLayout.draw(canvas);
                         canvas.restore();
                     } else {
+                        final boolean oldStyle = desu.inugram.InuConfig.OLD_MENTION_INDICATOR.getValue();
+                        if (oldStyle) {
+                            int x = mentionLeft;
+                            rect.set(x, countTop, x + mentionWidth + dp(BADGE_TEXT_PADDING * 2), countTop + dp(BADGE_SIZE));
+                            Paint paint = drawCounterMuted && folderId != 0 ? Theme.dialogs_countGrayPaint : Theme.dialogs_countPaint;
+                            canvas.drawRoundRect(rect, rect.height() / 2f, rect.height() / 2f, paint);
+                        }
                         final Drawable drawable = Theme.dialogs_mentionDrawable;
+                        if (oldStyle) Theme.setDrawableColorByKey(drawable, Theme.key_chats_mentionIcon);
 
                         drawable.setAlpha((int) ((1.0f - reorderIconProgress) * 255));
                         DrawableUtils.setBounds(drawable,
                             mentionLeft + dp(BADGE_DRAWABLE_OFFSET + BADGE_DRAWABLE_SIZE / 2f),
                             countTop + dp(BADGE_DRAWABLE_OFFSET + BADGE_DRAWABLE_SIZE / 2f),
+                            oldStyle ? dp(BADGE_DRAWABLE_SIZE) : drawable.getIntrinsicWidth(),
+                            oldStyle ? dp(BADGE_DRAWABLE_SIZE) : drawable.getIntrinsicHeight(),
                             Gravity.CENTER);
                         drawable.draw(canvas);
+                        if (oldStyle) Theme.setDrawableColorByKey(drawable, Theme.key_chats_unreadCounter);
                     }
                 }
 
@@ -4669,15 +4791,31 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         s = drawReactionMention ? reactionsMentionsChangeProgress : (1f - reactionsMentionsChangeProgress);
                     }
 
-                    final Drawable drawable = drawCounterMuted ?
+                    final boolean oldStyle = desu.inugram.InuConfig.OLD_MENTION_INDICATOR.getValue();
+                    if (oldStyle) {
+                        int prevColor = Theme.dialogs_countPaint.getColor();
+                        Theme.dialogs_countPaint.setColor(Theme.getColor(Theme.key_dialogReactionMentionBackground));
+                        Theme.dialogs_countPaint.setAlpha((int) ((1.0f - reorderIconProgress) * 255));
+                        canvas.save();
+                        if (s != 1f) canvas.scale(s, s, rect.centerX(), rect.centerY());
+                        canvas.drawRoundRect(rect, rect.height() / 2f, rect.height() / 2f, Theme.dialogs_countPaint);
+                        canvas.restore();
+                        Theme.dialogs_countPaint.setColor(prevColor);
+                    }
+                    final Drawable drawable = !oldStyle && drawCounterMuted ?
                         Theme.dialogs_reactionsMentionDrawableMuted :
                         Theme.dialogs_reactionsMentionDrawable;
+                    if (oldStyle) Theme.setDrawableColorByKey(drawable, Theme.key_chats_mentionIcon);
 
                     drawable.setAlpha((int) ((1.0f - reorderIconProgress) * 255));
                     DrawableUtils.setBounds(drawable,
                         x + dp(BADGE_DRAWABLE_OFFSET + BADGE_DRAWABLE_SIZE / 2f),
-                        countTop + dp(BADGE_DRAWABLE_OFFSET + BADGE_DRAWABLE_SIZE / 2f), Gravity.CENTER);
+                        countTop + dp(BADGE_DRAWABLE_OFFSET + BADGE_DRAWABLE_SIZE / 2f) + (oldStyle ? dp(0.5f) : 0),
+                        oldStyle ? dp(14) : drawable.getIntrinsicWidth(),
+                        oldStyle ? dp(14) : drawable.getIntrinsicHeight(),
+                        Gravity.CENTER);
                     DrawableUtils.drawWithScale(canvas, drawable, s);
+                    if (oldStyle) Theme.setDrawableColorByKey(drawable, Theme.key_dialogReactionMentionBackground);
                 }
                 if ((drawPollVotesMention || pollVotesMentionsVisibility > 0) && pollVotesMentionsVisibility != 0) {
                     int x = pollVotesMentionLeft;
@@ -4827,6 +4965,12 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 DrawableUtils.drawCommunityCardDrawable(canvas, Theme.dialogs_communityCardsDrawable,
                     avatarImage.getCenterX(), avatarImage.getCenterY(), dp(48));
                 avatarImage.draw(canvas);
+            } else if (inu_entry != null) {
+                avatarImage.setImageCoords(storyParams.originalAvatarRect);
+                avatarImage.draw(canvas);
+                if (inu_linkedBadge != null) {
+                    inu_linkedBadge.draw(canvas, avatarImage, Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
+                }
             } else {
                 storyParams.drawHiddenStoriesAsSegments = isShareToStoryCell || currentDialogFolderId != 0;
                 int s = storyParams.forceState;
@@ -4840,7 +4984,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 storyParams.forceState = s;
             }
 
-            if (!insideCommunityList && (chat != null && chat.linked_community_id != 0 || user != null && user.linked_community_id != 0) && !drawCommunityAvatar && isDialogCell && !isDialogFolder()) {
+            if (!insideCommunityList && !desu.inugram.helpers.dialogs.CommunityDisplayHelper.isInvisible() && (chat != null && chat.linked_community_id != 0 || user != null && user.linked_community_id != 0) && !drawCommunityAvatar && isDialogCell && !isDialogFolder()) {
                 final float ccx = storyParams.originalAvatarRect.centerX() + dp(20.33f);
                 final float ccy = storyParams.originalAvatarRect.centerY() + dp(19);
                 if (communityArrowDrawable == null) {
@@ -4927,7 +5071,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
         if (clipArchive) {
             final int cy = (int) (getMeasuredHeight() * (1f - archivePullProgress));
-            final int color = Theme.getColor(Theme.key_windowBackgroundWhite);
+            final int color = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
             if (archiveFadeGradientDrawable == null) {
                 archiveFadeGradientDrawable = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, null);
             }
@@ -5082,7 +5226,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             if (starBg == null) {
                 starBg = getContext().getResources().getDrawable(R.drawable.star_small_outline).mutate();
             }
-            final int bg = Theme.getColor(Theme.key_windowBackgroundWhite);
+            final int bg = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
             if (starBgColor != bg) {
                 starBg.setColorFilter(new PorterDuffColorFilter(starBgColor = bg, PorterDuff.Mode.SRC_IN));
             }
@@ -5355,7 +5499,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 }
                 int color = Theme.getColor(Theme.key_chats_pinnedOverlay);
                 counterPaintOutline.setColor(ColorUtils.blendARGB(
-                        Theme.getColor(Theme.key_windowBackgroundWhite),
+                        Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider),
                         ColorUtils.setAlphaComponent(color, 255),
                         Color.alpha(color) / 255f
                 ));
@@ -5835,10 +5979,11 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             hasVideoThumb = hasVideoThumb || (message.isVideo() || message.isRoundVideo());
             if (thumbsCount < 3) {
                 thumbsCount++;
-                drawPlay[index] = (message.isVideo() || message.isRoundVideo()) && !message.hasMediaSpoilers();
-                drawSpoiler[index] = message.hasMediaSpoilers();
+                boolean inu_spoiler = desu.inugram.helpers.chat.LinkPreviewSpoilerHelper.hasMediaOrLinkPreviewSpoiler(message);
+                drawPlay[index] = (message.isVideo() || message.isRoundVideo()) && !inu_spoiler;
+                drawSpoiler[index] = inu_spoiler;
                 int size = message.type == MessageObject.TYPE_PHOTO && selectedThumb != null ? selectedThumb.size : 0;
-                String filter = message.hasMediaSpoilers() ? "5_5_b" : "20_20";
+                String filter = inu_spoiler ? "5_5_b" : "20_20";
                 thumbImage[index].setImage(ImageLocation.getForObject(selectedThumb, photoThumbsObject), filter, ImageLocation.getForObject(smallThumb, photoThumbsObject), filter, size, null, message, 0);
                 thumbImage[index].setRoundRadius(message.isRoundVideo() ? dp(18) : dp(2));
                 needEmoji = false;
@@ -5988,6 +6133,10 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     public SpannableStringBuilder getMessageStringFormatted(int messageFormatType, String restrictionReason, CharSequence messageNameString, boolean applyThumbs) {
         SpannableStringBuilder stringBuilder;
         MessageObject captionMessage = getCaptionMessage();
+        if (desu.inugram.helpers.chat.BlockedMessagesHelper.shouldHide(message)
+                || captionMessage != null && desu.inugram.helpers.chat.BlockedMessagesHelper.shouldHide(captionMessage)) {
+            return new SpannableStringBuilder();
+        }
         CharSequence msgText = message != null ? message.messageText : null;
         applyName = true;
         if (!TextUtils.isEmpty(restrictionReason)) {
@@ -6012,7 +6161,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 stringBuilder = SpannableStringBuilder.valueOf(mess);
             }
             if (applyThumbs) {
-                applyThumbs(stringBuilder);
+                stringBuilder = applyThumbs(stringBuilder);
             }
         } else if (captionMessage != null && captionMessage.caption != null) {
             MessageObject message = captionMessage;
@@ -6052,7 +6201,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 if (message != null) {
                     message.spoilLoginCode();
                 }
-                MediaDataController.addTextStyleRuns(message.messageOwner.entities, mess, msgBuilder, TextStyleSpan.FLAG_STYLE_SPOILER | TextStyleSpan.FLAG_STYLE_STRIKE);
+                MediaDataController.addTextStyleRuns(desu.inugram.helpers.chat.BlockedMessagesHelper.checkBlockedEntities(message), mess, msgBuilder, TextStyleSpan.FLAG_STYLE_SPOILER | TextStyleSpan.FLAG_STYLE_STRIKE);
                 if (message != null && message.messageOwner != null) {
                     MediaDataController.addAnimatedEmojiSpans(message.messageOwner.entities, msgBuilder, currentMessagePaint == null ? null : currentMessagePaint.getFontMetricsInt());
                 }
@@ -6068,7 +6217,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 final TL_iv.PageBlock block = message.messageOwner.rich_message.blocks.get(0);
                 accentColor = MessageObject.isBlueBlock(block);
             }
-            stringBuilder = formatInternal(messageFormatType, message.messageText, messageNameString);
+            stringBuilder = formatInternal(messageFormatType, AnimatedEmojiSpan.cloneSpans(message.messageText, -1, Theme.dialogs_messagePaint[paintIndex].getFontMetricsInt()), messageNameString);
             if (accentColor && !isForumCell()) {
                 try {
                     stringBuilder.setSpan(new ForegroundColorSpanThemable(Theme.key_chats_actionMessage, resourcesProvider), hasNameInMessage ? messageNameString.length() + 2 : 0, stringBuilder.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -6144,7 +6293,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 }
             }
         } else if (message.messageOwner.message != null) {
-            CharSequence mess = message.messageOwner.message;
+            CharSequence mess = message.inu_rewrite != null ? message.inu_rewrite.text : message.messageOwner.message;
             if (message.hasHighlightedWords()) {
                 if (message.messageTrimmedToHighlight != null) {
                     mess = message.messageTrimmedToHighlight;
@@ -6314,7 +6463,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             Integer printingType = null;
             long readHash = dialog.read_inbox_max_id + ((long) dialog.read_outbox_max_id << 8) + ((long) (dialog.unread_count + (dialog.unread_mark ? -1 : 0)) << 16) +
                     (dialog.unread_reactions_count > 0 ? (1 << 18) : 0) +
-                    (dialog.unread_mentions_count > 0 ? (1 << 19) : 0) +
+                    (desu.inugram.helpers.security.GhostHelper.effectiveMentions(dialog) > 0 ? (1 << 19) : 0) +
                     (dialog.unread_poll_votes_count > 0 ? (1 << 21) : 0);
 
             if (isForumCell()) {

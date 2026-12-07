@@ -21,6 +21,7 @@ import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorPro
 import java.util.Arrays;
 
 public class StrokeDrawable extends Drawable {
+    { desu.inugram.helpers.theme.GlassGlareHelper.register(this); }
 
     private BlurredBackgroundColorProvider colorProvider;
     protected int strokeColorTop, strokeColorBottom;

@@ -245,7 +245,7 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
                 return;
             }
         }
-        Utilities.cacheClearQueue.postRunnable(() -> {
+        desu.inugram.helpers.archive.KeptMedia.runWhenPrepared(() -> Utilities.cacheClearQueue.postRunnable(() -> {
             canceled = false;
             long cacheSize = getDirectorySize(FileLoader.checkDirectory(FileLoader.MEDIA_DIR_CACHE), 5);
             long cacheTempSize = getDirectorySize(FileLoader.checkDirectory(FileLoader.MEDIA_DIR_CACHE), 4);
@@ -261,7 +261,7 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
             stickersCacheSize += getDirectorySize(FileLoader.checkDirectory(FileLoader.MEDIA_DIR_CACHE), 3);
             long audioSize = getDirectorySize(FileLoader.checkDirectory(FileLoader.MEDIA_DIR_AUDIO), 0);
             long storiesSize = getDirectorySize(FileLoader.checkDirectory(FileLoader.MEDIA_DIR_STORIES), 0);
-            long logsSize = getDirectorySize(AndroidUtilities.getLogsDir(), 1);
+            long logsSize = FileLog.inu_getCleanableLogsSize();
             if (!BuildVars.DEBUG_VERSION && logsSize < 1024 * 1024 * 256) {
                 logsSize = 0;
             }
@@ -272,7 +272,7 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
                     onDone.run(totalSize);
                 });
             }
-        });
+        }));
     }
 
     public static void resetCalculatedTotalSIze() {
@@ -326,7 +326,7 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
         databaseSize = MessagesStorage.getInstance(currentAccount).getDatabaseSize();
         loadingDialogs = true;
 
-        Utilities.globalQueue.postRunnable(() -> {
+        desu.inugram.helpers.archive.KeptMedia.runWhenPrepared(() -> Utilities.globalQueue.postRunnable(() -> {
             cacheSize = getDirectorySize(FileLoader.checkDirectory(FileLoader.MEDIA_DIR_CACHE), 5);
             if (canceled) {
                 return;
@@ -347,7 +347,7 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
             if (canceled) {
                 return;
             }
-            logsSize = getDirectorySize(AndroidUtilities.getLogsDir(), 1);
+            logsSize = FileLog.inu_getCleanableLogsSize();
             if (!BuildVars.DEBUG_VERSION && logsSize < 1024 * 1024 * 256) {
                 logsSize = 0;
             }
@@ -414,7 +414,7 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
             });
 
             loadDialogEntities();
-        });
+        }));
 
         fragmentCreateTime = System.currentTimeMillis();
         updateRows(false);
@@ -588,7 +588,7 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
             if (fileEntry.isDirectory()) {
                 fillDialogsEntitiesRecursive(fileEntry, type, dilogsFilesEntities, cacheModel);
             } else {
-                if (fileEntry.getName().equals(".nomedia")) {
+                if (fileEntry.getName().equals(".nomedia") || desu.inugram.helpers.archive.KeptMedia.isKnownProtected(fileEntry)) {
                     continue;
                 }
                 FilePathDatabase.FileMeta fileMetadata = getFileLoader().getFileDatabase().getFileDialogId(fileEntry, null);
@@ -830,8 +830,19 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
         }
         long size = 0;
         if (dir.isDirectory()) {
-            size = Utilities.getDirSize(dir.getAbsolutePath(), documentsMusicType, false);
-        } else if (dir.isFile()) {
+            if (!desu.inugram.helpers.archive.KeptMedia.hasProtectedFiles()) {
+                return Utilities.getDirSize(dir.getAbsolutePath(), documentsMusicType, false);
+            }
+            File[] entries = dir.listFiles();
+            if (entries != null) {
+                for (File entry : entries) {
+                    if (!entry.getName().startsWith(".") && matchesCacheType(entry.getName(), documentsMusicType)
+                            && !entry.isDirectory() && !desu.inugram.helpers.archive.KeptMedia.isKnownProtected(entry)) {
+                        size += entry.length();
+                    }
+                }
+            }
+        } else if (dir.isFile() && !desu.inugram.helpers.archive.KeptMedia.isKnownProtected(dir)) {
             size += dir.length();
         }
         return size;
@@ -850,9 +861,9 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
 //        progressDialog.setCanCancel(false);
 //        progressDialog.showDelayed(500);
         getFileLoader().cancelLoadAllFiles();
-        getFileLoader().getFileLoaderQueue().postRunnable(() -> Utilities.globalQueue.postRunnable(() -> {
+        getFileLoader().getFileLoaderQueue().postRunnable(() -> desu.inugram.helpers.archive.KeptMedia.runWhenPrepared(() -> Utilities.globalQueue.postRunnable(() -> {
             cleanupFoldersInternal(onProgress, onDone);
-        }));
+        })));
         setCacheModel(null);
         loadingDialogs = true;
 //        updateRows();
@@ -865,6 +876,22 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
     private static int LISTDIR_DOCTYPE2_EMOJI = 3;
     private static int LISTDIR_DOCTYPE2_TEMP = 4;
     private static int LISTDIR_DOCTYPE2_OTHER = 5;
+
+    private static boolean matchesCacheType(String name, int docType) {
+        if (docType <= 0 || name.length() < 4) {
+            return true;
+        }
+        String lowerName = name.toLowerCase(java.util.Locale.ROOT);
+        boolean music = lowerName.endsWith(".mp3") || lowerName.endsWith(".m4a");
+        boolean emoji = lowerName.endsWith(".tgs") || lowerName.endsWith(".webm");
+        boolean temp = lowerName.endsWith(".tmp") || lowerName.endsWith(".temp") || lowerName.endsWith(".preload");
+        return !(music && docType == LISTDIR_DOCTYPE_OTHER_THAN_MUSIC ||
+                !music && docType == LISTDIR_DOCTYPE_MUSIC ||
+                emoji && docType == LISTDIR_DOCTYPE2_OTHER ||
+                !emoji && docType == LISTDIR_DOCTYPE2_EMOJI ||
+                temp && docType == LISTDIR_DOCTYPE2_OTHER ||
+                !temp && docType == LISTDIR_DOCTYPE2_TEMP);
+    }
 
     public static int countDirJava(String fileName, int docType) {
         int count = 0;
@@ -879,22 +906,8 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
                     continue;
                 }
 
-                if (docType > 0 && name.length() >= 4) {
-                    String namelc = name.toLowerCase();
-                    boolean isMusic = namelc.endsWith(".mp3") || namelc.endsWith(".m4a");
-                    boolean isEmoji = namelc.endsWith(".tgs") || namelc.endsWith(".webm");
-                    boolean isTemp = namelc.endsWith(".tmp") || namelc.endsWith(".temp") || namelc.endsWith(".preload");
-
-                    if (
-                            isMusic && docType == LISTDIR_DOCTYPE_OTHER_THAN_MUSIC ||
-                                    !isMusic && docType == LISTDIR_DOCTYPE_MUSIC ||
-                                    isEmoji && docType == LISTDIR_DOCTYPE2_OTHER ||
-                                    !isEmoji && docType == LISTDIR_DOCTYPE2_EMOJI ||
-                                    isTemp && docType == LISTDIR_DOCTYPE2_OTHER ||
-                                    !isTemp && docType == LISTDIR_DOCTYPE2_TEMP
-                    ) {
-                        continue;
-                    }
+                if (!matchesCacheType(name, docType)) {
+                    continue;
                 }
 
                 if (entry.isDirectory()) {
@@ -907,7 +920,8 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
         return count;
     }
 
-    public static void cleanDirJava(String fileName, int docType, int[] p, Utilities.Callback<Float> onProgress) {
+    public static long cleanDirJava(String fileName, int docType, int[] p, Utilities.Callback<Float> onProgress) {
+        long clearedSize = 0;
         int count = countDirJava(fileName, docType);
         if (p == null) {
             p = new int[] { 0 };
@@ -915,7 +929,7 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
         File dir = new File(fileName);
         if (dir.exists()) {
             File[] entries = dir.listFiles();
-            if (entries == null) return;
+            if (entries == null) return 0;
             for (int i = 0; i < entries.length; ++i) {
                 File entry = entries[i];
                 String name = entry.getName();
@@ -923,31 +937,22 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
                     continue;
                 }
 
-                if (docType > 0 && name.length() >= 4) {
-                    String namelc = name.toLowerCase();
-                    boolean isMusic = namelc.endsWith(".mp3") || namelc.endsWith(".m4a");
-                    boolean isEmoji = namelc.endsWith(".tgs") || namelc.endsWith(".webm");
-                    boolean isTemp = namelc.endsWith(".tmp") || namelc.endsWith(".temp") || namelc.endsWith(".preload");
-
-                    if (
-                            isMusic && docType == LISTDIR_DOCTYPE_OTHER_THAN_MUSIC ||
-                                    !isMusic && docType == LISTDIR_DOCTYPE_MUSIC ||
-                                    isEmoji && docType == LISTDIR_DOCTYPE2_OTHER ||
-                                    !isEmoji && docType == LISTDIR_DOCTYPE2_EMOJI ||
-                                    isTemp && docType == LISTDIR_DOCTYPE2_OTHER ||
-                                    !isTemp && docType == LISTDIR_DOCTYPE2_TEMP
-                    ) {
-                        continue;
-                    }
+                if (!matchesCacheType(name, docType)) {
+                    continue;
                 }
 
                 if (entry.isDirectory()) {
                     if ("drafts".equals(entry.getName())) {
                         continue;
                     }
-                    cleanDirJava(fileName + "/" + name, docType, p, onProgress);
+                    clearedSize += cleanDirJava(fileName + "/" + name, docType, p, onProgress);
                 } else {
-                    entry.delete();
+                    if (!desu.inugram.helpers.archive.KeptMedia.isProtected(entry)) {
+                        long size = entry.length();
+                        if (entry.delete()) {
+                            clearedSize += size;
+                        }
+                    }
 
                     p[0]++;
                     if (onProgress != null) {
@@ -956,6 +961,7 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
                 }
             }
         }
+        return clearedSize;
     }
 
     private void cleanupFoldersInternal(Utilities.Callback2<Float, Boolean> onProgress, Runnable onDone) {
@@ -981,37 +987,27 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
             int documentsMusicType = 0;
             if (a == 0) {
                 type = FileLoader.MEDIA_DIR_IMAGE;
-                clearedSize += photoSize;
             } else if (a == 1) {
                 type = FileLoader.MEDIA_DIR_VIDEO;
-                clearedSize += videoSize;
             } else if (a == 2) {
                 type = FileLoader.MEDIA_DIR_DOCUMENT;
                 documentsMusicType = 1;
-                clearedSize += documentsSize;
             } else if (a == 3) {
                 type = FileLoader.MEDIA_DIR_DOCUMENT;
                 documentsMusicType = 2;
-                clearedSize += musicSize;
             } else if (a == 4) {
                 type = FileLoader.MEDIA_DIR_AUDIO;
-                clearedSize += audioSize;
             } else if (a == 5) {
                 type = FileLoader.MEDIA_DIR_STORIES;
-                clearedSize += storiesSize;
             } else if (a == 6) {
                 type = 100;
-                clearedSize += stickersCacheSize;
             } else if (a == 7) {
-                clearedSize += cacheSize;
                 documentsMusicType = 5;
                 type = FileLoader.MEDIA_DIR_CACHE;
             } else if (a == 8) {
-                clearedSize += cacheTempSize;
                 documentsMusicType = 4;
                 type = FileLoader.MEDIA_DIR_CACHE;
             } else if (a == 9) {
-                clearedSize += logsSize;
                 documentsMusicType = 1;
                 type = 0;
             }
@@ -1020,28 +1016,32 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
             }
             if (a == 7) {
                 try {
-                    cleanDirJava(ApplicationLoader.getFilesDirFixed("rasterized/wallpaper").getAbsolutePath(), 0, null, null);
+                    clearedSize += cleanDirJava(ApplicationLoader.getFilesDirFixed("rasterized/wallpaper").getAbsolutePath(), 0, null, null);
                 } catch (Exception e) {
                     FileLog.e(e);
                 }
             }
             File file;
             if (a == 9) {
-                file = AndroidUtilities.getLogsDir();
+                long cleanedLogs = FileLog.inu_cleanupLogs();
+                if (logsSize > 0) {
+                    clearedSize += cleanedLogs;
+                }
+                file = null;
             } else if (type == 100) {
                 file = new File(FileLoader.checkDirectory(FileLoader.MEDIA_DIR_CACHE), "acache");
             } else {
                 file = FileLoader.checkDirectory(type);
             }
             if (file != null) {
-                cleanDirJava(file.getAbsolutePath(), documentsMusicType, null, updateProgress);
+                clearedSize += cleanDirJava(file.getAbsolutePath(), documentsMusicType, null, updateProgress);
             }
             clearDirI[0]++;
             next.run();
             if (type == 100) {
                 file = FileLoader.checkDirectory(FileLoader.MEDIA_DIR_CACHE);
                 if (file != null) {
-                    cleanDirJava(file.getAbsolutePath(), 3, null, updateProgress);
+                    clearedSize += cleanDirJava(file.getAbsolutePath(), 3, null, updateProgress);
                 }
                 clearDirI[0]++;
                 next.run();
@@ -1056,7 +1056,7 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
                 file = FileLoader.checkDirectory(publicDirectoryType);
 
                 if (file != null) {
-                    cleanDirJava(file.getAbsolutePath(), documentsMusicType, null, updateProgress);
+                    clearedSize += cleanDirJava(file.getAbsolutePath(), documentsMusicType, null, updateProgress);
                 }
                 clearDirI[0]++;
                 next.run();
@@ -1064,14 +1064,14 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
             if (type == FileLoader.MEDIA_DIR_DOCUMENT) {
                 file = FileLoader.checkDirectory(FileLoader.MEDIA_DIR_FILES);
                 if (file != null) {
-                    cleanDirJava(file.getAbsolutePath(), documentsMusicType, null, updateProgress);
+                    clearedSize += cleanDirJava(file.getAbsolutePath(), documentsMusicType, null, updateProgress);
                 }
                 clearDirI[0]++;
                 next.run();
             }
 
             if (a == 9) {
-                logsSize = getDirectorySize(AndroidUtilities.getLogsDir(), 1);
+                logsSize = FileLog.inu_getCleanableLogsSize();
             } else if (type == FileLoader.MEDIA_DIR_CACHE) {
                 cacheSize = getDirectorySize(FileLoader.checkDirectory(FileLoader.MEDIA_DIR_CACHE), 5);
                 cacheTempSize = getDirectorySize(FileLoader.checkDirectory(FileLoader.MEDIA_DIR_CACHE), 4);
@@ -1143,6 +1143,8 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
             }, 150);
             MediaDataController.getInstance(currentAccount).checkAllMedia(true);
 
+            updateRows();
+            updateChart();
             loadDialogEntities();
 
             if (onDone != null) {
@@ -1262,6 +1264,9 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
             @Override
             public float tabsPinnedTop(SiblingRecyclerPagerLayout parent) {
                 // the glass of the tabs (inset by 9.66dp) 7dp under the header's buttons
+                if (desu.inugram.helpers.theme.NonIslandHelper.headers()) {
+                    return Math.max(0, contentInsetTop + ActionBar.getCurrentActionBarHeight() - dp(7));
+                }
                 return Math.max(0, BaseFragmentSimpleGlass.getPillGlassTop(contentInsetTop) - dp(9.66f));
             }
 
@@ -1372,7 +1377,9 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
         getBaseSimpleGlass().setCapture((canvas, position) ->
                 scrollCoordinator.captureScrollingContent(canvas, position, listCapture));
 
+        if (!desu.inugram.helpers.theme.NonIslandHelper.applyClassicHeaderBackground(listTopOverlay, null, resourceProvider, getBaseSimpleGlass(), desu.inugram.helpers.theme.NonIslandHelper.headers(), () -> !actionBarShownAnimator.getValue())) {
         listTopOverlay.setBackground(getBaseSimpleGlass().createActionBarFadeDrawable(listTopOverlay));
+        }
         simpleActionBar.setBackground(null);
 
         setListViewParams(contentInsetTop, contentInsetBottom);
@@ -1398,15 +1405,21 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
             }
         };
         tabsContainer = cachedMediaLayout.takeTabsContainer();
+        if (desu.inugram.helpers.theme.NonIslandHelper.headers()) {
+            tabsContainer.setPadding(0, 0, 0, 0);
+            desu.inugram.ui.TabsPillDrawer.attach(cachedMediaLayout.tabs, getBaseSimpleGlass().frostedFactory, resourceProvider);
+        } else {
         tabsContainer.setBackground(getBaseSimpleGlass().factory
                 .create(tabsContainer)
                 .setColorProvider(BlurredBackgroundProviderImpl.simpleActionBar(resourceProvider))
                 .setPadding(dp(9.66f))
                 .setRadius(dp(18)));
+        }
         scrollCoordinator.setPager(cachedMediaLayout, cachedMediaLayout.getViewPager(), cachedMediaLayout::getPageListView);
         scrollCoordinator.setTabs(tabsContainer, LayoutHelper.WRAP_CONTENT);
+        final int inu_tabsMargin = desu.inugram.helpers.theme.NonIslandHelper.headers() ? 0 : -4;
         tabsContainer.setLayoutParams(LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT,
-                Gravity.TOP, -4, 0, -4, 0));
+                Gravity.TOP, inu_tabsMargin, 0, inu_tabsMargin, 0));
         simpleActionBar.bringToFront();
         tabsContainer.bringToFront();
         cachedMediaLayout.setDelegate(new CachedMediaLayout.Delegate() {
@@ -1601,7 +1614,7 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
         getFileLoader().cancelLoadAllFiles();
         getFileLoader().getFileLoaderQueue().postRunnable(() -> {
             for (int i = 0; i < fileInfos.size(); i++) {
-                fileInfos.get(i).file.delete();
+                if (!desu.inugram.helpers.archive.KeptMedia.isProtected(fileInfos.get(i).file)) fileInfos.get(i).file.delete();
             }
 
             AndroidUtilities.runOnUIThread(() -> {
@@ -3176,7 +3189,7 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
         applyListViewInsets(listView, insetTop, insetBottom, ActionBar.getCurrentActionBarHeight() / 2, 0);
         if (listTopOverlay != null) {
             ViewGroup.LayoutParams layoutParams = listTopOverlay.getLayoutParams();
-            layoutParams.height = insetTop + ActionBar.getCurrentActionBarHeight() + dp(44);
+            layoutParams.height = insetTop + ActionBar.getCurrentActionBarHeight() + (desu.inugram.helpers.theme.NonIslandHelper.headers() ? 0 : dp(44));
             listTopOverlay.setLayoutParams(layoutParams);
             updateListTopOverlayTranslation();
         }
@@ -3198,6 +3211,9 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
     }
 
     private void setTabsPinned(boolean pinned) {
+        if (cachedMediaLayout != null && cachedMediaLayout.tabs.inu_pill != null) {
+            cachedMediaLayout.tabs.inu_pill.setDocked(pinned);
+        }
         if (tabsPinnedAnimator == null || tabsPinnedAnimator.getValue() == pinned) {
             return;
         }
@@ -3213,7 +3229,7 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
     }
 
     private void updateListTopOverlayTranslation() {
-        if (listTopOverlay == null) {
+        if (listTopOverlay == null || desu.inugram.helpers.theme.NonIslandHelper.headers()) {
             return;
         }
         final float actionBarFactor = actionBarShownAnimator == null ? 0 : actionBarShownAnimator.getFloatValue();

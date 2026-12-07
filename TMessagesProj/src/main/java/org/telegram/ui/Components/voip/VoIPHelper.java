@@ -74,7 +74,11 @@ public class VoIPHelper {
 
 	private static final int VOIP_SUPPORT_ID = 4244000;
 
-	public static void startCall(TLRPC.User user, boolean videoCall, boolean canVideoCall, final Activity activity, TLRPC.UserFull userFull, AccountInstance accountInstance) {
+    public static void startCall(TLRPC.User user, boolean videoCall, boolean canVideoCall, final Activity activity, TLRPC.UserFull userFull, AccountInstance accountInstance) {
+        inu_startCall(user, videoCall, canVideoCall, activity, userFull, accountInstance, false);
+    }
+
+	public static void inu_startCall(TLRPC.User user, boolean videoCall, boolean canVideoCall, final Activity activity, TLRPC.UserFull userFull, AccountInstance accountInstance, boolean confirmed) {
 		if (accountInstance == null ? MessagesController.getInstance(UserConfig.selectedAccount).isFrozen() : accountInstance.getMessagesController().isFrozen()) {
 			AccountFrozenAlert.show(accountInstance == null ? UserConfig.selectedAccount : accountInstance.getCurrentAccount());
 			return;
@@ -102,6 +106,16 @@ public class VoIPHelper {
 			}
 			return;
 		}
+
+        if (!confirmed && desu.inugram.InuConfig.CALL_CONFIRMATION.getValue()) {
+            new AlertDialog.Builder(activity)
+                .setTitle(LocaleController.getString(R.string.InuCallConfirmationTitle))
+                .setMessage(AndroidUtilities.replaceTags(LocaleController.formatString(R.string.InuCallConfirmationText, ContactsController.formatName(user.first_name, user.last_name))))
+                .setPositiveButton(LocaleController.getString(R.string.OK), (dialog, which) -> inu_startCall(user, videoCall, canVideoCall, activity, userFull, accountInstance, true))
+                .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
+                .show();
+            return;
+        }
 
 		if (Build.VERSION.SDK_INT >= 23) {
 			int code;
@@ -304,6 +318,10 @@ public class VoIPHelper {
 			return;
 		}
 		if (SystemClock.elapsedRealtime() - lastCallTime < (chat != null ? 200 : 2000)) {
+			return;
+		}
+		// entiny: RTMP livestream entry points skip the join-as picker with checkJoiner=false and no peer, so they would join as self
+		if ((checkJoiner || peer == null) && chat != null && !createCall && desu.inugram.helpers.security.LiveGhostHelper.interceptGroupCallJoin(activity, fragment, accountInstance, chat, hash, (joinAs, hasFew) -> doInitiateCall(user, chat, hash, joinAs, hasFew, videoCall, canVideoCall, false, activity, fragment, accountInstance, false, false, isRtmpStream))) {
 			return;
 		}
 		if (checkJoiner && chat != null && !createCall) {

@@ -38,6 +38,7 @@ import org.telegram.ui.Components.TranslateAlert2;
 import org.telegram.ui.LaunchActivity;
 import org.telegram.ui.PremiumPreviewFragment;
 import org.telegram.ui.RestrictedLanguagesSelectActivity;
+import desu.inugram.helpers.translate.TranslateHelper;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -65,6 +66,11 @@ public class TranslateController extends BaseController {
 
     private static final int MAX_SYMBOLS_PER_REQUEST = 25000;
     private static final int MAX_MESSAGES_PER_REQUEST = 20;
+
+    // entiny: the server accepts batched texts only from Premium accounts, so free accounts send one per request
+    private int inu_maxMessagesPerRequest() {
+        return getUserConfig().isPremium() ? MAX_MESSAGES_PER_REQUEST : 1;
+    }
     private static final int GROUPING_TRANSLATIONS_TIMEOUT = 80;
 
     private final LongSparseArray<Boolean> translatingDialogs = new LongSparseArray<>();
@@ -91,27 +97,17 @@ public class TranslateController extends BaseController {
     }
 
     public boolean isFeatureAvailable() {
-        return isChatTranslateEnabled() && UserConfig.getInstance(currentAccount).isPremium();
+        return isChatTranslateEnabled();
     }
 
     public boolean isFeatureAvailable(long dialogId) {
-        if (!isChatTranslateEnabled()) {
-            return false;
-        }
-        final TLRPC.Chat chat = getMessagesController().getChat(-dialogId);
-        return (
-            UserConfig.getInstance(currentAccount).isPremium() ||
-            chat != null && chat.autotranslation
-        );
+        return isFeatureAvailable();
     }
 
     private Boolean chatTranslateEnabled;
     private Boolean contextTranslateEnabled;
 
     public boolean isChatTranslateEnabled() {
-        if (!getMessagesController().isTranslationsAutoEnabled()) {
-            return false;
-        }
         if (chatTranslateEnabled == null) {
             chatTranslateEnabled = messagesController.getMainSettings().getBoolean("translate_chat_button", true);
         }
@@ -119,7 +115,7 @@ public class TranslateController extends BaseController {
     }
 
     public boolean isContextTranslateEnabled() {
-        if (!getMessagesController().isTranslationsManualEnabled()) {
+        if (!getMessagesController().isTranslationsManualEnabled() && !desu.inugram.helpers.translate.TranslationProviderHelper.isActive()) {
             return false;
         }
         if (contextTranslateEnabled == null) {
@@ -140,7 +136,7 @@ public class TranslateController extends BaseController {
         return (
             messageObject != null &&
             messageObject.messageOwner != null &&
-            messageObject.messageOwner.summary_from_language != null &&
+            (messageObject.messageOwner.summary_from_language != null || messageObject.messageOwner.summaryText != null) &&
             !messageObject.isOutOwner() &&
             !messageObject.isRestrictedMessage &&
             !messageObject.isSponsored() &&
@@ -164,7 +160,7 @@ public class TranslateController extends BaseController {
         return (
             messageObject != null &&
             messageObject.messageOwner != null &&
-            !messageObject.isOutOwner() &&
+            (!messageObject.isOutOwner() || desu.inugram.InuConfig.TRANSLATE_OUTGOING.getValue()) &&
             !messageObject.isRestrictedMessage &&
             !messageObject.isSponsored() &&
             !(MessageObject.getMedia(messageObject) instanceof TLRPC.TL_messageMediaWidget) &&
@@ -197,13 +193,15 @@ public class TranslateController extends BaseController {
             isFeatureAvailable(dialogId) &&
             !DialogObject.isEncryptedDialog(dialogId) &&
             getUserConfig().getClientUserId() != dialogId
-            /* DialogObject.isChatDialog(dialogId) &&*/
         );
     }
 
     public boolean isTranslateDialogHidden(long dialogId) {
         if (hideTranslateDialogs.contains(dialogId)) {
             return true;
+        }
+        if (desu.inugram.InuConfig.IGNORE_TRANSLATIONS_DISABLED.getValue()) {
+            return false;
         }
         TLRPC.ChatFull chatFull = getMessagesController().getChatFull(-dialogId);
         if (chatFull != null) {
@@ -225,7 +223,19 @@ public class TranslateController extends BaseController {
     }
 
     public boolean isTranslatingDialog(long dialogId) {
-        return isFeatureAvailable(dialogId) && translatingDialogs.get(dialogId, isChatAutoTranslated(dialogId));
+        return isFeatureAvailable(dialogId) && translatingDialogs.get(dialogId, inu_autoTranslateDefault(dialogId));
+    }
+
+    // inu: AUTO_TRANSLATE_ALL only supplies the DEFAULT for a dialog the user has not decided
+    // about. translatingDialogs holds every explicit choice and is consulted first by the caller
+    // above, so switching one chat off from its own translate bar is stored (and persisted by
+    // stock in `translating_dialog_languages2`) as an exception that outlives this being on -
+    // which is the whole of OwlGram's AutoTranslateConfig without a second exceptions store.
+    private boolean inu_autoTranslateDefault(long dialogId) {
+        if (desu.inugram.InuConfig.AUTO_TRANSLATE_ALL.getValue() && isDialogTranslatable(dialogId)) {
+            return true;
+        }
+        return isChatAutoTranslated(dialogId);
     }
 
     public void toggleTranslatingDialog(long dialogId) {
@@ -237,6 +247,7 @@ public class TranslateController extends BaseController {
         if (value && !currentValue) {
             translatingDialogs.put(dialogId, true);
             NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.dialogTranslate, dialogId, true);
+            desu.inugram.helpers.translate.engine.EntinyTranslate.resetDialog(dialogId);
             notified = true;
         } else if (!value && currentValue) {
             translatingDialogs.put((Long) dialogId, false);
@@ -266,8 +277,8 @@ public class TranslateController extends BaseController {
     public String getDialogTranslateTo(long dialogId) {
         String lang = translateDialogLanguage.get(dialogId);
         if (lang == null) {
-            lang = TranslateAlert2.getToLanguage();
-            if (lang == null || lang.equals(getDialogDetectedLanguage(dialogId))) {
+            lang = desu.inugram.helpers.translate.TranslateHelper.currentTargetLanguage();
+            if (lang.equals(getDialogDetectedLanguage(dialogId))) {
                 lang = currentLanguage();
             }
         }
@@ -300,12 +311,18 @@ public class TranslateController extends BaseController {
         }
 
         cancelTranslations(dialogId);
+        desu.inugram.helpers.translate.engine.EntinyTranslate.resetDialog(dialogId);
         synchronized (this) {
             translatingDialogs.put(dialogId, false);
         }
         NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.dialogTranslate, dialogId, false);
 
-        TranslateAlert2.setToLanguage(language);
+        // A per-dialog choice must not reset the global target language selected in
+        // entinyGram's Translator settings. Keep Telegram's legacy behavior only when the
+        // fork has no explicit global target configured.
+        if (TextUtils.isEmpty(desu.inugram.InuConfig.TRANSLATE_TARGET_LANGUAGE.getValue())) {
+            TranslateAlert2.setToLanguage(language);
+        }
     }
 
     public void updateDialogFull(long dialogId) {
@@ -550,7 +567,7 @@ public class TranslateController extends BaseController {
             ArrayList<Long> toNotify = new ArrayList<>();
             for (long dialogId : translatableDialogs) {
                 String language = detectedDialogLanguage.get(dialogId);
-                if (language != null && isLanguageRestricted(language)) {
+                if (language != null && isLanguageRestricted(language, null, false)) {
                     cancelTranslations(dialogId);
                     translatingDialogs.remove(dialogId);
                     toNotify.add(dialogId);
@@ -721,6 +738,10 @@ public class TranslateController extends BaseController {
                         }
                     });
                 } else {
+                    // entiny: snapshot before the request so shouldKeepTranslation() can protect this
+                    // message from a same-content "edit" update (reactions/view counts) the same way
+                    // manual translations already are - this used to only happen on the manual path
+                    desu.inugram.helpers.translate.TranslateHelper.recordTranslationBaseline(finalMessageObject);
                     pushToTranslate(finalMessageObject, language, (isTranscription, id, text, lang) -> {
                         if (finalMessageObject.getId() != id) {
                             FileLog.e("wtf, asked to translate " + finalMessageObject.getId() + " but got " + id + "!");
@@ -730,6 +751,8 @@ public class TranslateController extends BaseController {
                             finalMessageObject.messageOwner.translatedVoiceTranscription = text;
                         } else {
                             finalMessageObject.messageOwner.translatedText = text;
+                            // entiny: build the same "keep original" merged body the manual path does
+                            desu.inugram.helpers.translate.TranslateHelper.recordAutoTranslatedBody(finalMessageObject, text);
                         }
                         finalMessageObject.messageOwner.translatedPoll = null;
                         if (keepReply) {
@@ -770,6 +793,9 @@ public class TranslateController extends BaseController {
         if (messageObject == null || messageObject.messageOwner == null) {
             return;
         }
+        if (desu.inugram.helpers.translate.TranslateHelper.shouldKeepTranslation(messageObject)) {
+            return;
+        }
         final long dialogId = messageObject.getDialogId();
         if (!isFeatureAvailable(dialogId)) {
             return;
@@ -781,6 +807,12 @@ public class TranslateController extends BaseController {
         messageObject.messageOwner.summaryText = null;
         messageObject.messageOwner.translatedSummaryText = null;
         messageObject.messageOwner.translatedSummaryLanguage = null;
+        // entiny: keep the fork's own shadow state (translated link previews, manual-translate
+        // marker, kept-original body) in sync with whatever stock just invalidated above
+        desu.inugram.helpers.translate.TranslateHelper.clearState(messageObject);
+        desu.inugram.helpers.translate.engine.EntinyTranslate.unfailMessage(
+            dialogId, messageObject.getId(),
+            messageObject.messageOwner.voiceTranscriptionOpen && messageObject.messageOwner.voiceTranscriptionFinal);
         getMessagesStorage().updateMessageCustomParams(dialogId, messageObject.messageOwner);
         AndroidUtilities.runOnUIThread(() -> {
             NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.messageTranslated, messageObject, false, isTranslatingDialog(dialogId));
@@ -794,7 +826,7 @@ public class TranslateController extends BaseController {
     }
 
     public void checkDialogMessageSure(long dialogId) {
-        if (!translatingDialogs.get(dialogId, isChatAutoTranslated(dialogId))) {
+        if (!translatingDialogs.get(dialogId, inu_autoTranslateDefault(dialogId))) {
             return;
         }
         getMessagesStorage().getStorageQueue().postRunnable(() -> {
@@ -836,6 +868,7 @@ public class TranslateController extends BaseController {
 
     public void cleanup() {
         cancelAllTranslations();
+        desu.inugram.helpers.translate.engine.EntinyTranslate.cancelAll();
         resetTranslatingDialogsCache();
 
         translatingDialogs.clear();
@@ -929,7 +962,7 @@ public class TranslateController extends BaseController {
             isTranslatable(messageObject) &&
             messageObject.messageOwner.originalLanguage != null &&
             !UNKNOWN_LANGUAGE.equals(messageObject.messageOwner.originalLanguage) &&
-            !isLanguageRestricted(messageObject.messageOwner.originalLanguage)
+            !isLanguageRestricted(messageObject.messageOwner.originalLanguage, messageObject, false)
         );
 
         if (isUnknown) {
@@ -947,14 +980,16 @@ public class TranslateController extends BaseController {
         final int notTranslatableCount = translatableMessages.certainlyNotTranslatable.size();
         final int totalCount = translatableCount + unknownCount + notTranslatableCount;
         final boolean autotranslation = isChatAutoTranslated(dialogId);
-        if (
+        final boolean instantPass = desu.inugram.InuConfig.INSTANT_TRANSLATE_BANNER.getValue() && translatableCount > 0;
+        final boolean stockPass = (
             totalCount >= (autotranslation ? REQUIRED_TOTAL_MESSAGES_CHECKED_AUTOTRANSLATE : REQUIRED_TOTAL_MESSAGES_CHECKED) &&
             (autotranslation ?
                 translatableCount >= REQUIRED_MIN_MESSAGES_TRANSLATABLE_AUTOTRANSLATE :
                 (translatableCount / (float) (translatableCount + notTranslatableCount)) >= REQUIRED_PERCENTAGE_MESSAGES_TRANSLATABLE
             ) &&
             (unknownCount / (float) totalCount) < (autotranslation ? REQUIRED_MIN_PERCENTAGE_MESSAGES_UNKNOWN_AUTOTRANSLATE : REQUIRED_MIN_PERCENTAGE_MESSAGES_UNKNOWN)
-        ) {
+        );
+        if (instantPass || stockPass) {
             translatableDialogs.add(dialogId);
             translatableDialogMessages.remove((Long) dialogId);
             AndroidUtilities.runOnUIThread(() -> {
@@ -1015,6 +1050,7 @@ public class TranslateController extends BaseController {
         ArrayList<TLRPC.TL_textWithEntities> messageTexts = new ArrayList<>();
         ArrayList<Utilities.Callback4<Boolean, Integer, TLRPC.TL_textWithEntities, String>> callbacks = new ArrayList<>();
         String language;
+        String inu_provider;
 
         int delay = GROUPING_TRANSLATIONS_TIMEOUT;
         int symbolsCount;
@@ -1022,9 +1058,18 @@ public class TranslateController extends BaseController {
         int reqId = -1;
     }
 
-    private void pushToTranslate(
+    public void pushToTranslate(
         MessageObject message,
         String language,
+        Utilities.Callback4<Boolean, Integer, TLRPC.TL_textWithEntities, String> callback
+    ) {
+        inu_pushToTranslate(message, language, null, callback);
+    }
+
+    public void inu_pushToTranslate(
+        MessageObject message,
+        String language,
+        String inu_provider,
         Utilities.Callback4<Boolean, Integer, TLRPC.TL_textWithEntities, String> callback
     ) {
         if (message == null || message.messageOwner == null || message.getId() < 0 || callback == null) {
@@ -1044,6 +1089,13 @@ public class TranslateController extends BaseController {
         } else {
             source.text = message.messageOwner.message;
             source.entities = message.messageOwner.entities;
+            desu.inugram.helpers.translate.TranslationProviderHelper.setSourceLanguage(source, message.messageOwner.originalLanguage);
+        }
+
+        // entinyGram: route to third-party providers when one is selected.
+        if (desu.inugram.helpers.translate.engine.EntinyTranslate.handle(
+            dialogId, message.getId(), isTranscription, source.text, message.messageOwner.entities, language, callback, currentAccount)) {
+            return;
         }
 
         PendingTranslation pendingTranslation;
@@ -1053,7 +1105,7 @@ public class TranslateController extends BaseController {
                 pendingTranslations.put(dialogId, dialogPendingTranslations = new ArrayList<>());
             }
 
-            if (dialogPendingTranslations.isEmpty()) {
+            if (dialogPendingTranslations.isEmpty() || !TextUtils.equals(dialogPendingTranslations.get(dialogPendingTranslations.size() - 1).inu_provider, inu_provider)) {
                 dialogPendingTranslations.add(pendingTranslation = new PendingTranslation());
             } else {
                 pendingTranslation = dialogPendingTranslations.get(dialogPendingTranslations.size() - 1);
@@ -1074,8 +1126,12 @@ public class TranslateController extends BaseController {
                 messageSymbolsCount = message.messageText.length();
             }
 
-            if (pendingTranslation.symbolsCount + messageSymbolsCount >= MAX_SYMBOLS_PER_REQUEST ||
-                pendingTranslation.messageIds.size() + 1 >= MAX_MESSAGES_PER_REQUEST) {
+            // inu: never flush an empty batch - with a batch size of 1 the check below is true
+            // before the first message is even added, and PendingTranslation.runnable is still null
+            // at that point (posting null throws; cancelling null clears every pending callback).
+            if (!pendingTranslation.messageIds.isEmpty() &&
+                (pendingTranslation.symbolsCount + messageSymbolsCount >= MAX_SYMBOLS_PER_REQUEST ||
+                pendingTranslation.messageIds.size() + 1 >= inu_maxMessagesPerRequest())) {
                 AndroidUtilities.cancelRunOnUIThread(pendingTranslation.runnable);
                 AndroidUtilities.runOnUIThread(pendingTranslation.runnable); // without timeout
                 dialogPendingTranslations.add(pendingTranslation = new PendingTranslation());
@@ -1090,6 +1146,7 @@ public class TranslateController extends BaseController {
             pendingTranslation.messageTexts.add(source);
             pendingTranslation.callbacks.add(callback);
             pendingTranslation.language = language;
+            pendingTranslation.inu_provider = inu_provider;
             pendingTranslation.symbolsCount += messageSymbolsCount;
             final PendingTranslation pendingTranslation1 = pendingTranslation;
             pendingTranslation.runnable = () -> {
@@ -1104,7 +1161,7 @@ public class TranslateController extends BaseController {
                 }
 
                 final String method = getMessagesController().config.translationsAutoEnabled.get();
-                if ("alternative".equals(method) || "system".equals(method)) {
+                if (!desu.inugram.helpers.translate.TranslationProviderHelper.isActive(pendingTranslation1.inu_provider) && ("alternative".equals(method) || "system".equals(method))) {
                     final String toLanguage = pendingTranslation1.language;
                     for (int i = 0; i < pendingTranslation1.messageIds.size(); ++i) {
                         final int id = pendingTranslation1.messageIds.get(i);
@@ -1117,7 +1174,7 @@ public class TranslateController extends BaseController {
                                 _callback.run(isTranscription, id, resultWithEntities, toLanguage);
                             } else {
                                 toggleTranslatingDialog(dialogId, false);
-                                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_ERROR, getString(rateLimit ? R.string.TranslationFailedAlert1 : R.string.TranslationFailedAlert2));
+                                if (desu.inugram.helpers.translate.TranslateHelper.allowFailureBulletin()) NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_ERROR, getString(rateLimit ? R.string.TranslationFailedAlert1 : R.string.TranslationFailedAlert2));
                             }
                         });
                     }
@@ -1143,7 +1200,7 @@ public class TranslateController extends BaseController {
                 }*/
 
                 final TLRPC.TL_messages_translateText req = new TLRPC.TL_messages_translateText();
-                if (isTranscription) {
+                if (isTranscription || desu.inugram.helpers.translate.TranslationProviderHelper.isActive(pendingTranslation1.inu_provider)) {
                     req.flags |= 2;
                     req.text.addAll(pendingTranslation1.messageTexts);
                 } else {
@@ -1152,6 +1209,7 @@ public class TranslateController extends BaseController {
                     req.id = pendingTranslation1.messageIds;
                 }
                 req.to_lang = normalizeLanguage(pendingTranslation1.language);
+                desu.inugram.helpers.translate.TranslationProviderHelper.setRequestProvider(req, pendingTranslation1.inu_provider);
 
                 final int reqId = getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                     final ArrayList<Integer> ids;
@@ -1170,7 +1228,18 @@ public class TranslateController extends BaseController {
                         for (int i = 0; i < count; ++i) {
                             callbacks.get(i).run(isTranscription, ids.get(i), TranslateAlert2.preprocess(texts.get(i), translated.get(i)), toLanguage);
                         }
-                    } else if (err != null && "TRANSLATIONS_DISABLED_ALT".equalsIgnoreCase(err.text)) {
+                    } else if (err != null && "TO_LANG_INVALID".equals(err.text)) {
+                        toggleTranslatingDialog(dialogId, false);
+                        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_ERROR, getString(R.string.TranslationFailedAlert2));
+                    } else if (err != null && "QUOTA_EXCEEDED".equals(err.text)) {
+                        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_ERROR, getString(R.string.TranslationFailedAlert1));
+                        for (int i = 0; i < callbacks.size(); ++i) {
+                            callbacks.get(i).run(isTranscription, ids.get(i), null, pendingTranslation1.language);
+                        }
+                    } else if (err != null && !isTranscription) {
+                        // entiny: specific error codes above take priority - this generic fallback used to
+                        // sit first and swallow every non-transcription error (including TO_LANG_INVALID
+                        // and QUOTA_EXCEEDED), which made those two branches unreachable for text messages
                         for (int i = 0; i < ids.size(); ++i) {
                             final int id = ids.get(i);
                             final Utilities.Callback4<Boolean, Integer, TLRPC.TL_textWithEntities, String> _callback = callbacks.get(i);
@@ -1181,18 +1250,12 @@ public class TranslateController extends BaseController {
                                     resultWithEntities.text = result;
                                     _callback.run(isTranscription, id, resultWithEntities, toLanguage);
                                 } else {
-                                    toggleTranslatingDialog(dialogId, false);
-                                    NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_ERROR, getString(rateLimit ? R.string.TranslationFailedAlert1 : R.string.TranslationFailedAlert2));
+                                    _callback.run(isTranscription, id, null, toLanguage);
+                                    if (desu.inugram.helpers.translate.TranslateHelper.allowFailureBulletin()) NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_ERROR, getString(rateLimit ? R.string.TranslationFailedAlert1 : R.string.TranslationFailedAlert2));
                                 }
                             });
                         }
-                    } else if (err != null && "TO_LANG_INVALID".equals(err.text)) {
-                        toggleTranslatingDialog(dialogId, false);
-                        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_ERROR, getString(R.string.TranslationFailedAlert2));
                     } else {
-                        if (err != null && "QUOTA_EXCEEDED".equals(err.text)) {
-                            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_ERROR, getString(R.string.TranslationFailedAlert1));
-                        }
                         for (int i = 0; i < callbacks.size(); ++i) {
                             callbacks.get(i).run(isTranscription, ids.get(i), null, pendingTranslation1.language);
                         }
@@ -1358,11 +1421,17 @@ public class TranslateController extends BaseController {
             }
             final TLRPC.TL_messageMediaPoll mediaPoll = (TLRPC.TL_messageMediaPoll) media;
             final PollText pollText = PollText.fromPoll(mediaPoll);
+            // entinyGram: route polls to third-party providers when one is selected.
+            if (desu.inugram.helpers.translate.engine.EntinyTranslate.handlePoll(
+                dialogId, message.getId(), pollText, language, callback, currentAccount)) {
+                return;
+            }
             final PollText translatedText = message.messageOwner.translatedPoll;
             final int messageSymbolsCount = pollText.length();
 
-            if (pendingTranslation.symbolsCount + messageSymbolsCount >= MAX_SYMBOLS_PER_REQUEST ||
-                    pendingTranslation.messageIds.size() + 1 >= MAX_MESSAGES_PER_REQUEST) {
+            if (!pendingTranslation.messageIds.isEmpty() &&
+                    (pendingTranslation.symbolsCount + messageSymbolsCount >= MAX_SYMBOLS_PER_REQUEST ||
+                    pendingTranslation.messageIds.size() + 1 >= inu_maxMessagesPerRequest())) {
                 AndroidUtilities.cancelRunOnUIThread(pendingTranslation.runnable);
                 AndroidUtilities.runOnUIThread(pendingTranslation.runnable); // without timeout
                 dialogPendingTranslations.add(pendingTranslation = new PendingPollTranslation());
@@ -1487,17 +1556,28 @@ public class TranslateController extends BaseController {
     private static class PendingRichTranslation {
         Runnable runnable;
         ArrayList<Integer> messageIds = new ArrayList<>();
+        ArrayList<MessageObject> messages = new ArrayList<>();
         ArrayList<Utilities.Callback3<Integer, TL_iv.RichMessage, String>> callbacks = new ArrayList<>();
         String language;
+        String inu_provider;
 
         int delay = GROUPING_TRANSLATIONS_TIMEOUT;
 
         int reqId = -1;
     }
 
-    private void pushRichMessageToTranslate(
+    public void pushRichMessageToTranslate(
         MessageObject message,
         String language,
+        Utilities.Callback3<Integer, TL_iv.RichMessage, String> callback
+    ) {
+        inu_pushRichMessageToTranslate(message, language, null, callback);
+    }
+
+    public void inu_pushRichMessageToTranslate(
+        MessageObject message,
+        String language,
+        String inu_provider,
         Utilities.Callback3<Integer, TL_iv.RichMessage, String> callback
     ) {
         if (message == null || message.messageOwner == null || message.getId() < 0 || callback == null) {
@@ -1516,7 +1596,7 @@ public class TranslateController extends BaseController {
                 pendingRichTranslations.put(dialogId, dialogPendingTranslations = new ArrayList<>());
             }
 
-            if (dialogPendingTranslations.isEmpty()) {
+            if (dialogPendingTranslations.isEmpty() || !TextUtils.equals(dialogPendingTranslations.get(dialogPendingTranslations.size() - 1).inu_provider, inu_provider)) {
                 dialogPendingTranslations.add(pendingTranslation = new PendingRichTranslation());
             } else {
                 pendingTranslation = dialogPendingTranslations.get(dialogPendingTranslations.size() - 1);
@@ -1526,7 +1606,8 @@ public class TranslateController extends BaseController {
                 return;
             }
 
-            if (pendingTranslation.messageIds.size() + 1 >= MAX_MESSAGES_PER_REQUEST) {
+            if (!pendingTranslation.messageIds.isEmpty() &&
+                    pendingTranslation.messageIds.size() + 1 >= inu_maxMessagesPerRequest()) {
                 AndroidUtilities.cancelRunOnUIThread(pendingTranslation.runnable);
                 AndroidUtilities.runOnUIThread(pendingTranslation.runnable); // without timeout
                 dialogPendingTranslations.add(pendingTranslation = new PendingRichTranslation());
@@ -1537,9 +1618,11 @@ public class TranslateController extends BaseController {
             }
             loadingTranslations.add(message.getId());
             pendingTranslation.messageIds.add(message.getId());
+            pendingTranslation.messages.add(message);
             FileLog.d("pending translation +" + message.getId() + " rich message");
             pendingTranslation.callbacks.add(callback);
             pendingTranslation.language = language;
+            pendingTranslation.inu_provider = inu_provider;
             final PendingRichTranslation pendingTranslation1 = pendingTranslation;
             pendingTranslation.runnable = () -> {
                 synchronized (TranslateController.this) {
@@ -1552,11 +1635,18 @@ public class TranslateController extends BaseController {
                     }
                 }
 
-                final TLRPC.TL_messages_translateRichMessage req = new TLRPC.TL_messages_translateRichMessage();
-                req.flags |= TLObject.FLAG_0;
-                req.peer = getMessagesController().getInputPeer(dialogId);
-                req.id = pendingTranslation1.messageIds;
-                req.to_lang = normalizeLanguage(pendingTranslation1.language);
+                final TLObject req;
+                if (desu.inugram.helpers.translate.TranslationProviderHelper.isActive(pendingTranslation1.inu_provider)) {
+                    req = desu.inugram.helpers.translate.TranslationProviderHelper.createRichRequest(pendingTranslation1.messages, normalizeLanguage(pendingTranslation1.language));
+                } else {
+                    final TLRPC.TL_messages_translateRichMessage serverReq = new TLRPC.TL_messages_translateRichMessage();
+                    serverReq.flags |= TLObject.FLAG_0;
+                    serverReq.peer = getMessagesController().getInputPeer(dialogId);
+                    serverReq.id = pendingTranslation1.messageIds;
+                    serverReq.to_lang = normalizeLanguage(pendingTranslation1.language);
+                    req = serverReq;
+                }
+                desu.inugram.helpers.translate.TranslationProviderHelper.setRequestProvider(req, pendingTranslation1.inu_provider);
 
                 final int reqId = getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                     final ArrayList<Integer> ids;
@@ -1600,6 +1690,13 @@ public class TranslateController extends BaseController {
     public boolean isTranslating(MessageObject messageObject) {
         if (messageObject != null && messageObject.messageOwner != null && messageObject.messageOwner.summarizedOpen)
             return loadingSummarizations.contains(Objects.hash(messageObject.getDialogId(), messageObject.getId(), isTranslatingDialog(messageObject.getDialogId()) ? 1 : 0));
+        if (desu.inugram.helpers.translate.engine.EntinyTranslate.isInFlight(
+            messageObject != null ? messageObject.getDialogId() : 0,
+            messageObject != null ? messageObject.getId() : 0,
+            messageObject != null && messageObject.messageOwner != null && messageObject.messageOwner.voiceTranscriptionOpen && messageObject.messageOwner.voiceTranscriptionFinal
+        )) {
+            return true;
+        }
         synchronized (this) {
             return (
                 messageObject != null &&
@@ -1607,7 +1704,7 @@ public class TranslateController extends BaseController {
                 (messageObject.messageOwner.voiceTranscriptionOpen && messageObject.messageOwner.voiceTranscriptionFinal ?
                     loadingTranscriptionTranslations : loadingTranslations
                 ).contains(messageObject.getId()) &&
-                isTranslatingDialog(messageObject.getDialogId())
+                (isTranslatingDialog(messageObject.getDialogId()) || TranslateHelper.isManualTranslated(messageObject) || messageObject.messageOwner.translatedRichMessage != null)
             );
         }
     }
@@ -1616,10 +1713,13 @@ public class TranslateController extends BaseController {
         if (messageObject == null) {
             return false;
         }
-        if (!isTranslatingDialog(messageObject.getDialogId())) {
+        if (!isTranslatingDialog(messageObject.getDialogId()) && !TranslateHelper.isManualTranslated(messageObject, group) && (messageObject.messageOwner == null || messageObject.messageOwner.translatedRichMessage == null)) {
             return false;
         }
         final boolean isTranscription = messageObject.messageOwner != null && messageObject.messageOwner.voiceTranscriptionOpen && messageObject.messageOwner.voiceTranscriptionFinal;
+        if (desu.inugram.helpers.translate.engine.EntinyTranslate.isInFlight(messageObject.getDialogId(), messageObject.getId(), isTranscription)) {
+            return true;
+        }
         synchronized (this) {
             if ((isTranscription ? loadingTranscriptionTranslations : loadingTranslations).contains(messageObject.getId())) {
                 return true;
@@ -1636,6 +1736,7 @@ public class TranslateController extends BaseController {
     }
 
     public void cancelAllTranslations() {
+        desu.inugram.helpers.translate.engine.EntinyTranslate.cancelAll();
         synchronized (this) {
             for (ArrayList<PendingTranslation> translations : pendingTranslations.values()) {
                 if (translations != null) {
@@ -1693,6 +1794,7 @@ public class TranslateController extends BaseController {
     }
 
     public void cancelTranslations(long dialogId) {
+        desu.inugram.helpers.translate.engine.EntinyTranslate.cancelDialog(dialogId);
         synchronized (this) {
             ArrayList<PendingTranslation> translations = pendingTranslations.get(dialogId);
             if (translations != null) {
@@ -1775,14 +1877,34 @@ public class TranslateController extends BaseController {
     }
 
     private boolean isLanguageRestricted(String lng) {
-        if (getUserConfig().isPremium()) {
-            return RestrictedLanguagesSelectActivity.getRestrictedLanguages().contains(lng);
-        }
-        try {
-            return TextUtils.equals(LocaleController.getInstance().getCurrentLocaleInfo().pluralLangCode, lng);
-        } catch (Exception ignore) {
+        return isLanguageRestricted(lng, null, true);
+    }
+
+    // entiny: `message` enables per-message exceptions (e.g. TRANSLATE_OUTGOING) without breaking dialog-level calls; respectForceTranslate gates override vs banner-show logic.
+    private boolean isLanguageRestricted(String lng, MessageObject message) {
+        return isLanguageRestricted(lng, message, true);
+    }
+
+    private boolean isLanguageRestricted(String lng, MessageObject message, boolean respectForceTranslate) {
+        // entinyGram: force-translate mode overrides the "own language" / do-not-translate gate
+        if (respectForceTranslate && desu.inugram.InuConfig.FORCE_TRANSLATE.getValue()) {
             return false;
         }
+        if (message != null && message.isOutOwner() && desu.inugram.InuConfig.TRANSLATE_OUTGOING.getValue()) {
+            return false;
+        }
+        // entiny: Do Not Translate list applies to non-premium users too now that chat translation is unlocked for everyone (stock only consulted it for premium).
+        if (RestrictedLanguagesSelectActivity.getRestrictedLanguages().contains(lng)) {
+            return true;
+        }
+        if (!RestrictedLanguagesSelectActivity.isManualChanged()) {
+            try {
+                return TextUtils.equals(LocaleController.getInstance().getCurrentLocaleInfo().pluralLangCode, lng);
+            } catch (Exception ignore) {
+                return false;
+            }
+        }
+        return false;
     }
 
     private void loadTranslatingDialogsCached() {
@@ -1941,6 +2063,7 @@ public class TranslateController extends BaseController {
         final TLRPC.TL_textWithEntities text = new TLRPC.TL_textWithEntities();
         text.text = storyItem.caption;
         text.entities = storyItem.entities;
+        desu.inugram.helpers.translate.TranslationProviderHelper.setSourceLanguage(text, storyItem.detectedLng);
         req.text.add(text);
         req.to_lang = normalizeLanguage(toLang);
         getConnectionsManager().sendRequest(req, (res, err) -> {
@@ -2042,7 +2165,7 @@ public class TranslateController extends BaseController {
         }
         return messageObject != null && messageObject.messageOwner != null && !TextUtils.isEmpty(messageObject.messageOwner.message) && (
             detectedLanguage == null && messageObject.messageOwner.translatedText != null && TextUtils.equals(messageObject.messageOwner.translatedToLanguage, TranslateAlert2.getToLanguage()) ||
-            detectedLanguage != null && !isLanguageRestricted(messageObject.messageOwner.originalLanguage)
+            detectedLanguage != null && !isLanguageRestricted(messageObject.messageOwner.originalLanguage, messageObject)
         ) && !messageObject.translated;
     }
 
@@ -2078,6 +2201,7 @@ public class TranslateController extends BaseController {
         if (text.entities == null) {
             text.entities = new ArrayList<>();
         }
+        desu.inugram.helpers.translate.TranslationProviderHelper.setSourceLanguage(text, messageObject.messageOwner.originalLanguage);
         req.text.add(text);
         req.to_lang = normalizeLanguage(toLang);
         final long start = System.currentTimeMillis();

@@ -103,8 +103,8 @@ public class FilesMigrationService extends Service {
         }
 
         File newPath = ApplicationLoader.applicationContext.getExternalFilesDir(null);
-        File telegramPath = new File(newPath, "Oligarch");
-        File oldPath = new File(path, "Oligarch");
+        File telegramPath = new File(newPath, desu.inugram.InuConfig.DOWNLOAD_DIRECTORY.getValue());
+        File oldPath = new File(path, desu.inugram.InuConfig.DOWNLOAD_DIRECTORY.getValue());
 
         totalFilesCount = getFilesCount(oldPath);
 
@@ -210,7 +210,7 @@ public class FilesMigrationService extends Service {
                     }
                 }
             }
-            File oldDirectory = new File(path, "Oligarch");
+            File oldDirectory = new File(path, desu.inugram.InuConfig.DOWNLOAD_DIRECTORY.getValue());
             hasOldFolder = oldDirectory.exists();
         }
         if (hasOldFolder) {

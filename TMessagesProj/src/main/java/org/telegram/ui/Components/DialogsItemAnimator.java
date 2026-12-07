@@ -449,6 +449,9 @@ public class DialogsItemAnimator extends SimpleItemAnimator {
 
     @Override
     public boolean animateChange(ViewHolder oldHolder, ViewHolder newHolder,ItemHolderInfo info, int fromX, int fromY, int toX, int toY) {
+        if (oldHolder == newHolder) {
+            return animateMove(oldHolder, info, fromX, fromY, toX, toY);
+        }
         if (oldHolder.itemView instanceof DialogCell) {
             resetAnimation(oldHolder);
             resetAnimation(newHolder);
@@ -766,7 +769,7 @@ public class DialogsItemAnimator extends SimpleItemAnimator {
 
     @Override
     public boolean canReuseUpdatedViewHolder(ViewHolder viewHolder, List<Object> payloads) {
-        return viewHolder.itemView instanceof DialogsEmptyCell;
+        return viewHolder.itemView instanceof DialogsEmptyCell || !payloads.isEmpty();
     }
 
     @Override

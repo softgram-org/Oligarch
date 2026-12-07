@@ -127,6 +127,7 @@ public class BotStarsActivity extends BaseFragment implements NotificationCenter
     private StarsIntroActivity.StarsTransactionsLayout transactionsLayout;
     private FrameLayout tonTransactionsLayout;
     private FrameLayout transactionTabs;
+    private ViewPagerFixed.TabsView inu_transactionTabsView;
     private ViewPagerFixed transactionPager;
     private boolean destroyed;
 
@@ -186,6 +187,9 @@ public class BotStarsActivity extends BaseFragment implements NotificationCenter
             scrollCoordinator.setGeometry(new SiblingRecyclerPagerLayout.Geometry() {
                 @Override
                 public float tabsPinnedTop(SiblingRecyclerPagerLayout parent) {
+                    if (desu.inugram.helpers.theme.NonIslandHelper.headers()) {
+                        return Math.max(0, mSystemInsets.top + ActionBar.getCurrentActionBarHeight() - dp(7));
+                    }
                     // the glass of the tabs (inset by 9.66dp) 7dp under the header's buttons
                 return Math.max(0, BaseFragmentSimpleGlass.getPillGlassTop(mSystemInsets.top) - dp(9.66f));
                 }
@@ -198,6 +202,9 @@ public class BotStarsActivity extends BaseFragment implements NotificationCenter
                 @Override
                 public void onTabsPinnedChanged(boolean pinned) {
                     if (tabsPinnedAnimator != null) tabsPinnedAnimator.setValue(pinned, true);
+                    if (inu_transactionTabsView != null && inu_transactionTabsView.inu_pill != null) {
+                        inu_transactionTabsView.inu_pill.setDocked(pinned);
+                    }
                 }
             });
             transactionsBoundary = scrollCoordinator.createBoundarySpacer(context);
@@ -240,6 +247,7 @@ public class BotStarsActivity extends BaseFragment implements NotificationCenter
         } else if (transactionsLayout != null) {
             transactionPager = transactionsLayout.getViewPager();
             transactionTabs = transactionsLayout.getTabsContainer();
+            inu_transactionTabsView = transactionsLayout.tabsView;
         }
 
         balanceLayout = new LinearLayout(context) {
@@ -499,7 +507,7 @@ public class BotStarsActivity extends BaseFragment implements NotificationCenter
         });
         transactionTabs = new FrameLayout(context);
         transactionTabs.setPadding(dp(4), dp(4), dp(4), dp(4));
-        transactionTabs.addView(pager.createTabsView(true, ViewPagerFixed.SELECTOR_TYPE_BUBBLE_STYLE),
+        transactionTabs.addView(inu_transactionTabsView = pager.createTabsView(true, ViewPagerFixed.SELECTOR_TYPE_BUBBLE_STYLE),
                 LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.TOP));
         tonTransactionsLayout.addView(pager, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
     }
@@ -625,8 +633,9 @@ public class BotStarsActivity extends BaseFragment implements NotificationCenter
                 ? ((TonTransactionsPage) page).recycler : transactionsLayout.getPageListView(page));
         FrameLayout tabs = transactionTabs;
         scrollCoordinator.setTabs(tabs, LayoutHelper.WRAP_CONTENT);
+        final int inu_tabsMargin = desu.inugram.helpers.theme.NonIslandHelper.headers() ? 0 : -4;
         tabs.setLayoutParams(LayoutHelper.createFrame(
-                LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, -4, 0, -4, 0));
+                LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, inu_tabsMargin, 0, inu_tabsMargin, 0));
     }
 
     private void configureGlass(FrameLayout root) {
@@ -637,7 +646,9 @@ public class BotStarsActivity extends BaseFragment implements NotificationCenter
                 ? root.indexOfChild(transactionTabs) : root.indexOfChild(simpleActionBar);
         root.addView(listTopOverlay, overlayIndex,
                 LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 0, Gravity.TOP));
+        if (!desu.inugram.helpers.theme.NonIslandHelper.applyClassicHeaderBackground(listTopOverlay, null, resourceProvider, getBaseSimpleGlass())) {
         listTopOverlay.setBackground(getBaseSimpleGlass().createActionBarFadeDrawable(listTopOverlay));
+        }
         tabsPinnedAnimator = new BoolAnimator(0, (id, factor, fraction, callee) ->
                 updateTopOverlayTranslation(), CubicBezierInterpolator.EASE_OUT_QUINT, 380);
         tabsPinnedAnimator.setValue(scrollCoordinator != null && scrollCoordinator.areTabsPinned(), false);
@@ -652,9 +663,15 @@ public class BotStarsActivity extends BaseFragment implements NotificationCenter
             getBaseSimpleGlass().setCapture((canvas, bounds) ->
                     scrollCoordinator.captureScrollingContent(canvas, bounds, capture));
             FrameLayout tabs = transactionTabs;
+            if (desu.inugram.helpers.theme.NonIslandHelper.headers()) {
+                tabs.setPadding(0, 0, 0, 0);
+                desu.inugram.ui.TabsPillDrawer.attach(inu_transactionTabsView, getBaseSimpleGlass().frostedFactory, resourceProvider);
+                inu_transactionTabsView.inu_pill.setDocked(scrollCoordinator.areTabsPinned());
+            } else {
             tabs.setBackground(getBaseSimpleGlass().factory.create(tabs)
                     .setColorProvider(BlurredBackgroundProviderImpl.simpleActionBar(resourceProvider))
                     .setPadding(dp(9.66f)).setRadius(dp(18)));
+            }
         }
     }
 
@@ -671,7 +688,7 @@ public class BotStarsActivity extends BaseFragment implements NotificationCenter
         }
         if (listTopOverlay != null) {
             int height = mSystemInsets.top + ActionBar.getCurrentActionBarHeight()
-                    + (scrollCoordinator != null ? dp(44) : 0);
+                    + (scrollCoordinator != null && !desu.inugram.helpers.theme.NonIslandHelper.headers() ? dp(44) : 0);
             ViewGroup.LayoutParams params = listTopOverlay.getLayoutParams();
             if (params.height != height) {
                 params.height = height;
@@ -684,7 +701,7 @@ public class BotStarsActivity extends BaseFragment implements NotificationCenter
     private void updateTopOverlayTranslation() {
         if (listTopOverlay == null) return;
         float pinnedFactor = tabsPinnedAnimator == null ? 0f : tabsPinnedAnimator.getFloatValue();
-        listTopOverlay.setTranslationY(scrollCoordinator == null ? 0f : -(1f - pinnedFactor) * dp(44));
+        listTopOverlay.setTranslationY(scrollCoordinator == null || desu.inugram.helpers.theme.NonIslandHelper.headers() ? 0f : -(1f - pinnedFactor) * dp(44));
     }
 
     @Override
@@ -991,6 +1008,7 @@ public class BotStarsActivity extends BaseFragment implements NotificationCenter
     private int stats_dc = -1;
     @Override
     public boolean onFragmentCreate() {
+        if (desu.inugram.helpers.security.ParanoiaHelper.shouldHideRevenue(currentAccount, bot_id, type == TYPE_TON)) return false;
         NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.botStarsUpdated);
         checkStats();
         return super.onFragmentCreate();

@@ -74,6 +74,10 @@ public class RestrictedLanguagesSelectActivity extends BaseFragment implements N
     private static boolean gotRestrictedLanguages;
     private static HashSet<String> restrictedLanguages;
 
+    public static boolean isManualChanged() {
+        return MessagesController.getGlobalMainSettings().getBoolean("translate_button_restricted_languages_changed", false);
+    }
+
     public static HashSet<String> getRestrictedLanguages() {
         if (!gotRestrictedLanguages) {
             Set<String> set = MessagesController.getGlobalMainSettings().getStringSet("translate_button_restricted_languages", null);
@@ -81,7 +85,11 @@ public class RestrictedLanguagesSelectActivity extends BaseFragment implements N
             gotRestrictedLanguages = true;
         }
         if (restrictedLanguages == null) {
-            restrictedLanguages = Sets.newHashSet(LocaleController.getInstance().getCurrentLocaleInfo().pluralLangCode);
+            if (isManualChanged()) {
+                restrictedLanguages = new HashSet<>();
+            } else {
+                restrictedLanguages = Sets.newHashSet(LocaleController.getInstance().getCurrentLocaleInfo().pluralLangCode);
+            }
         }
         return restrictedLanguages;
     }
@@ -91,7 +99,7 @@ public class RestrictedLanguagesSelectActivity extends BaseFragment implements N
     }
 
     public static void updateRestrictedLanguages(HashSet<String> value, Boolean changed) {
-        restrictedLanguages = value;
+        restrictedLanguages = value == null ? new HashSet<>() : new HashSet<>(value);
         gotRestrictedLanguages = true;
         SharedPreferences.Editor edit = MessagesController.getGlobalMainSettings().edit();
         if (value == null) {
@@ -109,8 +117,8 @@ public class RestrictedLanguagesSelectActivity extends BaseFragment implements N
 
     @Override
     public boolean onFragmentCreate() {
-        firstSelectedLanguages = getRestrictedLanguages();
-        selectedLanguages = getRestrictedLanguages();
+        firstSelectedLanguages = new HashSet<>(getRestrictedLanguages());
+        selectedLanguages = new HashSet<>(getRestrictedLanguages());
 
         fillLanguages();
         LocaleController.getInstance().loadRemoteLanguages(currentAccount);
@@ -148,23 +156,13 @@ public class RestrictedLanguagesSelectActivity extends BaseFragment implements N
             return false;
         }
         language = language.toLowerCase();
-        LocaleController.LocaleInfo currentLocaleInfo = LocaleController.getInstance().getCurrentLocaleInfo();
-        HashSet<String> selectedLanguages = getRestrictedLanguages();
-//        if (language != null && language.equals(currentLocaleInfo.pluralLangCode) && doNotTranslate) {
-////            AndroidUtilities.shakeViewSpring(view);
-////            BotWebViewVibrationEffect.APP_ERROR.vibrate();
-//            return false;
-//        }
+        HashSet<String> selectedLanguages = new HashSet<>(getRestrictedLanguages());
         if (!doNotTranslate) {
             selectedLanguages.remove(language);
         } else {
             selectedLanguages.add(language);
         }
-        if (selectedLanguages.size() == 1 && selectedLanguages.contains(currentLocaleInfo.pluralLangCode)) {
-            updateRestrictedLanguages(null, false);
-        } else {
-            updateRestrictedLanguages(selectedLanguages, false);
-        }
+        updateRestrictedLanguages(selectedLanguages, true);
         TranslateController.invalidateSuggestedLanguageCodes();
         return true;
     }
@@ -274,11 +272,7 @@ public class RestrictedLanguagesSelectActivity extends BaseFragment implements N
                 } else {
                     selectedLanguages.add(langCode);
                 }
-                if (selectedLanguages.size() == 1 && selectedLanguages.contains(currentLocaleInfo.pluralLangCode)) {
-                    updateRestrictedLanguages(null, null);
-                } else {
-                    updateRestrictedLanguages(selectedLanguages, true);
-                }
+                updateRestrictedLanguages(selectedLanguages, true);
 
                 if (search) {
                     for (int i = 0, p = 0; i < searchResult.size(); ++i, ++p) {
@@ -529,11 +523,16 @@ public class RestrictedLanguagesSelectActivity extends BaseFragment implements N
 
     public static final int LAST_DO_NOT_TRANSLATE_VERSION = 2;
     public static void checkRestrictedLanguages(boolean accountsChanged) {
-        boolean manualChanged = MessagesController.getGlobalMainSettings().getBoolean("translate_button_restricted_languages_changed", false);
+        if (isManualChanged()) {
+            return;
+        }
         int version = MessagesController.getGlobalMainSettings().getInt("translate_button_restricted_languages_version", 0);
 
-        if (version != LAST_DO_NOT_TRANSLATE_VERSION || accountsChanged && !manualChanged) {
+        if (version != LAST_DO_NOT_TRANSLATE_VERSION || accountsChanged) {
             getExtendedDoNotTranslate(languages -> {
+                if (isManualChanged()) {
+                    return;
+                }
                 final String currentLangCode = LocaleController.getInstance().getCurrentLocaleInfo().pluralLangCode;
 
                 languages.addAll(getRestrictedLanguages());

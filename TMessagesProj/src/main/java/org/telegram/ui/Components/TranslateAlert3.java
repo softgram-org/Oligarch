@@ -116,13 +116,6 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
                     AndroidUtilities.addToClipboard(translated);
                 }
             } else if (item.id == 2) {
-                if (!UserConfig.getInstance(currentAccount).isPremium()) {
-                    final BaseFragment fragment = LaunchActivity.getSafeLastFragment();
-                    if (fragment == null) return;
-                    new PremiumFeatureBottomSheet(getContext(), PremiumPreviewFragment.PREMIUM_FEATURE_TRANSLATIONS, true, resourcesProvider)
-                        .show();
-                    return;
-                }
                 MessagesController.getInstance(currentAccount).getTranslateController().toggleTranslatingDialog(dialogId);
                 dismiss();
             }
@@ -163,6 +156,8 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
     private CharSequence translated;
 
     private Utilities.Callback<CharSequence> onUseListener;
+    private Utilities.Callback2<String, Utilities.Callback<CharSequence>> translationRequest;
+    private int customRequestGeneration;
 
     private String from_lang;
     private String to_lang;
@@ -210,6 +205,10 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
         this.onUseListener = onUse;
         return this;
     }
+    public TranslateAlert3 setTranslationRequest(Utilities.Callback2<String, Utilities.Callback<CharSequence>> request) {
+        this.translationRequest = request;
+        return this;
+    }
     public TranslateAlert3 setNoforwards(boolean noforwards) {
         this.noforwards = noforwards;
         return this;
@@ -251,7 +250,7 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
                 cancelRequest();
                 tone = newTone;
                 TranslateAlert2.setToLanguage(to_lang);
-                requestTranslate();
+                startTranslation();
             });
         }
 
@@ -265,13 +264,23 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
         if (!TextUtils.isEmpty(to_lang)) {
             addChecked(o, list, true, TranslateAlert2.capitalFirst(TranslateAlert2.languageName(to_lang)), null);
         }
+        final String appLanguage = TranslateController.currentLanguage();
+        if (!TextUtils.isEmpty(appLanguage) && !TextUtils.equals(appLanguage, to_lang)
+                && suggestedLanguages.stream().noneMatch(language -> TextUtils.equals(language.code, appLanguage))) {
+            addChecked(o, list, false, TranslateAlert2.capitalFirst(TranslateAlert2.languageName(appLanguage)), () -> {
+                cancelRequest();
+                to_lang = appLanguage;
+                TranslateAlert2.setToLanguage(to_lang);
+                startTranslation();
+            });
+        }
         for (final TranslateController.Language lng : suggestedLanguages) {
             if (!TextUtils.equals(lng.code, to_lang)) {
                 addChecked(o, list, false, lng.displayName, () -> {
                     cancelRequest();
                     to_lang = lng.code;
                     TranslateAlert2.setToLanguage(to_lang);
-                    requestTranslate();
+                    startTranslation();
                 });
             }
         }
@@ -281,11 +290,12 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
         list.addView(gap, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 8));
 
         for (final TranslateController.Language lng : allLanguages) {
+            if (TextUtils.equals(lng.code, to_lang)) continue;
             addChecked(o, list, TextUtils.equals(lng.code, to_lang), lng.displayName, () -> {
                 cancelRequest();
                 to_lang = lng.code;
                 TranslateAlert2.setToLanguage(to_lang);
-                requestTranslate();
+                startTranslation();
             });
         }
 
@@ -359,7 +369,7 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
         }
 
         adapter.update(false);
-        requestTranslate();
+        startTranslation();
 
         if (onUseListener != null) {
             button.setText("Use This Translation");
@@ -368,6 +378,34 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
                 dismiss();
             });
         }
+    }
+
+    private void startTranslation() {
+        if (translationRequest == null) requestTranslate();
+        else requestCustomTranslate();
+    }
+
+    private void requestCustomTranslate() {
+        final int generation = ++customRequestGeneration;
+        if (onUseListener != null) button.setLoading(true);
+        final SpannableStringBuilder loadingText = new SpannableStringBuilder(getString(R.string.Loading));
+        loadingText.setSpan(new LoadingSpan(null, dp(120), 0), 0, loadingText.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        translated = loadingText;
+        translatedLoading = true;
+        adapter.update(true);
+        translationRequest.run(to_lang, result -> AndroidUtilities.runOnUIThread(() -> {
+            if (isDismissed() || generation != customRequestGeneration) return;
+            button.setLoading(false);
+            if (result == null || result.length() == 0) {
+                translated = null;
+                button.setText(getString(R.string.OK));
+                button.setOnClickListener(v -> dismiss());
+            } else {
+                translated = result;
+                translatedLoading = false;
+            }
+            adapter.update(true);
+        }));
     }
 
     private int requestId = -1;
@@ -421,12 +459,13 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
             final TLRPC.TL_messages_translateText req = new TLRPC.TL_messages_translateText();
             req.to_lang = to_lang;
 
-            if (dialogId != 0 && messageId != 0) {
+            if (dialogId != 0 && messageId != 0 && !desu.inugram.helpers.translate.TranslationProviderHelper.isActive()) {
                 req.flags |= TLObject.FLAG_0;
                 req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
                 req.id.add(messageId);
             } else {
                 req.flags |= TLObject.FLAG_1;
+                desu.inugram.helpers.translate.TranslationProviderHelper.setSourceLanguage(fromText, from_lang);
                 req.text.add(fromText);
             }
 
@@ -495,7 +534,7 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
 
             layout1 = new LinearLayout(context);
             layout1.setOrientation(LinearLayout.HORIZONTAL);
-            addView(layout1, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL | Gravity.LEFT));
+            addView(layout1, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL | (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT)));
 
             text1View = new TextView(context);
             text1View.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
@@ -539,14 +578,14 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
             emojifyTextView.setTypeface(AndroidUtilities.bold());
             emojifyTextView.setText(LocaleController.getString(R.string.AIEditorEmojify));
             emojifyContainer.addView(emojifyTextView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL, 3, -1, 2, 0));
-            addView(emojifyContainer, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.RIGHT | Gravity.CENTER_VERTICAL, 0, -3, -6, -3));
+            addView(emojifyContainer, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.CENTER_VERTICAL, LocaleController.isRTL ? -6 : 0, -3, LocaleController.isRTL ? 0 : -6, -3));
             ScaleStateListAnimator.apply(emojifyContainer, 0.025f, 1.5f);
 
             anotherExample = new LinearLayout(context);
             anotherExample.setPadding(dp(6), dp(3), dp(6), dp(3));
             anotherExample.setOrientation(LinearLayout.HORIZONTAL);
             anotherExample.setVisibility(View.GONE);
-            addView(anotherExample, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.RIGHT, 0, 0, -6, 0));
+            addView(anotherExample, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT), LocaleController.isRTL ? -6 : 0, 0, LocaleController.isRTL ? 0 : -6, 0));
             ScaleStateListAnimator.apply(anotherExample, 0.025f, 1.5f);
 
             anotherExampleIcon = new ImageView(context);
@@ -578,6 +617,7 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
             anotherExampleIcon.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider), PorterDuff.Mode.SRC_IN));
             anotherExampleText.setTextColor(Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider));
             anotherExample.setBackground(Theme.createRadSelectorDrawable(Theme.multAlpha(Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider), .10f), dp(8), dp(8)));
+            desu.inugram.helpers.theme.M3SectionsHelper.styleTranslateHeader(this, resourcesProvider);
         }
         @Override
         public void addColorKeys(HashSet<Integer> colors) {
@@ -699,14 +739,18 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
             this.resourcesProvider = resourcesProvider;
 
             setClipToPadding(false);
-            setPadding(dp(20), 0, dp(20), dp(16));
+            setPadding(dp(20), desu.inugram.helpers.theme.M3SectionsHelper.isEnabled() ? dp(16) : 0, dp(20), dp(16));
 
             shortTextView = new SpoilersTextView(context) {
                 private GradientClip clip = new GradientClip();
                 @Override
                 protected void onDraw(Canvas canvas) {
                     final int w = moreView.getWidth() + dp(8);
-                    canvas.saveLayerAlpha(getScrollX(), 0, getScrollX() + getWidth() - w, getHeight(), 0xFF, Canvas.ALL_SAVE_FLAG);
+                    if (LocaleController.isRTL) {
+                        canvas.saveLayerAlpha(getScrollX() + w, 0, getScrollX() + getWidth(), getHeight(), 0xFF, Canvas.ALL_SAVE_FLAG);
+                    } else {
+                        canvas.saveLayerAlpha(getScrollX(), 0, getScrollX() + getWidth() - w, getHeight(), 0xFF, Canvas.ALL_SAVE_FLAG);
+                    }
 
                     super.onDraw(canvas);
 
@@ -715,8 +759,13 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
                     SquigglyLinesSpan.drawOnText(canvas, getLayout());
                     canvas.restore();
 
-                    AndroidUtilities.rectTmp.set(getWidth() - w - dp(24), 0, getWidth() - w, getHeight());
-                    clip.draw(canvas, AndroidUtilities.rectTmp, GradientClip.RIGHT, 1.0f);
+                    if (LocaleController.isRTL) {
+                        AndroidUtilities.rectTmp.set(w, 0, w + dp(24), getHeight());
+                        clip.draw(canvas, AndroidUtilities.rectTmp, GradientClip.LEFT, 1.0f);
+                    } else {
+                        AndroidUtilities.rectTmp.set(getWidth() - w - dp(24), 0, getWidth() - w, getHeight());
+                        clip.draw(canvas, AndroidUtilities.rectTmp, GradientClip.RIGHT, 1.0f);
+                    }
                     canvas.restore();
                 }
             };
@@ -745,7 +794,7 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
             final Paint.FontMetrics sfm = shortTextView.getPaint().getFontMetrics();
             shortTextView.getPaint().getTextBounds("x", 0, 1, xb);
             final float lineXCentre = (shortTextView.getIncludeFontPadding() ? -sfm.top : -sfm.ascent) + xb.top / 2f; // px from the row top
-            addView(moreView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 18, Gravity.RIGHT | Gravity.TOP, 0, Math.max(0, (lineXCentre - dp(9)) / AndroidUtilities.density), 0, 0));
+            addView(moreView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 18, (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.TOP, 0, Math.max(0, (lineXCentre - dp(9)) / AndroidUtilities.density), 0, 0));
 
             textView = new SpoilersTextView(context) {
                 @Override
@@ -768,7 +817,7 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
             copyButton.setScaleType(ImageView.ScaleType.CENTER);
             copyButton.setContentDescription(getString(R.string.Copy));
             ScaleStateListAnimator.apply(copyButton);
-            addView(copyButton, LayoutHelper.createFrame(38, 38, Gravity.BOTTOM | Gravity.RIGHT, 0, 0, -20 + 4, -16 + 4));
+            addView(copyButton, LayoutHelper.createFrame(38, 38, Gravity.BOTTOM | (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT), LocaleController.isRTL ? -20 + 4 : 0, 0, LocaleController.isRTL ? 0 : -20 + 4, -16 + 4));
             copyButton.setVisibility(View.GONE);
 
             updateColors();
@@ -852,6 +901,9 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
             moreView.setOnClickListener(click);
             setClipChildren(collapsed);
 
+            boolean isRtl = AndroidUtilities.isRTL(text) || LocaleController.isRTL;
+            shortTextView.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
+            textView.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
             shortTextView.setText(text);
             textView.setText(text);
             textView.setTextIsSelectable(!noforwards && (spans == null || spans.length == 0));
@@ -895,6 +947,9 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
             if (copyButton.getVisibility() != View.VISIBLE) return false;
             final Layout layout = textView.getLayout();
             if (layout.getLineCount() <= 0) return false;
+            if (LocaleController.isRTL) {
+                return layout.getLineLeft(layout.getLineCount() - 1) < dp(42);
+            }
             return layout.getLineRight(layout.getLineCount() - 1) > layout.getWidth() - dp(42);
         }
 

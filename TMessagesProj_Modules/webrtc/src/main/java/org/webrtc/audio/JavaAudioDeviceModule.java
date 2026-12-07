@@ -15,6 +15,7 @@ import android.media.AudioAttributes;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
 import android.os.Build;
+import androidx.annotation.Nullable;
 import androidx.annotation.RequiresApi;
 import java.util.concurrent.ScheduledExecutorService;
 import org.jni_zero.NativeMethods;
@@ -433,6 +434,10 @@ public class JavaAudioDeviceModule implements AudioDeviceModule {
   public boolean setNoiseSuppressorEnabled(boolean enabled) {
     Logging.d(TAG, "setNoiseSuppressorEnabled: " + enabled);
     return audioInput.setNoiseSuppressorEnabled(enabled);
+  }
+
+  public static void inu_setPreferredOutputDevice(@Nullable AudioDeviceInfo device) {
+    WebRtcAudioTrack.inu_setPreferredDevice(device);
   }
 
   /**

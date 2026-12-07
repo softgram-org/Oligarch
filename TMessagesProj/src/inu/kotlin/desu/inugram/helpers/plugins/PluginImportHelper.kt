@@ -1,0 +1,128 @@
+package desu.inugram.helpers.plugins
+
+import desu.inugram.core.plugins.ObfuscationDetector
+import desu.inugram.core.plugins.PluginAssetsParser
+import desu.inugram.core.plugins.PluginManifest
+import desu.inugram.core.plugins.PluginManifestParser
+import desu.inugram.core.plugins.PluginOrigin
+import desu.inugram.ui.settings.PluginInstallSheet
+import desu.inugram.ui.settings.PluginTrustSheet
+import org.telegram.messenger.AndroidUtilities
+import org.telegram.messenger.LocaleController.formatString
+import org.telegram.messenger.LocaleController.getString
+import org.telegram.messenger.R
+import org.telegram.ui.ActionBar.BaseFragment
+import org.telegram.ui.Components.BulletinFactory
+import java.io.File
+import ua.lezneve.pluginguard.PluginGuard
+
+/** parsing and obfuscation scanning read the whole file, so they run off the ui thread */
+object PluginImportHelper {
+    fun startImportFromFile(fragment: BaseFragment, file: File) {
+        EngineDispatch.scheduler.postRunnable {
+            val source = runCatching { EntinyScanner.readSource(file) }.getOrNull()
+            if (source == null) {
+                failOnUi(fragment, getString(R.string.InuPluginsErrorRead))
+                return@postRunnable
+            }
+            present(fragment, source)
+        }
+    }
+
+    fun startImport(fragment: BaseFragment, source: String, origin: PluginOrigin? = null) {
+        EngineDispatch.scheduler.postRunnable { present(fragment, source, origin) }
+    }
+
+    private fun failOnUi(fragment: BaseFragment, message: String) {
+        AndroidUtilities.runOnUIThread { showError(fragment, message) }
+    }
+
+    /** plugin queue only */
+    private fun present(fragment: BaseFragment, source: String, origin: PluginOrigin? = null) {
+        val candidate = runCatching { PluginGuard.Candidate.fromInuSource(source) }.getOrElse {
+            failOnUi(fragment, getString(R.string.InuPluginScanFailed))
+            return
+        }
+        val manifest = PluginManifestParser.parseOrNull(source)
+        if (manifest == null) {
+            failOnUi(fragment, getString(R.string.InuPluginsErrorNoManifest))
+            return
+        }
+        val refusal = PluginManager.incompatibility(manifest) ?: PluginManager.badAssets(source)
+        if (refusal != null) {
+            failOnUi(fragment, refusal)
+            return
+        }
+        val assets = PluginAssetsParser.parse(source)
+        val obfuscation = ObfuscationDetector.detect(source.substring(0, PluginAssetsParser.findFooter(source)))
+        val installed = PluginManager.findUpdateTarget(manifest)
+        // the file, not `installed.source`: something may have rewritten it behind the app
+        if (installed != null && runCatching { installed.file.readText() }.getOrElse { installed.source } == source) {
+            AndroidUtilities.runOnUIThread {
+                BulletinFactory.of(fragment)
+                    .createSimpleBulletin(
+                        R.raw.info,
+                        formatString(R.string.InuPluginAlreadyInstalled, manifest.name),
+                    )
+                    .show()
+            }
+            return
+        }
+        AndroidUtilities.runOnUIThread {
+            val context = fragment.context ?: fragment.parentActivity ?: return@runOnUIThread
+            // what any plugin could do is accepted once, before the first install
+            PluginTrustSheet.requireConsent(context, fragment.resourceProvider) {
+                // not `showDialog`: the fragment dismisses that on pause, and the sheet can open files in other apps
+                PluginInstallSheet(context, fragment, manifest, source, assets, obfuscation, candidate, installed?.manifest) { enable, approved ->
+                    // re-resolved: the installed set is the ui thread's to answer for
+                    val target = PluginManager.findUpdateTarget(manifest)
+                    if (target != null) confirmUpdate(fragment, target, manifest, approved, origin)
+                    else confirmInstall(fragment, manifest, approved, enable, origin)
+                }.show()
+            }
+        }
+    }
+
+    private fun confirmInstall(
+        fragment: BaseFragment,
+        manifest: PluginManifest,
+        approved: PluginGuard.Approved,
+        enable: Boolean,
+        origin: PluginOrigin?,
+    ) {
+        when (val result = PluginManager.import(approved, enable, origin = origin)) {
+            is PluginManager.ImportResult.Refused -> showError(fragment, result.reason)
+            is PluginManager.ImportResult.Installed -> {
+                val text = formatString(R.string.InuPluginInstalled, manifest.name)
+                val factory = BulletinFactory.of(fragment)
+                if (result.reversible) {
+                    factory.createUndoBulletin(text, { PluginManager.remove(result.plugin) }, {}).show()
+                } else {
+                    factory.createSimpleBulletin(R.raw.info, text).show()
+                }
+            }
+        }
+    }
+
+    /** no undo: the replaced source is gone, and stores are untouched anyway */
+    private fun confirmUpdate(
+        fragment: BaseFragment,
+        installed: Plugin,
+        manifest: PluginManifest,
+        approved: PluginGuard.Approved,
+        origin: PluginOrigin?,
+    ) {
+        val error = PluginManager.update(installed, approved, origin = origin)
+        if (error != null) {
+            showError(fragment, error)
+            return
+        }
+        BulletinFactory.of(fragment)
+            .createSimpleBulletin(R.raw.info, formatString(R.string.InuPluginUpdated, manifest.name))
+            .show()
+    }
+
+    private fun showError(fragment: BaseFragment, message: String) {
+        BulletinFactory.of(fragment).createErrorBulletin(message).show()
+    }
+}

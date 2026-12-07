@@ -58,6 +58,9 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
     private static final int[] PASS_PADDINGS_DP = {16, 8, 4};
 
     private int maxWidthPx;
+    public boolean inu_materialTabs;
+    public boolean inu_v2Tabs;
+    public int inu_widthMode;
 
     public void setMaxWidth(int maxWidthPx) {
         if (this.maxWidthPx != maxWidthPx) {
@@ -75,9 +78,11 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
         if (maxWidthPx > 0 && width > maxWidthPx) {
             width = maxWidthPx;
         }
+        if (inu_widthMode == 1) width = Math.round(width * 0.78f);
+        if (inu_widthMode == 2) width = Math.round(width * 0.90f);
 
         final int maxTotalWidthForTabs = width - getPaddingLeft() - getPaddingRight();
-        final int minTotalWidthForTabs = Math.min(dp(320), maxTotalWidthForTabs);
+        final int minTotalWidthForTabs = inu_widthMode == 0 ? Math.min(dp(320), maxTotalWidthForTabs) : maxTotalWidthForTabs;
 
         int chosenPass = PASS_TEXT_SIZES_DP.length - 1;
         float lastMeasuredTextSize = -1;
@@ -143,6 +148,20 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
             }
         }
 
+        if (inu_materialTabs) {
+            final int equalWidth = maxTotalWidthForTabs / Math.max(1, visibleChildCount);
+            int remainder = maxTotalWidthForTabs - equalWidth * visibleChildCount;
+            for (int a = 0, N = getChildCount(); a < N; a++) {
+                if (!isViewVisible(getChildAt(a))) {
+                    tabsTextWidthWithMargin[a] = 0;
+                    continue;
+                }
+                tabsTextWidthWithMargin[a] = equalWidth + (remainder-- > 0 ? 1 : 0);
+            }
+        }
+
+        if (inu_v2Tabs) desu.inugram.helpers.theme.MainTabsV2Helper.fillWidths(this, tabsTextWidthWithMargin, maxTotalWidthForTabs);
+
         int l = 0;
         for (int a = 0, N = getChildCount(); a < N; a++) {
             if (!isViewVisible(getChildAt(a))) {
@@ -154,6 +173,7 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
             l += tabsWidth[a];
         }
         setMeasuredDimension(l + getPaddingLeft() + getPaddingRight(), height);
+        if (inu_v2Tabs) setMeasuredDimension(desu.inugram.helpers.theme.MainTabsV2Helper.animatedWidth(getMetadata().getTotalWidth(), l) + getPaddingLeft() + getPaddingRight(), height);
         for (int a = 0, N = getChildCount(); a < N; a++) {
             final View child = getChildAt(a);
             child.measure(
@@ -242,6 +262,7 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
     @Override
     protected void onLayout(boolean changed, int l, int t, int r, int b) {
         super.onLayout(changed, l, t, r, b);
+        if (inu_v2Tabs) inu_remeasureItems();
         checkVisualWidth();
     }
 
@@ -249,6 +270,7 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
     protected void onItemsChanged() {
         super.onItemsChanged();
         checkVisualWidth();
+        if (inu_v2Tabs) desu.inugram.helpers.theme.MainTabsV2Helper.relayoutIfNeeded(this);
     }
 
     private void checkVisualWidth() {
@@ -463,7 +485,7 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
 
         @Override
         public boolean needLongPress(float x, float y) {
-            return true;
+            return !inu_materialTabs && !inu_v2Tabs;
         }
 
         @Override

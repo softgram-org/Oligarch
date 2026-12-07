@@ -14,7 +14,7 @@ import android.graphics.drawable.Drawable;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -187,6 +187,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
         private TextView valueTextView;
         private ProgressButton addButton;
         private boolean needDivider;
+        private boolean hasValue;
         private TLRPC.TL_dialogFilterSuggested suggestedFilter;
 
         public SuggestedFilterCell(Context context) {
@@ -223,7 +224,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
 
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), dp(64));
+            setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), dp(hasValue ? 64 : 48));
             measureChildWithMargins(addButton, widthMeasureSpec, 0, heightMeasureSpec, 0);
             measureChildWithMargins(textView, widthMeasureSpec, addButton.getMeasuredWidth(), heightMeasureSpec, 0);
             measureChildWithMargins(valueTextView, widthMeasureSpec, addButton.getMeasuredWidth(), heightMeasureSpec, 0);
@@ -235,7 +236,9 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
             setWillNotDraw(!needDivider);
 
             textView.setText(filter.filter.title.text);
+            hasValue = !TextUtils.isEmpty(filter.description);
             valueTextView.setText(filter.description);
+            valueTextView.setVisibility(hasValue ? View.VISIBLE : View.GONE);
         }
 
         public TLRPC.TL_dialogFilterSuggested getSuggestedFilter() {
@@ -652,10 +655,11 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
         oldItems.addAll(items);
         items.clear();
 
+        desu.inugram.helpers.dialogs.SystemFoldersHelper.injectRecommended(getMessagesController());
         ArrayList<TLRPC.TL_dialogFilterSuggested> suggestedFilters = getMessagesController().suggestedFilters;
         ArrayList<MessagesController.DialogFilter> dialogFilters = getMessagesController().getDialogFilters();
         items.add(ItemInner.asHint());
-        if (!suggestedFilters.isEmpty() && dialogFilters.size() < 10) {
+        if (!suggestedFilters.isEmpty() && !desu.inugram.helpers.dialogs.FolderHelper.isFolderLimitReached(currentAccount)) {
             int start = items.size();
             items.add(ItemInner.asHeader(LocaleController.getString(R.string.FilterRecommended)));
             for (int i = 0; i < suggestedFilters.size(); ++i) {
@@ -722,6 +726,9 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
         ArrayList<MessagesController.DialogFilter> filters = getMessagesController().getDialogFilters();
         for (int a = 0, N = filters.size(); a < N; a++) {
             MessagesController.DialogFilter filter = filters.get(a);
+            if (desu.inugram.helpers.dialogs.LocalFoldersHelper.isLocal(filter.id)) {
+                continue;
+            }
             req.order.add(filter.id);
         }
         getConnectionsManager().sendRequest(req, (response, error) -> {
@@ -805,6 +812,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
                 req.enabled = !getMessagesController().folderTags;
                 getMessagesController().setFolderTags(req.enabled);
                 getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+                    desu.inugram.helpers.dialogs.FolderTagsHelper.onToggleResult(currentAccount, err != null);
                     if (req.enabled && !loadedColors) {
                         loadingFiltersForColors = true;
                         loadedColors = true;
@@ -848,8 +856,10 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
     public void createFolder(INavigationLayout navigationLayout) {
         final int count = getMessagesController().getDialogFilters().size();
         if (
+            !desu.inugram.InuConfig.LOCAL_FOLDERS.getValue() && (
             count - 1 >= getMessagesController().config.dialogFiltersLimitDefault.get() && !getUserConfig().isPremium() ||
             count >= getMessagesController().config.dialogFiltersLimitPremium.get()
+            )
         ) {
             showDialog(new LimitReachedBottomSheet(this, getContext(), LimitReachedBottomSheet.TYPE_FOLDERS, currentAccount, null));
         } else if (navigationLayout != null) {
@@ -1094,6 +1104,12 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
                     SuggestedFilterCell suggestedFilterCell = new SuggestedFilterCell(mContext);
                     suggestedFilterCell.setAddOnClickListener(v -> {
                         TLRPC.TL_dialogFilterSuggested suggested = suggestedFilterCell.getSuggestedFilter();
+                        if (desu.inugram.helpers.dialogs.SystemFoldersHelper.isSystem(suggested.filter.id)) {
+                            desu.inugram.helpers.dialogs.SystemFoldersHelper.enableFromRecommended(suggested.filter.id);
+                            getMessagesController().suggestedFilters.remove(suggested);
+                            getNotificationCenter().postNotificationName(NotificationCenter.dialogFiltersUpdated);
+                            return;
+                        }
                         MessagesController.DialogFilter filter = new MessagesController.DialogFilter();
                         filter.name = suggested.filter.title.text;
                         filter.entities = suggested.filter.title.entities;

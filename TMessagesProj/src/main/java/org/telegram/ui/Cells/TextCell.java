@@ -54,7 +54,7 @@ import org.telegram.ui.Stories.recorder.HintView2;
 public class TextCell extends FrameLayout implements Theme.Colorable {
 
     public final SimpleTextView textView;
-    private final SimpleTextView subtitleView;
+    public final SimpleTextView subtitleView;
     public final AnimatedTextView valueTextView;
     public final SimpleTextView valueSpoilersTextView;
     public final RLottieImageView imageView;
@@ -62,9 +62,11 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
     private ImageView valueImageView;
     public int leftPadding;
     private boolean needDivider;
-    public int offsetFromImage = 71;
-    public int heightDp = 50;
+    public int offsetFromImage = desu.inugram.helpers.theme.M3SectionsHelper.isEnabled() ? 60 : 71;
+    public int heightDp = desu.inugram.helpers.theme.M3SectionsHelper.isEnabled() ? 56 : 50;
     public int imageLeft = 21;
+    public int inu_m3IconSize = 22;
+    private boolean forceStockColorfulIcon;
     private boolean inDialogs;
     private boolean prioritizeTitleOverValue;
     private Theme.ResourcesProvider resourcesProvider;
@@ -117,7 +119,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         valueTextView.setTextSize(dp(16));
         valueTextView.setGravity(LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT);
         valueTextView.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        valueTextView.setTranslationY(dp(-2));
+        valueTextView.setTranslationY(desu.inugram.helpers.theme.M3SectionsHelper.isEnabled() ? 0 : dp(-2));
         addView(valueTextView);
 
         valueSpoilersTextView = new SimpleTextView(context);
@@ -192,27 +194,53 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         }
         lastWidth = width;
 
+        int valueImageInset = 0;
+        if (valueImageView.getVisibility() == VISIBLE) {
+            valueImageView.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(height, MeasureSpec.AT_MOST));
+            valueImageInset = Math.max(0, valueImageView.getMeasuredWidth() + dp(27) - dp(leftPadding));
+        }
+
         int valueWidth;
         if (prioritizeTitleOverValue) {
             textView.measure(MeasureSpec.makeMeasureSpec(width - dp(71 + leftPadding), MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.EXACTLY));
             subtitleView.measure(MeasureSpec.makeMeasureSpec(width - dp(71 + leftPadding), MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.EXACTLY));
-            valueTextView.measure(MeasureSpec.makeMeasureSpec(width - dp(103 + leftPadding) - textView.getTextWidth(), LocaleController.isRTL ? MeasureSpec.AT_MOST : MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.EXACTLY));
-            valueSpoilersTextView.measure(MeasureSpec.makeMeasureSpec(width - dp(103 + leftPadding) - textView.getTextWidth(), LocaleController.isRTL ? MeasureSpec.AT_MOST : MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.EXACTLY));
+            int availableValueWidth = Math.max(0, width - dp(103 + leftPadding) - textView.getTextWidth() - valueImageInset);
+            valueTextView.measure(MeasureSpec.makeMeasureSpec(availableValueWidth, LocaleController.isRTL ? MeasureSpec.AT_MOST : MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.EXACTLY));
+            valueSpoilersTextView.measure(MeasureSpec.makeMeasureSpec(availableValueWidth, LocaleController.isRTL ? MeasureSpec.AT_MOST : MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.EXACTLY));
         } else {
-            valueTextView.measure(MeasureSpec.makeMeasureSpec(width - dp(leftPadding), LocaleController.isRTL ? MeasureSpec.AT_MOST : MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.EXACTLY));
-            valueSpoilersTextView.measure(MeasureSpec.makeMeasureSpec(width - dp(leftPadding), LocaleController.isRTL ? MeasureSpec.AT_MOST : MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.EXACTLY));
+            int availableValueWidth = Math.max(0, width - dp(leftPadding) - valueImageInset);
+            valueTextView.measure(MeasureSpec.makeMeasureSpec(availableValueWidth, LocaleController.isRTL ? MeasureSpec.AT_MOST : MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.EXACTLY));
+            valueSpoilersTextView.measure(MeasureSpec.makeMeasureSpec(availableValueWidth, LocaleController.isRTL ? MeasureSpec.AT_MOST : MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.EXACTLY));
             valueWidth = Math.max(valueTextView.width(), valueSpoilersTextView.getTextWidth());
-            textView.measure(MeasureSpec.makeMeasureSpec(Math.max(0, width - dp(71 + leftPadding) - valueWidth), MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.EXACTLY));
-            subtitleView.measure(MeasureSpec.makeMeasureSpec(width - dp(71 + leftPadding) - valueWidth, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.EXACTLY));
+            textView.measure(MeasureSpec.makeMeasureSpec(Math.max(0, width - dp(71 + leftPadding) - valueWidth - valueImageInset), MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.EXACTLY));
+            subtitleView.measure(MeasureSpec.makeMeasureSpec(Math.max(0, width - dp(71 + leftPadding) - valueWidth - valueImageInset), MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.EXACTLY));
         }
         if (imageView.getVisibility() == VISIBLE) {
-            imageView.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(height, MeasureSpec.AT_MOST));
-        }
-        if (valueImageView.getVisibility() == VISIBLE) {
-            valueImageView.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(height, MeasureSpec.AT_MOST));
+            if (!forceStockColorfulIcon && desu.inugram.helpers.theme.M3SectionsHelper.isCircleIconsEnabled()) {
+                final boolean isColorful = imageView.getBackground() != null;
+                final int targetSize = isColorful ? dp(36) : dp(inu_m3IconSize);
+                if (isColorful) {
+                    int p = dp(6);
+                    imageView.setPadding(p, p, p, p);
+                } else {
+                    imageView.setPadding(0, 0, 0, 0);
+                }
+                imageView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                final boolean autoSizeLottie = !isColorful && inu_m3IconSize == 22 && imageView.getDrawable() instanceof RLottieDrawable;
+                final int iconMeasureSpec = MeasureSpec.makeMeasureSpec(autoSizeLottie ? dp(48) : targetSize, autoSizeLottie ? MeasureSpec.AT_MOST : MeasureSpec.EXACTLY);
+                imageView.measure(iconMeasureSpec, iconMeasureSpec);
+            } else if (imageView.getBackground() != null) {
+                // Colorful rows in non-M3 modes render the stock gradient square at the settings
+                // size (28dp) with the 24dp glyph, so every list icon matches the settings screen.
+                imageView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                final int tileSpec = MeasureSpec.makeMeasureSpec(dp(28), MeasureSpec.EXACTLY);
+                imageView.measure(tileSpec, tileSpec);
+            } else {
+                imageView.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(height, MeasureSpec.AT_MOST));
+            }
         }
         if (checkBox != null) {
-            checkBox.measure(MeasureSpec.makeMeasureSpec(dp(37), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.EXACTLY));
+            checkBox.measure(MeasureSpec.makeMeasureSpec(dp(37), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(desu.inugram.InuConfig.MATERIAL3_SWITCHES.getValue() ? 24 : 20), MeasureSpec.EXACTLY));
         }
         setMeasuredDimension(width, height + (needDivider ? 1 : 0));
     }
@@ -256,12 +284,25 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         int width = right - left;
 
         int viewTop = (height - Math.max(valueSpoilersTextView.getTextHeight(), valueTextView.getTextHeight())) / 2 + 1;
-        int viewLeft = LocaleController.isRTL ? dp(leftPadding - 6) : width - valueTextView.getMeasuredWidth() - dp(leftPadding - 6);
-        if (prioritizeTitleOverValue && !LocaleController.isRTL) {
-            viewLeft = width - valueTextView.getMeasuredWidth() - dp(leftPadding);
+        int viewLeft;
+        if (valueImageView.getVisibility() == VISIBLE) {
+            viewLeft = LocaleController.isRTL
+                ? valueImageView.getMeasuredWidth() + dp(27)
+                : width - valueTextView.getMeasuredWidth() - valueImageView.getMeasuredWidth() - dp(27);
+        } else {
+            viewLeft = LocaleController.isRTL ? dp(leftPadding - 6) : width - valueTextView.getMeasuredWidth() - dp(leftPadding - 6);
+            if (prioritizeTitleOverValue && !LocaleController.isRTL) {
+                viewLeft = width - valueTextView.getMeasuredWidth() - dp(leftPadding);
+            }
         }
         valueTextView.layout(viewLeft, viewTop, viewLeft + valueTextView.getMeasuredWidth(), viewTop + valueTextView.getMeasuredHeight());
-        viewLeft = LocaleController.isRTL ? dp(leftPadding - 6) : width - valueSpoilersTextView.getMeasuredWidth() - dp(leftPadding - 6);
+        if (valueImageView.getVisibility() == VISIBLE) {
+            viewLeft = LocaleController.isRTL
+                ? valueImageView.getMeasuredWidth() + dp(27)
+                : width - valueSpoilersTextView.getMeasuredWidth() - valueImageView.getMeasuredWidth() - dp(27);
+        } else {
+            viewLeft = LocaleController.isRTL ? dp(leftPadding - 6) : width - valueSpoilersTextView.getMeasuredWidth() - dp(leftPadding - 6);
+        }
         valueSpoilersTextView.layout(viewLeft, viewTop, viewLeft + valueSpoilersTextView.getMeasuredWidth(), viewTop + valueSpoilersTextView.getMeasuredHeight());
 
         if (LocaleController.isRTL) {
@@ -269,7 +310,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         } else {
             viewLeft = dp(imageView.getVisibility() == VISIBLE ? offsetFromImage : leftPadding);
         }
-        if (subtitleView.getVisibility() == View.VISIBLE) {
+        if (subtitleView.getVisibility() == View.VISIBLE && (!desu.inugram.helpers.theme.M3SectionsHelper.isEnabled() || subtitleView.getTextHeight() > 0)) {
             int margin = heightDp > 50 ? 4 : 2;
             viewTop = (height - textView.getTextHeight() - subtitleView.getTextHeight() - dp(margin)) / 2 + dp(1);
             textView.layout(viewLeft, viewTop, viewLeft + textView.getMeasuredWidth(), viewTop + textView.getMeasuredHeight());
@@ -281,7 +322,12 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         }
         if (imageView.getVisibility() == VISIBLE) {
             viewTop = dp(heightDp > 50 ? 0 : 2) + (height - imageView.getMeasuredHeight()) / 2 - imageView.getPaddingTop() + dp(1);
-            viewLeft = !LocaleController.isRTL ? dp(imageLeft) : width - imageView.getMeasuredWidth() - dp(imageLeft);
+            if (desu.inugram.helpers.theme.M3SectionsHelper.isEnabled()) {
+                viewTop = (height - imageView.getMeasuredHeight()) / 2;
+            }
+            final boolean inu_colorful = imageView.getBackground() instanceof SettingsActivity.SettingCell.Background;
+            final int inu_imageLeft = desu.inugram.helpers.theme.M3SectionsHelper.isEnabled() && (inu_colorful || imageLeft == 21) ? (inu_colorful ? 16 : 21) : imageLeft;
+            viewLeft = !LocaleController.isRTL ? dp(inu_imageLeft) : width - imageView.getMeasuredWidth() - dp(inu_imageLeft);
             imageView.layout(viewLeft, viewTop, viewLeft + imageView.getMeasuredWidth(), viewTop + imageView.getMeasuredHeight());
         }
 
@@ -521,6 +567,10 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
     }
 
     public void setTextAndValueAndColorfulIcon(String text, CharSequence value, boolean animated, int resId, int colorTop, int colorBottom, boolean divider) {
+        setTextAndValueAndColorfulIcon(text, value, animated, resId, colorTop, colorBottom, divider, false);
+    }
+
+    public void setTextAndValueAndColorfulIcon(String text, CharSequence value, boolean animated, int resId, int colorTop, int colorBottom, boolean divider, boolean forceStock) {
         imageLeft = getDefaultImageLeft();
         offsetFromImage = getOffsetFromImage(false);
         textView.setText(text);
@@ -528,7 +578,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         valueTextView.setText(value == null ? "" : TextUtils.ellipsize(valueText = value, valueTextView.getPaint(), AndroidUtilities.displaySize.x / 2.5f, TextUtils.TruncateAt.END), animated);
         valueTextView.setVisibility(VISIBLE);
         valueSpoilersTextView.setVisibility(GONE);
-        setColorfulIcon(colorTop, colorBottom, resId);
+        setColorfulIcon(colorTop, colorBottom, resId, forceStock);
         valueImageView.setVisibility(GONE);
         needDivider = divider;
         setWillNotDraw(!needDivider);
@@ -665,17 +715,31 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
     }
 
     public void setColorfulIcon(int colorTop, int colorBottom, int resId) {
+        setColorfulIcon(colorTop, colorBottom, resId, false);
+    }
+
+    public void setColorfulIcon(int colorTop, int colorBottom, int resId, boolean forceStock) {
         offsetFromImage = getOffsetFromImage(true);
         imageView.setVisibility(VISIBLE);
-        imageView.setPadding(dp(2), dp(2), dp(2), dp(2));
+        forceStockColorfulIcon = forceStock;
+        final boolean isM3 = !forceStock && desu.inugram.helpers.theme.M3SectionsHelper.isCircleIconsEnabled();
+        final int iconPadding = isM3 ? dp(6) : dp(2);
+        imageView.setPadding(iconPadding, iconPadding, iconPadding, iconPadding);
+        imageView.setScaleType(ImageView.ScaleType.FIT_CENTER);
         imageView.setTranslationX(dp(LocaleController.isRTL ? 0 : -3));
         imageView.setImageResource(resId);
         iconKeyColors = false;
-        imageView.setColorFilter(new PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN));
+        if (!isM3) {
+            imageView.setColorFilter(new PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN));
+        }
 
         final boolean border = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
         SettingsActivity.SettingCell.Background drawable = new SettingsActivity.SettingCell.Background();
         drawable.setColor(colorTop, colorBottom);
+        if (isM3 || (!forceStock && desu.inugram.helpers.theme.M3SectionsHelper.isAccentIcons())) {
+            if (isM3) drawable.inu_monetColor = desu.inugram.helpers.theme.M3SectionsHelper.circleColor(colorTop, colorBottom);
+            imageView.setColorFilter(new PorterDuffColorFilter(desu.inugram.helpers.theme.M3SectionsHelper.iconColor(colorTop, colorBottom), PorterDuff.Mode.SRC_IN));
+        }
         drawable.setDrawBorder(border);
         imageView.setBackground(drawable);
     }
@@ -882,6 +946,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
     }
 
     protected int getOffsetFromImage(boolean colourful) {
+        if (desu.inugram.helpers.theme.M3SectionsHelper.isEnabled()) return colourful ? 70 : 60;
         if (compactLayout) {
             return colourful ? 52 : 58;
         }

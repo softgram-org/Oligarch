@@ -54,12 +54,12 @@ public class ChatActivityBlurredRoundButton extends FrameLayout implements Facto
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
-        backgroundDrawable.setBounds(0, 0, w, h);
+        if (backgroundDrawable != null) backgroundDrawable.setBounds(0, 0, w, h);
     }
 
     @Override
     public void draw(@NonNull Canvas canvas) {
-        backgroundDrawable.draw(canvas);
+        if (backgroundDrawable != null) backgroundDrawable.draw(canvas);
         super.draw(canvas);
     }
 
@@ -84,6 +84,14 @@ public class ChatActivityBlurredRoundButton extends FrameLayout implements Facto
         }
 
         imageView.setImageResource(resId);
+    }
+
+    public void inu_setIconAnimated(@DrawableRes int resId) {
+        if (imageView == null) {
+            setIcon(resId);
+        } else {
+            desu.inugram.ui.CrossfadeScaleDrawable.swap(imageView, resId);
+        }
     }
 
     public void setIconPadding(int paddingTop) {
@@ -126,8 +134,10 @@ public class ChatActivityBlurredRoundButton extends FrameLayout implements Facto
     private BlurredBackgroundDrawable backgroundDrawable;
     public void setBlurredBackgroundDrawable(BlurredBackgroundDrawable drawable) {
         backgroundDrawable = drawable;
+        if (backgroundDrawable != null) {
         backgroundDrawable.setPadding(dp(CLICK_ZONE_MARGIN));
         backgroundDrawable.setRadius(dp(BUTTON_SIZE / 2f));
+        }
     }
 
     public void showLoading(boolean loading, boolean animated) {

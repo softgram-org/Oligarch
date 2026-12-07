@@ -83,6 +83,7 @@ import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.ContactsController;
 import org.telegram.messenger.DialogObject;
+import org.telegram.messenger.Emoji;
 import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.ImageLocation;
@@ -168,6 +169,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 
+import desu.inugram.helpers.AdminLogHelper;
 import me.vkryl.core.BitwiseUtils;
 
 public class ChannelAdminLogActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
@@ -199,7 +201,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
     private TextView bottomOverlayChatText;
     private ChatActivityChannelButtonsLayout bottomOverlayChat2;
     private FrameLayout emptyViewContainer;
-    private ChatAvatarContainer avatarContainer;
+    public ChatAvatarContainer avatarContainer;
     private LinearLayout emptyLayoutView;
     private ImageView emptyImageView;
     private TextView emptyView;
@@ -512,6 +514,34 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
         });
     }
 
+    public void inu_rebuildEvents() {
+        java.util.LinkedHashMap<Long, TLRPC.TL_channelAdminLogEvent> events = new java.util.LinkedHashMap<>();
+        for (MessageObject mo : messages) {
+            if (mo.currentEvent != null && !events.containsKey(mo.currentEvent.id)) {
+                events.put(mo.currentEvent.id, mo.currentEvent);
+            }
+        }
+        messages.clear();
+        messagesDict.clear();
+        messagesByDays.clear();
+        realMessagesDict.clear();
+        mid[0] = 2;
+        for (TLRPC.TL_channelAdminLogEvent event : events.values()) {
+            MessageObject mo = new MessageObject(currentAccount, event, messages, messagesByDays, currentChat, mid, false);
+            if (mo.contentType < 0) continue;
+            messagesDict.put(event.id, mo);
+        }
+        for (MessageObject mo : messages) {
+            if (mo.contentType != 0 && mo.getRealId() >= 0) {
+                realMessagesDict.put(mo.getRealId(), mo);
+            }
+        }
+        filterDeletedMessages();
+        if (chatAdapter != null) {
+            chatAdapter.notifyDataSetChanged();
+        }
+    }
+
     private void loadMessages(boolean reset) {
         if (loading) {
             return;
@@ -757,7 +787,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
             ssb.append(" S");
             ssb.setSpan(new ColoredImageSpan(drawable), ssb.length() - 1, ssb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
-        messageObject.messageText = ssb;
+        messageObject.messageText = Emoji.replaceEmoji(ssb, Theme.chat_msgTextPaint.getFontMetricsInt(), false);
         MessageObject lastMessage = messages.size() <= 0 ? null : messages.get(messages.size() - 1);
         if (lastMessage != null) {
             if (!stableIdByEventExpand.containsKey(lastMessage.eventId))
@@ -927,7 +957,9 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
             public void onItemClick(final int id) {
                 if (id == -1) {
                     finishFragment();
+                    return;
                 }
+                AdminLogHelper.processActionBarMenuItem(id, ChannelAdminLogActivity.this);
             }
         });
 
@@ -970,6 +1002,11 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
         });
         searchItem.setSearchFieldHint(getString(R.string.Search));
         searchItem.setSearchPaddingStart(7);
+        AdminLogHelper.setupHeader(this, menu);
+
+        actionBar.getBackButton().setTranslationX(dp(6));
+        actionBar.menu.setTranslationX(-dp(9));
+
         avatarContainer.setEnabled(false);
 
         avatarContainer.setTitle(currentChat.title);
@@ -1140,6 +1177,8 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
 
         contentView.setOccupyStatusBar(!AndroidUtilities.isTablet());
         contentView.setBackgroundImage(Theme.getCachedWallpaper(), Theme.isWallpaperMotion());
+        boolean nonIsland = desu.inugram.helpers.theme.NonIslandHelper.chatElements();
+        actionBar.inu_nonIsland = nonIsland;
         actionBar.setupGlass(glassBackgroundDrawableFactory, BlurredBackgroundProviderImpl.topPanelChatActivity(resourceProvider));
         emptyViewContainer = new FrameLayout(context);
         emptyViewContainer.setVisibility(View.INVISIBLE);
@@ -1447,9 +1486,9 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
 
         chatActivityFadeView = new ChatActivityFadeView(context);
         chatActivityFadeView.setup(navbarContentDrawableFactory);
-        chatActivityFadeView.setFadeZoneTop(AndroidUtilities.statusBarHeight + ActionBar.getCurrentActionBarHeight() + dp(2));
+        chatActivityFadeView.setFadeZoneTop(nonIsland ? 0 : AndroidUtilities.statusBarHeight + ActionBar.getCurrentActionBarHeight() + dp(2));
         chatActivityFadeView.setFadeHeightTop(dp(60));
-        chatActivityFadeView.setFadeZoneBottom(AndroidUtilities.navigationBarHeight + dp(9) + dp(44) + dp(7));
+        chatActivityFadeView.setFadeZoneBottom(nonIsland ? 0 : AndroidUtilities.navigationBarHeight + dp(9) + dp(44) + dp(7));
         chatActivityFadeView.setFadeHeightBottom(dp(60));
         contentView.addView(chatActivityFadeView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
@@ -1476,10 +1515,16 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
         bottomOverlayChat2 = new ChatActivityChannelButtonsLayout(context, resourceProvider,
             BlurredBackgroundProviderImpl.bottomPanelChatActivity(resourceProvider), glassBackgroundDrawableFactory);
         bottomOverlayChat2.setTotalVisibilityFactor(1f);
-        bottomOverlayChat2.setTranslationY(-AndroidUtilities.navigationBarHeight);
+        bottomOverlayChat2.setTranslationY(nonIsland ? 0 : -AndroidUtilities.navigationBarHeight);
         bottomOverlayChat2.showButton(ChatActivityChannelButtonsLayout.BUTTON_RECENT_ACTIONS_INFO, true, false);
         bottomOverlayChat2.setupDrawableForContainer();
-        contentView.addView(bottomOverlayChat2, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 56, Gravity.BOTTOM, 54, 0, 0, (44 - 56) / 2 + 9));
+        contentView.addView(bottomOverlayChat2, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 56, Gravity.BOTTOM, nonIsland ? 0 : 54, 0, 0, nonIsland ? 0 : ((44 - 56) / 2 + 9)));
+        if (nonIsland) {
+            // extend below to cover the nav bar inset; bottom padding keeps content above it
+            bottomOverlayChat2.setClipToPadding(false);
+            bottomOverlayChat2.setPadding(0, 0, 0, AndroidUtilities.navigationBarHeight);
+            ((FrameLayout.LayoutParams) bottomOverlayChat2.getLayoutParams()).height = dp(48) + AndroidUtilities.navigationBarHeight;
+        }
 
         bottomOverlayChatText = new TextView(context);
         bottomOverlayChatText.setOnClickListener(view -> {
@@ -1504,8 +1549,15 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
         bottomOverlayChatText.setTypeface(AndroidUtilities.bold());
         ThemeBind.textColor(bottomOverlayChatText, Theme.key_chat_fieldOverlayText);
         bottomOverlayChatText.setText(getString(R.string.SETTINGS));
+        bottomOverlayChatText.setGravity(Gravity.CENTER);
         bottomOverlayChatText.setPadding(dp(24), 0, dp(24), 0);
-        bottomOverlayChat2.getContainer().addView(bottomOverlayChatText, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER));
+        if (nonIsland) {
+            // full-width tap area + ripple; island mode keeps the text-hugging pill
+            bottomOverlayChatText.setBackground(Theme.createSelectorDrawable(
+                Theme.multAlpha(Theme.getColor(Theme.key_chat_fieldOverlayText), 0.10f),
+                Theme.RIPPLE_MASK_ALL));
+        }
+        bottomOverlayChat2.getContainer().addView(bottomOverlayChatText, LayoutHelper.createFrame(nonIsland ? LayoutHelper.MATCH_PARENT : LayoutHelper.WRAP_CONTENT, nonIsland ? LayoutHelper.MATCH_PARENT : LayoutHelper.WRAP_CONTENT, Gravity.CENTER));
         bottomOverlayChat2.makeViewWrapContent(bottomOverlayChatText);
         bottomOverlayChat2.updateWrappingVisible(false);
 
@@ -1613,7 +1665,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
     private final static int OPTION_CALL = 17;
     private final static int OPTION_RESTRICT = 33;
     private final static int OPTION_REPORT_FALSE_POSITIVE = 34;
-    private final static int OPTION_BAN = 35;
+    public final static int OPTION_BAN = 35;
 
     private boolean createMenu(View v) {
         return createMenu(v, 0, 0);
@@ -1827,6 +1879,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                 options.add(OPTION_CALL);
             }
         }
+        AdminLogHelper.addMenuItems(items, options, icons, selectedObject);
 
         boolean callbackSent = false;
 
@@ -2083,9 +2136,12 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
         roundVideoContainer.setVisibility(View.INVISIBLE);
     }
 
-    private void processSelectedOption(int option) {
+    public void processSelectedOption(int option) {
         closeMenu();
         if (selectedObject == null) {
+            return;
+        }
+        if (AdminLogHelper.processMenuOption(option, this, selectedObject)) {
             return;
         }
         switch (option) {
@@ -4105,7 +4161,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
         }
     }
 
-    private long savedScrollEventId;
+    private int savedScrollStableId;
     private int savedScrollPosition = -1;
     private int savedScrollOffset;
     public void saveScrollPosition(boolean fromTop) {
@@ -4123,13 +4179,13 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                 }
             }
             if (view != null) {
-                long eventId = 0;
+                int stableId = 0;
                 if (view instanceof ChatMessageCell) {
-                    eventId = ((ChatMessageCell) view).getMessageObject().eventId;
+                    stableId = ((ChatMessageCell) view).getMessageObject().stableId;
                 } else if (view instanceof ChatActionCell) {
-                    eventId = ((ChatActionCell) view).getMessageObject().eventId;
+                    stableId = ((ChatActionCell) view).getMessageObject().stableId;
                 }
-                savedScrollEventId = eventId;
+                savedScrollStableId = stableId;
                 savedScrollPosition = position;
                 savedScrollOffset = getScrollingOffsetForView(view);
             }
@@ -4143,10 +4199,10 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
     public void applyScrolledPosition() {
         if (chatListView != null && chatLayoutManager != null && savedScrollPosition >= 0) {
             int adaptedPosition = savedScrollPosition;
-            if (savedScrollEventId != 0) {
+            if (savedScrollStableId != 0) {
                 for (int i = 0; i < chatAdapter.getItemCount(); ++i) {
                     MessageObject msg = chatAdapter.getMessageObject(i);
-                    if (msg != null && msg.eventId == savedScrollEventId) {
+                    if (msg != null && msg.stableId == savedScrollStableId) {
                         adaptedPosition = i;
                         break;
                     }
@@ -4154,7 +4210,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
             }
             chatLayoutManager.scrollToPositionWithOffset(adaptedPosition, savedScrollOffset, true);
             savedScrollPosition = -1;
-            savedScrollEventId = 0;
+            savedScrollStableId = 0;
         }
     }
 

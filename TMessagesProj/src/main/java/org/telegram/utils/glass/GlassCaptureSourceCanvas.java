@@ -345,8 +345,12 @@ public class GlassCaptureSourceCanvas {
         public final Rect normalizedPosition = new Rect();
 
         public final RectF normalizedPositionGlassWithOffset = new RectF();
-        /** Within the root: nothing is captured past it, and the heavy blur would pull that transparency in. */
         public final RectF normalizedPositionFrostedGlassWithOffset = new RectF();
+
+        private final RenderNode inu_contentNode;
+        private final RectF inu_contentRect = new RectF();
+        private final float[] inu_bandsX = new float[4];
+        private final float[] inu_bandsY = new float[4];
 
         public final RenderNode renderNode;
         public final RenderNode renderNodeGlass;
@@ -370,6 +374,7 @@ public class GlassCaptureSourceCanvas {
 
         public Position(int index) {
             renderNode = new RenderNode("cap-" + index);
+            inu_contentNode = new RenderNode("content-" + index);
             renderNode.setUseCompositingLayer(true, null);
             renderNodeGlass = new RenderNode("glass-" + index);
             renderNodeGlass.setRenderEffect(RenderNodeEffects.getSaturationX3RenderEffect());
@@ -420,22 +425,25 @@ public class GlassCaptureSourceCanvas {
                 int frostedGlassDownsample,
                 int normalizationDownsample
         ) {
+            final float blurScale = Math.max(10, Math.min(200, desu.inugram.InuConfig.LIQUID_GLASS_BLUR.getValue())) / 100f;
             if (this.glassDownsample != glassDownsample) {
                 this.glassDownsample = glassDownsample;
-                glassRadius = blurRadiusForDownsample(dpf2(7), glassDownsample);
-                renderNode.setRenderEffect(RenderEffect.createBlurEffect(
-                        glassRadius, glassRadius, Shader.TileMode.CLAMP));
+                glassRadius = blurRadiusForDownsample(dpf2(7) * blurScale, glassDownsample);
+                renderNode.setRenderEffect(inu_blurEffect(glassRadius));
             }
             if (this.frostedGlassDownsample != frostedGlassDownsample) {
                 this.frostedGlassDownsample = frostedGlassDownsample;
                 frostedGlassRadius = blurRadiusForDownsample(
-                        dpf2(36), frostedGlassDownsample);
-                renderNodeGlassFrosted.setRenderEffect(RenderEffect.createBlurEffect(
-                        frostedGlassRadius, frostedGlassRadius, Shader.TileMode.CLAMP));
-                renderNodeFrostedFiltered.setRenderEffect(RenderEffect.createBlurEffect(
-                        frostedGlassRadius, frostedGlassRadius, Shader.TileMode.CLAMP));
+                        dpf2(36) * blurScale, frostedGlassDownsample);
+                final RenderEffect effect = inu_blurEffect(frostedGlassRadius);
+                renderNodeGlassFrosted.setRenderEffect(effect);
+                renderNodeFrostedFiltered.setRenderEffect(effect);
             }
             this.normalizationDownsample = normalizationDownsample;
+        }
+
+        private static RenderEffect inu_blurEffect(float radius) {
+            return radius > 0f ? RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP) : null;
         }
 
         public void setFilteredColorFilter(@Nullable ColorFilter colorFilter) {
@@ -477,7 +485,6 @@ public class GlassCaptureSourceCanvas {
             normalizedPositionFrostedGlassWithOffset.set(normalizedPosition);
             normalizedPositionFrostedGlassWithOffset.offset(
                     frostedGlassOffsetX, frostedGlassOffsetY);
-            clipToRoot(normalizedPositionFrostedGlassWithOffset, frostedGlassDownsample, rootWidth, rootHeight);
 
             glassWidth = normalizedPosition.width() / glassDownsample;
             glassHeight = normalizedPosition.height() / glassDownsample;
@@ -492,7 +499,7 @@ public class GlassCaptureSourceCanvas {
             recordingCanvas.translate(
                     -normalizedPositionGlassWithOffset.left,
                     -normalizedPositionGlassWithOffset.top);
-            capture.capture(recordingCanvas, normalizedPositionGlassWithOffset);
+            inu_captureMirroredToRoot(capture, recordingCanvas, rootWidth, rootHeight);
             recordingCanvas.restore();
             renderNode.endRecording();
 
@@ -543,20 +550,38 @@ public class GlassCaptureSourceCanvas {
             }
         }
 
-        /** Shrinks the rect into the root by whole downsampled pixels, so it stays on the downsample grid. */
-        private static void clipToRoot(RectF rect, int downsample, int rootWidth, int rootHeight) {
-            if (rect.left < 0) {
-                rect.left += (float) Math.ceil(-rect.left / downsample) * downsample;
+        // nothing is captured past the root: it is mirrored over the padding instead, so the heavy blur does not pull
+        // transparency in and the frosted rect may cover the root on any downsample grid
+        private void inu_captureMirroredToRoot(IBlur3Capture capture, Canvas canvas, int rootWidth, int rootHeight) {
+            final RectF r = normalizedPositionGlassWithOffset;
+            inu_setBands(inu_bandsX, r.left, r.right, rootWidth);
+            inu_setBands(inu_bandsY, r.top, r.bottom, rootHeight);
+            if (inu_bandsX[1] >= inu_bandsX[2] || inu_bandsY[1] >= inu_bandsY[2]) {
+                return;
             }
-            if (rect.top < 0) {
-                rect.top += (float) Math.ceil(-rect.top / downsample) * downsample;
+            inu_contentRect.set(inu_bandsX[1], inu_bandsY[1], inu_bandsX[2], inu_bandsY[2]);
+            inu_contentNode.setPosition(0, 0, rootWidth, rootHeight);
+            capture.capture(inu_contentNode.beginRecording(), inu_contentRect);
+            inu_contentNode.endRecording();
+            for (int y = 0; y < 3; y++) {
+                if (inu_bandsY[y] >= inu_bandsY[y + 1]) continue;
+                for (int x = 0; x < 3; x++) {
+                    if (inu_bandsX[x] >= inu_bandsX[x + 1]) continue;
+                    canvas.save();
+                    canvas.clipRect(inu_bandsX[x], inu_bandsY[y], inu_bandsX[x + 1], inu_bandsY[y + 1]);
+                    canvas.translate(x == 1 ? 0 : 2 * inu_bandsX[x == 0 ? 1 : 2], y == 1 ? 0 : 2 * inu_bandsY[y == 0 ? 1 : 2]);
+                    canvas.scale(x == 1 ? 1 : -1, y == 1 ? 1 : -1);
+                    canvas.drawRenderNode(inu_contentNode);
+                    canvas.restore();
+                }
             }
-            if (rootWidth > 0 && rect.right > rootWidth) {
-                rect.right -= (float) Math.ceil((rect.right - rootWidth) / downsample) * downsample;
-            }
-            if (rootHeight > 0 && rect.bottom > rootHeight) {
-                rect.bottom -= (float) Math.ceil((rect.bottom - rootHeight) / downsample) * downsample;
-            }
+        }
+
+        private static void inu_setBands(float[] bands, float start, float end, int size) {
+            bands[0] = start;
+            bands[1] = Math.max(start, 0);
+            bands[2] = Math.min(end, size);
+            bands[3] = end;
         }
     }
 

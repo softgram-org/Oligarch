@@ -78,18 +78,8 @@ public class UpdateLayoutWrapper extends ViewGroup {
 
     @Override
     protected void dispatchDraw(@NonNull Canvas canvas) {
-        final int navigationHeight = getPaddingBottom();
-        final float alpha = AndroidUtilities.getNavigationBarThirdButtonsFactor(0.1f, 0.75f, navigationHeight);
-
-        final int backgroundColor = Theme.getColor(Theme.key_featuredStickers_addButton);
-        final int navigationColor = ColorUtils.compositeColors(Theme.multAlpha(Theme.getColor(Theme.key_windowBackgroundWhite), alpha), backgroundColor);
-
-
-        paint.setColor(backgroundColor);
-        canvas.drawRect(0, 0, getMeasuredWidth(), getMeasuredHeight() - navigationHeight, paint);
-
-        paint.setColor(navigationColor);
-        canvas.drawRect(0, getMeasuredHeight() - navigationHeight, getMeasuredWidth(), getMeasuredHeight(), paint);
+        paint.setColor(Theme.getColor(Theme.key_featuredStickers_addButton));
+        canvas.drawRect(0, 0, getMeasuredWidth(), getMeasuredHeight(), paint);
 
         super.dispatchDraw(canvas);
     }

@@ -28,7 +28,8 @@
 #define DOWNLOAD_CONNECTIONS_COUNT 8
 #define UPLOAD_CONNECTIONS_COUNT 8
 #define CONNECTION_BACKGROUND_KEEP_TIME 10000
-#define MAX_ACCOUNT_COUNT 5
+#define INU_CONNECTION_BACKGROUND_PENDING_KEEP_TIME 120000
+#define MAX_ACCOUNT_COUNT 16
 #define USE_DELEGATE_HOST_RESOLVE
 
 #define USE_IPV4_ONLY 0
@@ -157,6 +158,7 @@ typedef struct ConnectiosManagerDelegate {
     virtual void onPremiumFloodWait(int32_t instanceNum, int32_t requestToken, bool isUpload) = 0;
     virtual void onIntegrityCheckClassic(int32_t instanceNum, int32_t requestToken, std::string project, std::string nonce) = 0;
     virtual void onCaptchaCheck(int32_t instanceNum, int32_t requestToken, int32_t generation, std::string action, std::string key_id) = 0;
+    virtual void inu_onSendServerError(int32_t instanceNum, int32_t code, std::string message) = 0;
 } ConnectiosManagerDelegate;
 
 typedef struct HandshakeDelegate {

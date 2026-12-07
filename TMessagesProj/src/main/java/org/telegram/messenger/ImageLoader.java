@@ -137,8 +137,7 @@ public class ImageLoader {
     private HashMap<String, Integer> forceLoadingImages = new HashMap<>();
     private static ThreadLocal<byte[]> bytesLocal = new ThreadLocal<>();
     private static ThreadLocal<byte[]> bytesThumbLocal = new ThreadLocal<>();
-    private static byte[] header = new byte[12];
-    private static byte[] headerThumb = new byte[12];
+    private static final int MAX_REUSABLE_BYTE_ARRAY_SIZE = 16 * 1024 * 1024;
     private int currentHttpTasksCount = 0;
     private int currentArtworkTasksCount = 0;
     private boolean canForce8888;
@@ -173,11 +172,41 @@ public class ImageLoader {
         return false;
     }
 
+    private static byte[] getByteArray(ThreadLocal<byte[]> local, int len) {
+        if (len <= MAX_REUSABLE_BYTE_ARRAY_SIZE) {
+            byte[] data = local.get();
+            if (data != null && data.length > MAX_REUSABLE_BYTE_ARRAY_SIZE) {
+                local.remove();
+                data = null;
+            }
+            if (data == null || data.length < len) {
+                data = new byte[len];
+                local.set(data);
+            }
+            return data;
+        }
+        local.remove();
+        return new byte[len];
+    }
+
+    private static final android.util.LruCache<Integer, BitmapDrawable> inu_strippedCache = new android.util.LruCache<>(64);
+
     public static Drawable createStripedBitmap(ArrayList<TLRPC.PhotoSize> thumbs) {
         for (int i = 0; i < thumbs.size(); i++) {
             if (thumbs.get(i) instanceof TLRPC.TL_photoStrippedSize) {
                 TLRPC.TL_photoStrippedSize size = (TLRPC.TL_photoStrippedSize) thumbs.get(i);
-                return new BitmapDrawable(ApplicationLoader.applicationContext.getResources(), getStrippedPhotoBitmap(size.bytes, "b"));
+                int key = Arrays.hashCode(size.bytes);
+                BitmapDrawable cached = inu_strippedCache.get(key);
+                if (cached != null) {
+                    return cached;
+                }
+                Bitmap bitmap = getStrippedPhotoBitmap(size.bytes, "b");
+                if (bitmap == null) {
+                    return null;
+                }
+                BitmapDrawable drawable = new BitmapDrawable(ApplicationLoader.applicationContext.getResources(), bitmap);
+                inu_strippedCache.put(key, drawable);
+                return drawable;
             }
         }
         return null;
@@ -888,6 +917,8 @@ public class ImageLoader {
     private class CacheOutTask implements Runnable {
         private Thread runningThread;
         private final Object sync = new Object();
+        private byte[] header = new byte[12];
+        private byte[] headerThumb = new byte[12];
 
         private CacheImage cacheImage;
         private boolean isCancelled;
@@ -1187,6 +1218,7 @@ public class ImageLoader {
                     Bitmap bitmap = fileDrawable.getFrameAtTime(0, false);
 
                     Thread.interrupted();
+                    Thread.interrupted();
                     fileDrawable.recycle();
                     if (bitmap == null) {
                         onPostExecute(null);
@@ -1290,12 +1322,7 @@ public class ImageLoader {
                                 if (secureDocumentKey != null) {
                                     RandomAccessFile f = new RandomAccessFile(cacheFileFinal, "r");
                                     int len = (int) f.length();
-                                    byte[] bytes = bytesLocal.get();
-                                    byte[] data = bytes != null && bytes.length >= len ? bytes : null;
-                                    if (data == null) {
-                                        bytes = data = new byte[len];
-                                        bytesLocal.set(bytes);
-                                    }
+                                    byte[] data = getByteArray(bytesLocal, len);
                                     f.readFully(data, 0, len);
                                     f.close();
                                     EncryptedFileInputStream.decryptBytesWithKeyFile(data, 0, len, secureDocumentKey);
@@ -1335,9 +1362,9 @@ public class ImageLoader {
                             opts.inJustDecodeBounds = false;
                             if (scaleFactor > 1.0f && (photoW > w_filter || photoH > h_filter)) {
                                 int sample = 1;
-                                do {
+                                while (sample * 2 <= scaleFactor) {
                                     sample *= 2;
-                                } while (sample * 2 < scaleFactor);
+                                }
                                 opts.inSampleSize = sample;
                             } else {
                                 opts.inSampleSize = (int) scaleFactor;
@@ -1388,12 +1415,7 @@ public class ImageLoader {
                             RandomAccessFile f = new RandomAccessFile(cacheFileFinal, "r");
                             int len = (int) f.length();
                             int offset = 0;
-                            byte[] bytesThumb = bytesThumbLocal.get();
-                            byte[] data = bytesThumb != null && bytesThumb.length >= len ? bytesThumb : null;
-                            if (data == null) {
-                                bytesThumb = data = new byte[len];
-                                bytesThumbLocal.set(bytesThumb);
-                            }
+                            byte[] data = getByteArray(bytesThumbLocal, len);
                             f.readFully(data, 0, len);
                             f.close();
                             boolean error = false;
@@ -1496,20 +1518,23 @@ public class ImageLoader {
                         }
 
                         opts.inDither = false;
+                        boolean skipFallbackDecode = false;
                         if (mediaId != null && mediaThumbPath == null) {
                             if (mediaIsVideo) {
+                                skipFallbackDecode = true;
                                 if (mediaId == 0) {
-                                    AnimatedFileDrawable fileDrawable = new AnimatedFileDrawable(cacheFileFinal, true, 0, 0, null, null, null, 0, 0, true, null);
-                                    image = fileDrawable.getFrameAtTime(0, true);
-                                    fileDrawable.recycle();
+                                    image = getVideoFrame(cacheFileFinal);
                                 } else {
                                     image = MediaStore.Video.Thumbnails.getThumbnail(ApplicationLoader.applicationContext.getContentResolver(), mediaId, MediaStore.Video.Thumbnails.MINI_KIND, opts);
+                                    if (image == null) {
+                                        image = getVideoFrame(cacheFileFinal);
+                                    }
                                 }
                             } else {
                                 image = MediaStore.Images.Thumbnails.getThumbnail(ApplicationLoader.applicationContext.getContentResolver(), mediaId, MediaStore.Images.Thumbnails.MINI_KIND, opts);
                             }
                         }
-                        if (image == null) {
+                        if (image == null && !skipFallbackDecode) {
                             if (image == null) {
                                 FileInputStream is;
                                 if (secureDocumentKey != null) {
@@ -1543,12 +1568,7 @@ public class ImageLoader {
                                     RandomAccessFile f = new RandomAccessFile(cacheFileFinal, "r");
                                     int len = (int) f.length();
                                     int offset = 0;
-                                    byte[] bytes = bytesLocal.get();
-                                    byte[] data = bytes != null && bytes.length >= len ? bytes : null;
-                                    if (data == null) {
-                                        bytes = data = new byte[len];
-                                        bytesLocal.set(bytes);
-                                    }
+                                    byte[] data = getByteArray(bytesLocal, len);
                                     f.readFully(data, 0, len);
                                     f.close();
                                     boolean error = false;
@@ -1691,6 +1711,16 @@ public class ImageLoader {
                 canvas.drawBitmap(bitmap, 0, 0, paint);
             }
             return finalBitmap;
+        }
+
+        private Bitmap getVideoFrame(File file) {
+            AnimatedFileDrawable fileDrawable = new AnimatedFileDrawable(file, true, 0, 0, null, null, null, 0, 0, true, null);
+            try {
+                return fileDrawable.getFrameAtTime(0, true);
+            } finally {
+                Thread.interrupted();
+                fileDrawable.recycle();
+            }
         }
 
         private void loadLastFrame(RLottieDrawable lottieDrawable, int w, int h, boolean lastFrame, boolean reaction) {
@@ -1844,12 +1874,7 @@ public class ImageLoader {
 
         try {
             int len = photoBytes.length - 3 + Bitmaps.header.length + Bitmaps.footer.length;
-            byte[] bytes = bytesLocal.get();
-            byte[] data = bytes != null && bytes.length >= len ? bytes : null;
-            if (data == null) {
-                bytes = data = new byte[len];
-                bytesLocal.set(bytes);
-            }
+            byte[] data = getByteArray(bytesLocal, len);
             System.arraycopy(Bitmaps.header, 0, data, 0, Bitmaps.header.length);
             System.arraycopy(photoBytes, 3, data, Bitmaps.header.length, photoBytes.length - 3);
             System.arraycopy(Bitmaps.footer, 0, data, Bitmaps.header.length + photoBytes.length - 3, Bitmaps.footer.length);
@@ -2050,6 +2075,9 @@ public class ImageLoader {
             if (image != null) {
                 final ArrayList<ImageReceiver> finalImageReceiverArray = new ArrayList<>(imageReceiverArray);
                 final ArrayList<Integer> finalImageReceiverGuidsArray = new ArrayList<>(imageReceiverGuidsArray);
+                for (ImageReceiver imageReceiver : finalImageReceiverArray) {
+                    desu.inugram.helpers.media.AttachmentPreviewHelper.prepareAttachmentPreview(imageReceiver, image);
+                }
                 AndroidUtilities.runOnUIThread(() -> {
                     if (image instanceof AnimatedFileDrawable && !((AnimatedFileDrawable) image).isWebmSticker) {
                         boolean imageSet = false;
@@ -2118,17 +2146,23 @@ public class ImageLoader {
     public ImageLoader() {
         thumbGeneratingQueue.setPriority(Thread.MIN_PRIORITY);
 
-        int memoryClass = ((ActivityManager) ApplicationLoader.applicationContext.getSystemService(Context.ACTIVITY_SERVICE)).getMemoryClass();
+        final ActivityManager inu_am = (ActivityManager) ApplicationLoader.applicationContext.getSystemService(Context.ACTIVITY_SERVICE);
+        // the app declares android:largeHeap, so the real budget is getLargeMemoryClass(); sizing
+        // the cache off getMemoryClass() leaves it too small to hold the shared media grid and
+        // PhotoViewer's full-screen bitmaps at once, so opening a photo evicts the whole grid.
+        int memoryClass = (ApplicationLoader.applicationContext.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_LARGE_HEAP) != 0
+            ? inu_am.getLargeMemoryClass()
+            : inu_am.getMemoryClass();
         int maxSize;
         if (canForce8888 = memoryClass >= 192) {
-            maxSize = 30;
+            maxSize = 80;
         } else {
-            maxSize = 15;
+            maxSize = 30;
         }
-        int cacheSize = DEBUG_MODE ? 1 : Math.min(maxSize, memoryClass / 7) * 1024 * 1024;
+        int cacheSize = DEBUG_MODE ? 1 : Math.min(maxSize, memoryClass / 6) * 1024 * 1024;
 
-        int commonCacheSize =  DEBUG_MODE ? 1 : (int) (cacheSize * 0.8f);
-        int smallImagesCacheSize =   DEBUG_MODE ? 1 : (int) (cacheSize * 0.2f);
+        int commonCacheSize =  DEBUG_MODE ? 1 : (int) (cacheSize * 0.7f);
+        int smallImagesCacheSize =   DEBUG_MODE ? 1 : (int) (cacheSize * 0.3f);
 
         memCache = new LruCache<BitmapDrawable>(commonCacheSize) {
             @Override
@@ -2515,14 +2549,14 @@ public class ImageLoader {
                     try {
                         if (ApplicationLoader.applicationContext.getExternalMediaDirs().length > 0) {
                             publicMediaDir = getPublicStorageDir();
-                            publicMediaDir = new File(publicMediaDir, "Oligarch");
+                            publicMediaDir = new File(publicMediaDir, desu.inugram.InuConfig.DOWNLOAD_DIRECTORY.getValue());
                             publicMediaDir.mkdirs();
                         }
                     } catch (Exception e) {
                         FileLog.e(e);
                     }
                     newPath = ApplicationLoader.applicationContext.getExternalFilesDir(null);
-                    telegramPath = new File(newPath, "Oligarch");
+                    telegramPath = new File(newPath, desu.inugram.InuConfig.DOWNLOAD_DIRECTORY.getValue());
                 } else {
                     boolean isSdCard = !TextUtils.isEmpty(SharedConfig.storageCacheDir) && path.getAbsolutePath().startsWith(SharedConfig.storageCacheDir);
                     if (!isSdCard) {
@@ -2531,7 +2565,7 @@ public class ImageLoader {
                             path = ApplicationLoader.applicationContext.getExternalFilesDir(null);
                         }
                     }
-                    telegramPath = new File(path, "Oligarch");
+                    telegramPath = new File(path, desu.inugram.InuConfig.DOWNLOAD_DIRECTORY.getValue());
                 }
                 telegramPath.mkdirs();
 
@@ -2541,7 +2575,7 @@ public class ImageLoader {
                         File dir = dirs.get(a);
                         if (dir != null && !TextUtils.isEmpty(SharedConfig.storageCacheDir) && dir.getAbsolutePath().startsWith(SharedConfig.storageCacheDir)) {
                             path = dir;
-                            telegramPath = new File(path, "Oligarch");
+                            telegramPath = new File(path, desu.inugram.InuConfig.DOWNLOAD_DIRECTORY.getValue());
                             telegramPath.mkdirs();
                             break;
                         }
@@ -2550,9 +2584,12 @@ public class ImageLoader {
 
                 if (telegramPath.isDirectory()) {
                     try {
-                        File imagePath = new File(telegramPath, "Oligarch Images");
+                        File imagePath = new File(telegramPath, "Telegram Images");
                         imagePath.mkdir();
                         if (imagePath.isDirectory() && canMoveFiles(cachePath, imagePath, FileLoader.MEDIA_DIR_IMAGE)) {
+                            if (!BuildVars.NO_SCOPED_STORAGE) {
+                                AndroidUtilities.createEmptyFile(new File(imagePath, ".nomedia"));
+                            }
                             mediaDirs.put(FileLoader.MEDIA_DIR_IMAGE, imagePath);
                             if (BuildVars.LOGS_ENABLED) {
                                 FileLog.d("image path = " + imagePath);
@@ -2563,9 +2600,12 @@ public class ImageLoader {
                     }
 
                     try {
-                        File videoPath = new File(telegramPath, "Oligarch Video");
+                        File videoPath = new File(telegramPath, "Telegram Video");
                         videoPath.mkdir();
                         if (videoPath.isDirectory() && canMoveFiles(cachePath, videoPath, FileLoader.MEDIA_DIR_VIDEO)) {
+                            if (!BuildVars.NO_SCOPED_STORAGE) {
+                                AndroidUtilities.createEmptyFile(new File(videoPath, ".nomedia"));
+                            }
                             mediaDirs.put(FileLoader.MEDIA_DIR_VIDEO, videoPath);
                             if (BuildVars.LOGS_ENABLED) {
                                 FileLog.d("video path = " + videoPath);
@@ -2576,7 +2616,7 @@ public class ImageLoader {
                     }
 
                     try {
-                        File audioPath = new File(telegramPath, "Oligarch Audio");
+                        File audioPath = new File(telegramPath, "Telegram Audio");
                         audioPath.mkdir();
                         if (audioPath.isDirectory() && canMoveFiles(cachePath, audioPath, FileLoader.MEDIA_DIR_AUDIO)) {
                             AndroidUtilities.createEmptyFile(new File(audioPath, ".nomedia"));
@@ -2590,7 +2630,7 @@ public class ImageLoader {
                     }
 
                     try {
-                        File documentPath = new File(telegramPath, "Oligarch Documents");
+                        File documentPath = new File(telegramPath, "Telegram Documents");
                         documentPath.mkdir();
                         if (documentPath.isDirectory() && canMoveFiles(cachePath, documentPath, FileLoader.MEDIA_DIR_DOCUMENT)) {
                             AndroidUtilities.createEmptyFile(new File(documentPath, ".nomedia"));
@@ -2604,7 +2644,7 @@ public class ImageLoader {
                     }
 
                     try {
-                        File normalNamesPath = new File(telegramPath, "Oligarch Files");
+                        File normalNamesPath = new File(telegramPath, "Telegram Files");
                         normalNamesPath.mkdir();
                         if (normalNamesPath.isDirectory() && canMoveFiles(cachePath, normalNamesPath, FileLoader.MEDIA_DIR_FILES)) {
                             AndroidUtilities.createEmptyFile(new File(normalNamesPath, ".nomedia"));
@@ -2618,7 +2658,7 @@ public class ImageLoader {
                     }
 
                     try {
-                        File normalNamesPath = new File(telegramPath, "Oligarch Stories");
+                        File normalNamesPath = new File(telegramPath, "Telegram Stories");
                         normalNamesPath.mkdir();
                         if (normalNamesPath.isDirectory() && canMoveFiles(cachePath, normalNamesPath, FileLoader.MEDIA_DIR_STORIES)) {
                             AndroidUtilities.createEmptyFile(new File(normalNamesPath, ".nomedia"));
@@ -2633,7 +2673,7 @@ public class ImageLoader {
                 }
                 if (publicMediaDir != null && publicMediaDir.isDirectory()) {
                     try {
-                        File imagePath = new File(publicMediaDir, "Oligarch Images");
+                        File imagePath = new File(publicMediaDir, "Telegram Images");
                         imagePath.mkdir();
                         if (imagePath.isDirectory() && canMoveFiles(cachePath, imagePath, FileLoader.MEDIA_DIR_IMAGE)) {
                             mediaDirs.put(FileLoader.MEDIA_DIR_IMAGE_PUBLIC, imagePath);
@@ -2646,7 +2686,7 @@ public class ImageLoader {
                     }
 
                     try {
-                        File videoPath = new File(publicMediaDir, "Oligarch Video");
+                        File videoPath = new File(publicMediaDir, "Telegram Video");
                         videoPath.mkdir();
                         if (videoPath.isDirectory() && canMoveFiles(cachePath, videoPath, FileLoader.MEDIA_DIR_VIDEO)) {
                             mediaDirs.put(FileLoader.MEDIA_DIR_VIDEO_PUBLIC, videoPath);
@@ -3468,6 +3508,7 @@ public class ImageLoader {
             }
             if (drawable != null) {
                 cancelLoadingForImageReceiver(imageReceiver, true);
+                desu.inugram.helpers.media.AttachmentPreviewHelper.prepareAttachmentPreview(imageReceiver, drawable);
                 imageReceiver.setImageBitmapByKey(drawable, imageKey, ImageReceiver.TYPE_IMAGE, true, guid);
                 imageSet = true;
                 if (!imageReceiver.isForcePreview() && (mediaKey == null || mediaSet)) {

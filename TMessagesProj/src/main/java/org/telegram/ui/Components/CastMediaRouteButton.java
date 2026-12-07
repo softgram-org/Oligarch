@@ -28,7 +28,7 @@ import org.telegram.ui.ActionBar.Theme;
 public class CastMediaRouteButton extends MediaRouteButton {
 
     public CastMediaRouteButton(@NonNull Context context) {
-        super(context);
+        super(context, null, 0); // entiny: loading the never-drawn indicator crashes when appcompat's vector check fails
 //        setDialogFactory(new MediaRouteDialogFactory() {
 //            @NonNull
 //            @Override

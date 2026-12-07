@@ -217,7 +217,7 @@ public class SpoilersTextView extends TextView implements TextSelectionHelper.Si
         revealGeneration++;
         revealPending = false;
         revealInProgress = false;
-        isSpoilersRevealed = false;
+        isSpoilersRevealed = desu.inugram.InuConfig.SHOW_SPOILERS_DIRECTLY.getValue();
         super.setText(text, type);
     }
 

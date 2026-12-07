@@ -24,7 +24,7 @@ import android.text.StaticLayout;
 import android.text.TextPaint;
 import android.text.style.RelativeSizeSpan;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.OvershootInterpolator;
@@ -96,6 +96,13 @@ public class LimitPreviewView extends LinearLayout implements Theme.Colorable {
     private boolean isRatingStyle;
 
     Theme.ResourcesProvider resourcesProvider;
+
+    private int inu_filledTextColor() {
+        if (isRatingStyle && !isRatingNegative) {
+            return Theme.getColor(Theme.key_featuredStickers_buttonText, resourcesProvider);
+        }
+        return Color.WHITE;
+    }
     private boolean animate;
     private boolean animateArrowFadeIn, animateArrowFadeOut, animateBackgroundFade;
     private boolean animateIncrease;
@@ -291,6 +298,7 @@ public class LimitPreviewView extends LinearLayout implements Theme.Colorable {
                             width1 = width;
                             if (!animateArrowFadeIn && !animateArrowFadeOut) {
                                 setPremiumCountColor(true);
+                                premiumCount.setTextColor(inu_filledTextColor());
                                 setDefaultTextColor(true);
                             }
                         }
@@ -677,6 +685,7 @@ public class LimitPreviewView extends LinearLayout implements Theme.Colorable {
         isBoostsStyle = true;
         isSimpleStyle = true;
         isRatingStyle = true;
+        limitIcon.textPaint.setColor(inu_filledTextColor());
     }
 
     public void setStarRating(TL_stars.Tl_starsRating rating) {
@@ -710,6 +719,7 @@ public class LimitPreviewView extends LinearLayout implements Theme.Colorable {
         isBoostsStyle = true;
         isSimpleStyle = true;
         isRatingStyle = true;
+        limitIcon.textPaint.setColor(inu_filledTextColor());
     }
 
     private Runnable animateStarRatingRunnable;
@@ -991,7 +1001,7 @@ public class LimitPreviewView extends LinearLayout implements Theme.Colorable {
 
     private void setDefaultTextColor(boolean white) {
         defaultTextThemed = !white;
-        defaultText.setTextColor(white ? Color.WHITE : Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
+        defaultText.setTextColor(white ? inu_filledTextColor() : Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
     }
 
     private void updateDefaultTextColor() {

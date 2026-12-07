@@ -493,6 +493,8 @@ public abstract class RightSlidingDialogContainer extends FrameLayout {
     }
 
     private Paint actionModePaint;
+    // entiny: searchFieldVisibleAlpha can stay stuck above 0 after a cancelled animator, and this draw re-invalidated forever
+    private float lastCompositeAlpha = -1f;
 
     @Override
     protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
@@ -542,7 +544,10 @@ public abstract class RightSlidingDialogContainer extends FrameLayout {
                 currentActionBarView.draw(canvas);
             }
             canvas.restore();
-            invalidate();
+            if (alpha != lastCompositeAlpha) {
+                lastCompositeAlpha = alpha;
+                invalidate();
+            }
         }
     }
 

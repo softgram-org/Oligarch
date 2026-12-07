@@ -75,6 +75,10 @@ public class ChatActivityBlurredRoundPageDownButton extends FrameLayout {
         buttonView.setEnabled(enabled, animated);
     }
 
+    public void inu_setIconAnimated(@DrawableRes int resId) {
+        buttonView.inu_setIconAnimated(resId);
+    }
+
     public void reverseIconByY() {
         buttonView.reverseIconByY();
     }

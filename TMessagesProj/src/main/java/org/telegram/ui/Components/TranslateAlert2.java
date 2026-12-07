@@ -66,6 +66,7 @@ import org.telegram.messenger.TranslateController;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.XiaomiUtilities;
 import org.telegram.tgnet.ConnectionsManager;
+import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_iv;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
@@ -125,6 +126,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
     private BaseFragment fragment;
     private Utilities.CallbackReturn<URLSpan, Boolean> onLinkPress;
     private boolean firstTranslation = true;
+    private String inu_provider;
 
     public TranslateAlert2(
         Context context,
@@ -132,14 +134,14 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
         CharSequence text, ArrayList<TLRPC.MessageEntity> entities,
         Theme.ResourcesProvider resourcesProvider
     ) {
-        this(context, fromLanguage, toLanguage, text, entities, null, 0, false, null, resourcesProvider);
+        this(context, fromLanguage, toLanguage, text, entities, null, 0, false, null, null, resourcesProvider);
     }
 
     private TranslateAlert2(
         Context context,
         String fromLanguage, String toLanguage,
         CharSequence text, ArrayList<TLRPC.MessageEntity> entities, TLRPC.InputPeer peer, int messageId, boolean sum,
-        TL_iv.RichMessage richMessage,
+        TL_iv.RichMessage richMessage, String inu_provider,
         Theme.ResourcesProvider resourcesProvider
     ) {
         super(context, false, resourcesProvider);
@@ -153,6 +155,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
         this.reqMessageId = messageId;
         this.reqSum = sum;
         this.reqRichMessage = richMessage;
+        this.inu_provider = inu_provider;
 
         this.fromLanguage = fromLanguage;
         this.toLanguage = toLanguage;
@@ -321,7 +324,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
         }
 
         final String method = MessagesController.getInstance(currentAccount).config.translationsManualEnabled.get();
-        if ("alternative".equalsIgnoreCase(method)) {
+        if (!desu.inugram.helpers.translate.TranslationProviderHelper.isActive(inu_provider) && "alternative".equalsIgnoreCase(method)) {
             translateAlt();
             return;
         }/* else if ("system".equalsIgnoreCase(method)) {
@@ -338,11 +341,18 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
         }
 
         if (reqRichMessage != null && reqPeer != null) {
-            TLRPC.TL_messages_translateRichMessage req = new TLRPC.TL_messages_translateRichMessage();
-            req.flags |= 1;
-            req.peer = reqPeer;
-            req.id.add(reqMessageId);
-            req.to_lang = normalizeLanguage(lang);
+            final TLObject req;
+            if (desu.inugram.helpers.translate.TranslationProviderHelper.isActive(inu_provider)) {
+                req = desu.inugram.helpers.translate.TranslationProviderHelper.createRichRequest(reqRichMessage, fromLanguage, normalizeLanguage(lang));
+            } else {
+                TLRPC.TL_messages_translateRichMessage serverReq = new TLRPC.TL_messages_translateRichMessage();
+                serverReq.flags |= 1;
+                serverReq.peer = reqPeer;
+                serverReq.id.add(reqMessageId);
+                serverReq.to_lang = normalizeLanguage(lang);
+                req = serverReq;
+            }
+            desu.inugram.helpers.translate.TranslationProviderHelper.setRequestProvider(req, inu_provider);
             reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> {
                 AndroidUtilities.runOnUIThread(() -> {
                     reqId = null;
@@ -405,12 +415,13 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
         }
 
         TLRPC.TL_messages_translateText req = new TLRPC.TL_messages_translateText();
-        if (reqPeer != null) {
+        if (reqPeer != null && !desu.inugram.helpers.translate.TranslationProviderHelper.isActive(inu_provider)) {
             req.flags |= 1;
             req.peer = reqPeer;
             req.id.add(reqMessageId);
         } else {
             req.flags |= 2;
+            desu.inugram.helpers.translate.TranslationProviderHelper.setSourceLanguage(textWithEntities, fromLanguage);
             req.text.add(textWithEntities);
         }
 //        if (fromLanguage != null && !"und".equals(fromLanguage)) {
@@ -418,6 +429,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
 //            req.from_lang = fromLanguage;
 //        }
         req.to_lang = normalizeLanguage(lang);
+        desu.inugram.helpers.translate.TranslationProviderHelper.setRequestProvider(req, inu_provider);
         reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> {
             AndroidUtilities.runOnUIThread(() -> {
                 reqId = null;
@@ -481,7 +493,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
                 adapter.updateMainView(textViewContainer);
             } else {
                 if (isDismissed()) return;
-//                if ("system".equals(MessagesController.getInstance(currentAccount).translationsManualEnabled)) {
+//                if ("system".equals(MessagesController.getInstance(currentAccount).config.translationsManualEnabled.get())) {
 //                    translateSystem();
 //                    return;
 //                }
@@ -528,6 +540,10 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
     public static void alternativeTranslate(String text, String fromLng, String toLng, Utilities.Callback2<String, Boolean> done) {
         if (done == null) return;
         if (fromLng == null) {
+            if (!LanguageDetector.hasSupport()) {
+                alternativeTranslate(text, "en", toLng, done);
+                return;
+            }
             LanguageDetector.detectLanguage(text, lng -> {
                 alternativeTranslate(text, lng, toLng, done);
             }, e -> {
@@ -1358,7 +1374,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
             final Runnable[] dismiss = new Runnable[1];
 
             List<String> systemAllLanguages = null;
-//            if ("system".equals(MessagesController.getInstance(currentAccount).translationsManualEnabled)) {
+//            if ("system".equals(MessagesController.getInstance(currentAccount).config.translationsManualEnabled.get())) {
 //                systemAllLanguages = TranslateLanguage.getAllLanguages();
 //            }
             ArrayList<LocaleController.LocaleInfo> locales = TranslateController.getLocales();
@@ -1787,8 +1803,8 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
         }
     }
 
-    public static TranslateAlert2 showAlert(Context context, BaseFragment fragment, int currentAccount, TLRPC.InputPeer peer, int msgId, boolean sum, String fromLanguage, String toLanguage, CharSequence text, ArrayList<TLRPC.MessageEntity> entities, boolean noforwards, Utilities.CallbackReturn<URLSpan, Boolean> onLinkPress, Runnable onDismiss) {
-        TranslateAlert2 alert = new TranslateAlert2(context, fromLanguage, toLanguage, text, entities, peer, msgId, sum, null, null) {
+    public static TranslateAlert2 showAlert(Context context, BaseFragment fragment, int currentAccount, TLRPC.InputPeer peer, int msgId, boolean sum, String fromLanguage, String toLanguage, CharSequence text, ArrayList<TLRPC.MessageEntity> entities, boolean noforwards, Utilities.CallbackReturn<URLSpan, Boolean> onLinkPress, Runnable onDismiss, String inu_provider) {
+        TranslateAlert2 alert = new TranslateAlert2(context, fromLanguage, toLanguage, text, entities, peer, msgId, sum, null, inu_provider, null) {
             @Override
             public void dismiss() {
                 super.dismiss();
@@ -1810,11 +1826,11 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
         return alert;
     }
 
-    public static TranslateAlert2 showAlert(Context context, BaseFragment fragment, int currentAccount, TLRPC.InputPeer peer, int msgId, String fromLanguage, String toLanguage, TL_iv.RichMessage richMessage, boolean noforwards, Utilities.CallbackReturn<URLSpan, Boolean> onLinkPress, Runnable onDismiss) {
+    public static TranslateAlert2 showAlert(Context context, BaseFragment fragment, int currentAccount, TLRPC.InputPeer peer, int msgId, String fromLanguage, String toLanguage, TL_iv.RichMessage richMessage, boolean noforwards, Utilities.CallbackReturn<URLSpan, Boolean> onLinkPress, Runnable onDismiss, String inu_provider) {
         if (context == null) {
             return null;
         }
-        TranslateAlert2 alert = new TranslateAlert2(context, fromLanguage, toLanguage, null, null, peer, msgId, false, richMessage, null) {
+        TranslateAlert2 alert = new TranslateAlert2(context, fromLanguage, toLanguage, null, null, peer, msgId, false, richMessage, inu_provider, null) {
             @Override
             public void dismiss() {
                 super.dismiss();

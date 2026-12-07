@@ -68,7 +68,7 @@ import android.util.SparseArray;
 import android.util.TypedValue;
 import android.view.DisplayCutout;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.SoundEffectConstants;
@@ -303,7 +303,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
     private WindowManager.LayoutParams windowLayoutParams;
     private WindowView windowView;
     private FrameLayout containerView;
-    private WebActionBar actionBar;
+    public WebActionBar actionBar;
     private AddressBarList addressBarList;
 //    private FrameLayout headerView;
 //    private SimpleTextView titleTextView;
@@ -1996,11 +1996,13 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             pages[index].setType(PageLayout.TYPE_ARTICLE);
             adapter.isRtl = webPage.cached_page.rtl;
             adapter.currentPage = webPage;
+            desu.inugram.helpers.translate.InstantViewHelper.onPageOpened(this, webPage);
 
             int numBlocks = 0;
             int count = webPage.cached_page.blocks.size();
             for (int a = 0; a < count; a++) {
                 TL_iv.PageBlock block = webPage.cached_page.blocks.get(a);
+                if (desu.inugram.helpers.translate.InstantViewHelper.shouldHideBlock(block)) continue;
                 if (a == 0) {
                     block.first = true;
                     if (block instanceof TL_iv.pageBlockCover) {
@@ -2910,6 +2912,10 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
         if (richText == null) {
             return null;
         }
+        if (richText == parentRichText) {
+            CharSequence inu_cached = desu.inugram.helpers.translate.InstantViewHelper.lookupRich(parent instanceof ArticleViewer ? (ArticleViewer) parent : null, richText);
+            if (inu_cached != null) return inu_cached;
+        }
         if (richText instanceof TL_iv.textFixed) {
             return getText(parent, page, parentView, parentRichText, ((TL_iv.textFixed) richText).text, parentBlock, maxWidth);
         } else if (richText instanceof TL_iv.textItalic) {
@@ -3467,7 +3473,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
 
         CharSequence text;
         if (plainText != null) {
-            text = plainText;
+            text = desu.inugram.helpers.translate.InstantViewHelper.translate(parent instanceof ArticleViewer ? (ArticleViewer) parent : null, plainText);
         } else {
             text = getText(parent, parentAdapter, parentView, richText, richText, parentBlock, width);
         }
@@ -4147,7 +4153,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
         NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.messagePlayingDidReset);
         NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.messagePlayingPlayStateChanged);
         NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.messagePlayingDidStart);
-        NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.emojiLoaded);
+        NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.emojiLoaded);
         if (parentActivity == activity || parentActivity != null && isSheet && sheet != null && sheet.dialog != null) {
             updatePaintColors(this);
             refreshThemeColors();
@@ -4346,12 +4352,19 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
         }
         bulletinContainer = new FrameLayout(activity);
         containerView.addView(bulletinContainer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL, 0, !BOTTOM_ACTION_BAR && sheet != null && !sheet.halfSize() ? 56 : 0, 0, BOTTOM_ACTION_BAR && sheet != null && !sheet.halfSize() ? 24 : 0));
+        if (sheet != null) {
+            ((FrameLayout.LayoutParams) bulletinContainer.getLayoutParams()).bottomMargin += AndroidUtilities.navigationBarHeight;
+        }
 
         headerPaint.setColor(0xff000000);
         statusBarPaint.setColor(0xff000000);
         headerProgressPaint.setColor(0xff242426);
         navigationBarPaint.setColor(Color.BLACK);
         actionBar = new WebActionBar(activity, getResourcesProvider()) {
+            @Override
+            protected ArticleViewer inu_getOwnerArticleViewer() {
+                return ArticleViewer.this;
+            }
             @Override
             protected void onOpenedMenu() {
                 pages[0].listView.stopScroll();
@@ -4798,6 +4811,8 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             if (id == WebActionBar.search_item) {
                 actionBar.setHeight(currentHeaderHeight = dp(56));
                 actionBar.showSearch(true, true);
+            } else if (id == desu.inugram.helpers.translate.InstantViewHelper.MENU_ITEM_ID) {
+                desu.inugram.helpers.translate.InstantViewHelper.onClick(this);
             } else if (id == WebActionBar.share_item) {
                 String url;
                 if (pages[0].isWeb()) {
@@ -4979,8 +4994,14 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
         searchPanel.setClickable(true);
         searchPanel.setPadding(0, dp(3), 0, 0);
         containerView.addView(searchPanel, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 51, Gravity.BOTTOM));
+        if (sheet != null) {
+            ((FrameLayout.LayoutParams) searchPanel.getLayoutParams()).bottomMargin = AndroidUtilities.navigationBarHeight;
+        }
 
         new KeyboardNotifier(windowView, (keyboardHeight) -> {
+            if (sheet != null && keyboardHeight > 0) {
+                keyboardHeight = Math.max(0, keyboardHeight - AndroidUtilities.navigationBarHeight);
+            }
             searchPanel.setTranslationY((searchPanelTranslation = -keyboardHeight) + dp(51) * (1f - searchPanelAlpha));
         });
 
@@ -6034,7 +6055,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.messagePlayingDidReset);
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.messagePlayingPlayStateChanged);
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.messagePlayingDidStart);
-        NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.emojiLoaded);
+        NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.emojiLoaded);
 
         if (activityVisibilityController != null) {
             activityVisibilityController.destroy();
@@ -6456,6 +6477,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
 
     public class WebpageAdapter extends RecyclerListView.SelectionAdapter {
 
+        public TLRPC.WebPage currentPage;
         private Context context;
         private ArrayList<TL_iv.PageBlock> localBlocks = new ArrayList<>();
         private ArrayList<TL_iv.PageBlock> blocks = new ArrayList<>();
@@ -6469,7 +6491,6 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
         private ArrayList<Object> textBlocks = new ArrayList<>();
         private HashMap<String, Integer> searchTextOffset = new HashMap<>();
 
-        private TLRPC.WebPage currentPage;
         private TL_iv.pageBlockChannel channelBlock;
         private boolean isRtl;
         private int diffScrollX;
@@ -8492,7 +8513,9 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
 
                 String author = currentMessageObject.getMusicAuthor(false);
                 String title = currentMessageObject.getMusicTitle(false);
-                seekBarX = buttonX + dp(50) + size;
+                audioTimePaint.setTextSize(dp(16));
+                int durationWidth = (int) Math.ceil(audioTimePaint.measureText(AndroidUtilities.formatShortDuration((int) currentMessageObject.getDuration())));
+                seekBarX = Math.max(buttonX + dp(50) + size, buttonX + dp(62) + durationWidth);
                 int w = width - seekBarX - dp(18);
                 if (!TextUtils.isEmpty(title) || !TextUtils.isEmpty(author)) {
                     SpannableStringBuilder stringBuilder;
@@ -9763,15 +9786,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             tableLayout.setStriped(currentBlock.striped);
             tableLayout.setRtl(adapter != null && adapter.isRtl);
 
-            int maxCols = 0;
-
-            if (!currentBlock.rows.isEmpty()) {
-                TL_iv.pageTableRow row = currentBlock.rows.get(0);
-                for (int c = 0, size2 = row.cells.size(); c < size2; c++) {
-                    TL_iv.pageTableCell cell = row.cells.get(c);
-                    maxCols += (cell.colspan != 0 ? cell.colspan : 1);
-                }
-            }
+            int maxCols = TableLayout.inu_sanitizeSpans(currentBlock.rows);
 
             for (int r = 0, size = currentBlock.rows.size(); r < size; r++) {
                 TL_iv.pageTableRow row = currentBlock.rows.get(r);
@@ -15059,7 +15074,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             if (BOTTOM_ACTION_BAR) {
                 listView.setPadding(0, (int) (AndroidUtilities.statusBarHeight * 1.25f), 0, dp(24));
             } else {
-                listView.setPadding(0, dp(56), 0, 0);
+                listView.setPadding(0, dp(56), 0, sheet != null ? AndroidUtilities.navigationBarHeight : 0);
                 listView.setTopGlowOffset(dp(56));
             }
             ((DefaultItemAnimator) listView.getItemAnimator()).setDelayAnimations(false);
@@ -15097,7 +15112,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
                     ignoreLayout = true;
                     setOffsetY(MeasureSpec.getSize(heightMeasureSpec) * .4f);
                     ignoreLayout = false;
-                    super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(heightMeasureSpec) - dp(sheet != null && !sheet.halfSize() ? 0 : 56) - AndroidUtilities.statusBarHeight, MeasureSpec.EXACTLY));
+                    super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(heightMeasureSpec) - dp(sheet != null && !sheet.halfSize() ? 0 : 56) - AndroidUtilities.statusBarHeight - (sheet != null ? AndroidUtilities.navigationBarHeight : 0), MeasureSpec.EXACTLY));
                 }
                 @Override
                 public void requestLayout() {
@@ -15289,6 +15304,9 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             });
             swipeContainer.setTopActionBarOffsetY(dp(sheet != null && !sheet.halfSize() ? 0 : 56) + AndroidUtilities.statusBarHeight);
 //            swipeContainer.setIsKeyboardVisible(obj -> windowView.getKeyboardHeight() >= dp(20));
+            if (desu.inugram.InuConfig.DISABLE_BROWSER_SWIPE_COLLAPSE.getValue()) {
+                swipeContainer.setAllowSwipes(false);
+            }
             addView(swipeContainer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
             cleanup();
@@ -16038,6 +16056,15 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
         @Override
         public void release() {
             released = true;
+            NotificationCenter.getInstance(currentAccount).removeObserver(ArticleViewer.this, NotificationCenter.messagePlayingProgressDidChanged);
+            NotificationCenter.getInstance(currentAccount).removeObserver(ArticleViewer.this, NotificationCenter.messagePlayingDidReset);
+            NotificationCenter.getInstance(currentAccount).removeObserver(ArticleViewer.this, NotificationCenter.messagePlayingPlayStateChanged);
+            NotificationCenter.getInstance(currentAccount).removeObserver(ArticleViewer.this, NotificationCenter.messagePlayingDidStart);
+            NotificationCenter.getGlobalInstance().removeObserver(ArticleViewer.this, NotificationCenter.emojiLoaded);
+            if (activityVisibilityController != null) {
+                activityVisibilityController.destroy();
+                activityVisibilityController = null;
+            }
             if (pages[0] != null && pages[0].swipeBack) {
                 pages[0].swipeContainer.setSwipeOffsetY(-pages[0].swipeContainer.offsetY + pages[0].swipeContainer.topActionBarOffsetY);
                 pages[0].swipeBack = false;
@@ -16335,6 +16362,11 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
 
             public WindowView(Context context) {
                 super(context);
+            }
+
+            @Override
+            public boolean inu_occupyNavigationBar() {
+                return true;
             }
 
             private final Paint scrimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);

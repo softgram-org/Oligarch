@@ -122,7 +122,7 @@ public class BotStarsController {
             req.dark = Theme.isCurrentThemeDark();
             req.peer = MessagesController.getInstance(currentAccount).getInputPeer(did);
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-                if (res instanceof TLRPC.TL_payments_starsRevenueStats) {
+                if (res instanceof TLRPC.TL_payments_starsRevenueStats && !desu.inugram.helpers.security.ParanoiaHelper.shouldHideRevenue(currentAccount, did, false)) {
                     TLRPC.TL_payments_starsRevenueStats r = (TLRPC.TL_payments_starsRevenueStats) res;
                     botStarsStats.put(did, r);
                 } else {
@@ -151,7 +151,7 @@ public class BotStarsController {
                 stats_dc = ConnectionsManager.DEFAULT_DATACENTER_ID;
             }
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-                if (res instanceof TLRPC.TL_payments_starsRevenueStats) {
+                if (res instanceof TLRPC.TL_payments_starsRevenueStats && !desu.inugram.helpers.security.ParanoiaHelper.shouldHideRevenue(currentAccount, did, true)) {
                     TLRPC.TL_payments_starsRevenueStats r = (TLRPC.TL_payments_starsRevenueStats) res;
                     tonStats.put(did, r);
                 } else {

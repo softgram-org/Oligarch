@@ -1,5 +1,8 @@
 package org.telegram.ui.Wallet;
 
+import desu.inugram.helpers.wallet.WalletKeyHelper;
+import desu.inugram.helpers.wallet.WalletKeyInput;
+import desu.inugram.ui.ExpandableFrameLayout;
 import android.graphics.PorterDuff;
 import org.telegram.ui.Wallet.GramWallet.SecretPhrase;
 import org.telegram.messenger.LocaleController;
@@ -63,6 +66,8 @@ public class WalletImportFragment extends BaseFragment {
     private int keyboardInset;
     private boolean wipe;
     private byte[] matchPublicKey;
+    private WalletKeyInput inu_keyInput;
+    private ExpandableFrameLayout inu_importFrame;
 
     public WalletImportFragment setWipe(boolean wipe) {
         this.wipe = wipe;
@@ -150,7 +155,8 @@ public class WalletImportFragment extends BaseFragment {
         }
         root.addView(subtitleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 32, 0, 32, 8));
 
-        tabs = new WalletActivity.TabsView(context, new CharSequence[] { LocaleController.formatPluralString("WalletPhraseWords", 12), LocaleController.formatPluralString("WalletPhraseWords", 24) }, tab -> {
+        tabs = new WalletActivity.TabsView(context, new CharSequence[] { LocaleController.formatPluralString("WalletPhraseWords", 12), LocaleController.formatPluralString("WalletPhraseWords", 24), LocaleController.getString(R.string.InuWalletPrivateKey) }, tab -> {
+            if (inu_setKeyMode(tab == 2)) return;
             setCount(tab == 0 ? 12 : 24);
         }, resourceProvider);
         tabs.shadowed = true;
@@ -165,17 +171,36 @@ public class WalletImportFragment extends BaseFragment {
         cellsContainer.setClipChildren(false);
         root.addView(cellsContainer, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 0, 16, 0, 0));
 
+        inu_keyInput = new WalletKeyInput(context, currentAccount, resourceProvider, this::updateImportButton);
+        inu_keyInput.getView().setVisibility(View.GONE);
+        root.addView(inu_keyInput.getView(), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 0, 16, 0, 0));
+
         importButton = new ButtonWithCounterView(context, resourceProvider);
         importButton.setRound();
         importButton.setText(LocaleController.getString(R.string.WalletImportButton));
         importButton.setEnabled(false);
         importButton.setOnClickListener(v -> onImportPressed());
-        root.addView(importButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, Gravity.CENTER_HORIZONTAL, 0, 24, 0, 0));
+        inu_importFrame = new ExpandableFrameLayout(context);
+        inu_importFrame.addView(importButton, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.TOP, 0, 24, 0, 0));
+        root.addView(inu_importFrame, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
         buildCells(context);
         updateImportButton();
 
         return fragmentView;
+    }
+
+    private boolean inu_setKeyMode(boolean keyMode) {
+        cellsContainer.setVisibility(keyMode ? View.GONE : View.VISIBLE);
+        inu_keyInput.getView().setVisibility(keyMode ? View.VISIBLE : View.GONE);
+        inu_importFrame.setExpanded(!keyMode || inu_keyInput.getHasAddress(), false);
+        updateImportButton();
+        if (keyMode) {
+            subtitleView.setText(LocaleController.getString(R.string.InuWalletPrivateKeyInfo));
+        } else {
+            subtitleView.setText(matchPublicKey != null ? LocaleController.formatSpannable(R.string.WalletImportCurrentPhraseInfo, currentCount) : LocaleController.formatSpannable(R.string.WalletImportPhraseInfo, currentCount));
+        }
+        return keyMode;
     }
 
     private void setCount(int count) {
@@ -242,6 +267,11 @@ public class WalletImportFragment extends BaseFragment {
     }
 
     private void updateImportButton() {
+        if (inu_keyInput != null && inu_keyInput.getView().getVisibility() == View.VISIBLE) {
+            inu_importFrame.setExpanded(inu_keyInput.getHasAddress(), true);
+            importButton.setEnabled(inu_keyInput.isResolved());
+            return;
+        }
         boolean allFilled = true;
         for (WalletWordCell cell : cells) {
             if (cell.isEmpty()) {
@@ -259,7 +289,8 @@ public class WalletImportFragment extends BaseFragment {
         for (WalletWordCell cell : cells) {
             words.add(cell.getWord().toLowerCase().trim());
         }
-        try (SecretPhrase phrase = SecretPhrase.fromWords(words)) {
+        try (SecretPhrase phrase = inu_keyInput.getView().getVisibility() == View.VISIBLE ? inu_keyInput.copySecret() : SecretPhrase.fromWords(words)) {
+            if (phrase == null) return;
 
             importButton.setLoading(true);
 
@@ -328,6 +359,7 @@ public class WalletImportFragment extends BaseFragment {
             final BaseFragment previousFragment = getParentLayout() != null && getParentLayout().getFragmentStack().size() > 1
                     ? getParentLayout().getFragmentStack().get(getParentLayout().getFragmentStack().size() - 2)
                     : null;
+            final boolean inu_offerReplace = WalletKeyHelper.isUnrotatedKey(phrase);
             wallet.importWallet(phrase, error -> {
                 importButton.setLoading(false);
                 if ("WRONG_CONTRACT".equalsIgnoreCase(error) || "INVALID_PHRASE".equalsIgnoreCase(error)) {
@@ -351,9 +383,16 @@ public class WalletImportFragment extends BaseFragment {
                                 .show();
                     }
                     finishFragment();
+                    if (inu_offerReplace) WalletKeyHelper.offerKeyReplacement();
                 }, 300);
             });
         }
+    }
+
+    @Override
+    public void onFragmentDestroy() {
+        if (inu_keyInput != null) inu_keyInput.destroy();
+        super.onFragmentDestroy();
     }
 
     public static CharSequence formatAddressTwoLines(String address) {

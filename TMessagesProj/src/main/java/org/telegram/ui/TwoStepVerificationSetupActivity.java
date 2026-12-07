@@ -32,7 +32,7 @@ import android.text.TextWatcher;
 import android.text.method.PasswordTransformationMethod;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -993,6 +993,7 @@ public class TwoStepVerificationSetupActivity extends BaseFragment {
                 editTextFirstRow.setContentDescription(LocaleController.getString(R.string.LoginPassword));
                 editTextFirstRow.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
                 editTextFirstRow.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+                desu.inugram.helpers.InuUtils.setAutofillHint(editTextFirstRow, View.AUTOFILL_HINT_PASSWORD);
                 editTextFirstRow.setTransformationMethod(PasswordTransformationMethod.getInstance());
                 editTextFirstRow.setTypeface(Typeface.DEFAULT);
 
@@ -1019,6 +1020,7 @@ public class TwoStepVerificationSetupActivity extends BaseFragment {
                 editTextFirstRow.setContentDescription(LocaleController.getString(currentType == TYPE_CREATE_PASSWORD_STEP_1 ? R.string.EnterPassword : R.string.ReEnterPassword));
                 editTextFirstRow.setImeOptions(EditorInfo.IME_ACTION_NEXT | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
                 editTextFirstRow.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+                desu.inugram.helpers.InuUtils.setAutofillHint(editTextFirstRow, View.AUTOFILL_HINT_PASSWORD);
                 editTextFirstRow.setTransformationMethod(PasswordTransformationMethod.getInstance());
                 editTextFirstRow.setTypeface(Typeface.DEFAULT);
 
@@ -1315,6 +1317,7 @@ public class TwoStepVerificationSetupActivity extends BaseFragment {
                 } else if (fromRegistration) {
                     final Bundle args = new Bundle();
                     args.putBoolean("afterSignup", true);
+                    desu.inugram.helpers.dialogs.DrawerHelper.ensureSetup(getParentLayout());
                     MainTabsActivity mainTabsActivity = new MainTabsActivity();
                     mainTabsActivity.prepareDialogsActivity(args);
                     presentFragment(mainTabsActivity, true);
@@ -2150,6 +2153,7 @@ public class TwoStepVerificationSetupActivity extends BaseFragment {
         if (otherwiseReloginDays >= 0 && parentLayout.getFragmentStack().size() == 1) {
             final Bundle args = new Bundle();
             args.putBoolean("afterSignup", true);
+            desu.inugram.helpers.dialogs.DrawerHelper.ensureSetup(getParentLayout());
             MainTabsActivity mainTabsActivity = new MainTabsActivity();
             mainTabsActivity.prepareDialogsActivity(args);
             presentFragment(mainTabsActivity, true);

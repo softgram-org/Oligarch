@@ -110,10 +110,10 @@ for abi in $ABIS; do
     fi
     CARGO_ENCODED_RUSTFLAGS="$CARGO_ENCODED_RUSTFLAGS$1"
   }
-  append_rustflag "--remap-path-prefix=$jni_dir=/jni"
-  append_rustflag "--remap-path-prefix=$target_dir=/rust-bundle-target"
+  append_rustflag "--remap-path-prefix=$(native_path "$jni_dir")=/jni"
+  append_rustflag "--remap-path-prefix=$(native_path "$target_dir")=/rust-bundle-target"
   append_rustflag "--remap-path-prefix=$rust_sysroot=/rust-sysroot"
-  append_rustflag "--remap-path-prefix=$rust_cargo_home=/cargo-home"
+  append_rustflag "--remap-path-prefix=$(native_path "$rust_cargo_home")=/cargo-home"
   append_rustflag "-Cdebuginfo=0"
   # The Rust code keeps its unwind tables (.eh_frame): panics abort, so nothing unwinds through it, but crash reports
   # and profilers walk the stack with them. RUST_UNWIND_TABLES=no drops them (about 340 KB on arm64) at the cost
@@ -138,10 +138,10 @@ for abi in $ABIS; do
   clang="$NDK_TOOLCHAIN/bin/${clang_triple}${API}-clang"
   target_env=$(printf '%s' "$rust_target" | tr '-' '_')
   target_key=$(printf '%s' "$rust_target" | tr '[:lower:]-' '[:upper:]_')
-  export "CC_$target_env=$clang"
-  export "CXX_$target_env=$clang++"
+  export "CC_$target_env=$clang$NDK_CLANG_SUFFIX"
+  export "CXX_$target_env=$clang++$NDK_CLANG_SUFFIX"
   export "AR_$target_env=$ar"
-  export "CARGO_TARGET_${target_key}_LINKER=$clang"
+  export "CARGO_TARGET_${target_key}_LINKER=$clang$NDK_CLANG_SUFFIX"
 
   echo "Building $abi ($rust_target)"
   cargo build --lib --locked --profile "$profile" --target "$rust_target"

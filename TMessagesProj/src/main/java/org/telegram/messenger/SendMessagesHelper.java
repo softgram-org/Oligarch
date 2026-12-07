@@ -137,7 +137,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     public static final int MEDIA_TYPE_RICH = 13;
     private final HashMap<String, ArrayList<DelayedMessage>> delayedMessages = new HashMap<>();
     private final SparseArray<MessageObject> unsentMessages = new SparseArray<>();
-    private final SparseArray<TLRPC.Message> sendingMessages = new SparseArray<>();
+    public final SparseArray<TLRPC.Message> sendingMessages = new SparseArray<>();
     private final SparseArray<TLRPC.Message> editingMessages = new SparseArray<>();
     private final SparseArray<TLRPC.Message> uploadMessages = new SparseArray<>();
     private final LongSparseArray<Integer> sendingMessagesIdDialogs = new LongSparseArray<>();
@@ -1708,7 +1708,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             } else if (scheduled) {
                 mode = ChatActivity.MODE_SCHEDULED;
             }
-            getMessagesController().deleteMessages(messageIds, null, null, dialogId, topicId, false, mode);
+            getMessagesController().deleteMessagesFromUser(messageIds, null, null, dialogId, topicId, false, mode);
         }
     }
 
@@ -1780,6 +1780,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     }
 
     protected void processSentMessage(int id) {
+        desu.inugram.helpers.chat.PendingEditHelper.onMessageProcessed(currentAccount, id);
         int prevSize = unsentMessages.size();
         unsentMessages.remove(id);
         if (prevSize != 0 && unsentMessages.size() == 0) {
@@ -2073,12 +2074,17 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     }
 
     public void sendSticker(TLRPC.Document document, String query, long peer, CharSequence caption, VideoEditedInfo videoEditedInfo, MessageObject replyToMsg, MessageObject replyToTopMsg, TL_stories.StoryItem storyItem, ChatActivity.ReplyQuote quote, MessageObject.SendAnimationData sendAnimationData, boolean notify, int scheduleDate, int scheduleRepeatPeriod, boolean updateStickersOrder, Object parentObject, SendMessageChatArguments sendMessageChatArguments, long stars, long monoForumPeerId, MessageSuggestionParams suggestionParams) {
-        sendSticker(document, query, peer, caption, videoEditedInfo, replyToMsg, replyToTopMsg, storyItem, quote, sendAnimationData, notify, scheduleDate, scheduleRepeatPeriod, updateStickersOrder, parentObject, sendMessageChatArguments, stars, monoForumPeerId, suggestionParams, false);
+        sendSticker(document, query, peer, caption, videoEditedInfo, replyToMsg, replyToTopMsg, storyItem, quote, sendAnimationData, notify, scheduleDate, scheduleRepeatPeriod, updateStickersOrder, parentObject, sendMessageChatArguments, stars, monoForumPeerId, suggestionParams, false, false);
     }
 
-    public void sendSticker(TLRPC.Document document, String query, long peer, CharSequence caption, VideoEditedInfo videoEditedInfo, MessageObject replyToMsg, MessageObject replyToTopMsg, TL_stories.StoryItem storyItem, ChatActivity.ReplyQuote quote, MessageObject.SendAnimationData sendAnimationData, boolean notify, int scheduleDate, int scheduleRepeatPeriod, boolean updateStickersOrder, Object parentObject, SendMessageChatArguments sendMessageChatArguments, long stars, long monoForumPeerId, MessageSuggestionParams suggestionParams, boolean invertMedia) {
+    public void sendSticker(TLRPC.Document document, String query, long peer, CharSequence caption, VideoEditedInfo videoEditedInfo, MessageObject replyToMsg, MessageObject replyToTopMsg, TL_stories.StoryItem storyItem, ChatActivity.ReplyQuote quote, MessageObject.SendAnimationData sendAnimationData, boolean notify, int scheduleDate, int scheduleRepeatPeriod, boolean updateStickersOrder, Object parentObject, SendMessageChatArguments sendMessageChatArguments, long stars, long monoForumPeerId, MessageSuggestionParams suggestionParams, boolean invertMedia, boolean hasMediaSpoilers) {
         if (document == null) {
             return;
+        }
+        if (desu.inugram.helpers.media.GifBypassHelper.shouldBypass(currentAccount, peer, document)) {
+            if (desu.inugram.helpers.media.GifBypassHelper.sendAsVideo(getAccountInstance(), document, peer, caption, replyToMsg, replyToTopMsg, storyItem, quote, notify, scheduleDate, scheduleRepeatPeriod, sendMessageChatArguments, stars, monoForumPeerId, suggestionParams)) {
+                return;
+            }
         }
         if (DialogObject.isEncryptedDialog(peer)) {
             int encryptedId = DialogObject.getEncryptedChatId(peer);
@@ -2199,6 +2205,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                     sendMessageParams.suggestionParams = suggestionParams;
                     sendMessageParams.caption = caption != null ? caption.toString() : null;
                     sendMessageParams.invert_media = invertMedia;
+                    sendMessageParams.hasMediaSpoilers = hasMediaSpoilers;
                     sendMessage(sendMessageParams);
                 });
             });
@@ -2210,7 +2217,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             } else {
                 params = null;
             }
-            SendMessageParams sendMessageParams = SendMessageParams.of((TLRPC.TL_document) finalDocument, null, null, peer, replyToMsg, replyToTopMsg, null, null, null, params, notify, scheduleDate, scheduleRepeatPeriod, 0, parentObject, sendAnimationData, updateStickersOrder);
+            SendMessageParams sendMessageParams = SendMessageParams.of((TLRPC.TL_document) finalDocument, null, finalDocument.localPath, peer, replyToMsg, replyToTopMsg, null, null, null, params, notify, scheduleDate, scheduleRepeatPeriod, 0, parentObject, sendAnimationData, updateStickersOrder);
             sendMessageParams.replyToStoryItem = storyItem;
             sendMessageParams.replyQuote = quote;
             sendMessageParams.sendMessageChatArguments = sendMessageChatArguments;
@@ -2218,6 +2225,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             sendMessageParams.monoForumPeer = monoForumPeerId;
             sendMessageParams.suggestionParams = suggestionParams;
             sendMessageParams.invert_media = invertMedia;
+            sendMessageParams.hasMediaSpoilers = hasMediaSpoilers;
             sendMessage(sendMessageParams);
         }
     }
@@ -2248,6 +2256,12 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             return 0;
         }
         int sendResult = 0;
+        if (scheduleDate == 0) {
+            final int inu_date = desu.inugram.helpers.security.GhostScheduleHelper.forwardDate(currentAccount, peer, scheduleDate, scheduleRepeatPeriod, payStars, monoForumPeerId, suggestionParams);
+            if (inu_date != 0) {
+                return sendMessage(messages, peer, forwardFromMyName, hideCaption, notify, inu_date, scheduleRepeatPeriod, replyToTopMsg, video_timestamp, payStars, monoForumPeerId, suggestionParams);
+            }
+        }
         long myId = getUserConfig().getClientUserId();
         boolean isChannel = false;
         if (!DialogObject.isEncryptedDialog(peer)) {
@@ -2270,10 +2284,21 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 currentPayStars = DialogObject.getMessagesStarsPrice(getMessagesController().isUserContactBlocked(peer));
             }
             if (currentPayStars != payStars) {
+                final ArrayList<MessageObject> inu_forwardMessages = messages;
                 AlertsCreator.ensurePaidMessageConfirmation(currentAccount, peer, Math.max(1, messages.size()), newPayStars -> {
-                    sendMessage(messages, peer, forwardFromMyName, hideCaption, notify, scheduleDate, scheduleRepeatPeriod, replyToTopMsg, video_timestamp, newPayStars, monoForumPeerId, suggestionParams);
+                    sendMessage(inu_forwardMessages, peer, forwardFromMyName, hideCaption, notify, scheduleDate, scheduleRepeatPeriod, replyToTopMsg, video_timestamp, newPayStars, monoForumPeerId, suggestionParams);
                 });
                 return 0;
+            }
+            if (desu.inugram.InuConfig.ALLOW_FORWARD_RESTRICTED.getValue()) {
+                messages = new ArrayList<>(messages);
+                ArrayList<MessageObject> inu_restricted = desu.inugram.helpers.restrictions.RestrictedFeaturesHelper.splitRestrictedForward(messages, getMessagesController());
+                if (inu_restricted != null) {
+                    desu.inugram.helpers.restrictions.RestrictedFeaturesHelper.sendRestrictedForward(this, currentAccount, inu_restricted, peer, notify, scheduleDate, scheduleRepeatPeriod, replyToTopMsg, monoForumPeerId, suggestionParams, hideCaption, payStars);
+                    if (messages.isEmpty()) {
+                        return 0;
+                    }
+                }
             }
             if (DialogObject.isUserDialog(peer)) {
                 TLRPC.User sendToUser = getMessagesController().getUser(peer);
@@ -2431,9 +2456,22 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                     } else if (!forwardFromSaved) { //if (!toMyself || !msgObj.isOutOwner())
                         long fromId = msgObj.getFromChatId();
                         newMsg.fwd_from = new TLRPC.TL_messageFwdHeader();
+                        if (desu.inugram.InuConfig.SHOW_FORWARD_TIME.getValue()) {
+                            newMsg.fwd_from.date = msgObj.messageOwner.date;
+                        }
                         newMsg.fwd_from.channel_post = msgObj.getId();
                         newMsg.fwd_from.flags |= 4;
-                        if (msgObj.isFromUser()) {
+                        String inu_privateForwardName = null;
+                        if (msgObj.isFromUser() && msgObj.messageOwner.from_id.user_id != 0) {
+                            TLRPC.UserFull inu_userFull = getMessagesController().getUserFull(msgObj.messageOwner.from_id.user_id);
+                            if (inu_userFull != null && !TextUtils.isEmpty(inu_userFull.private_forward_name)) {
+                                inu_privateForwardName = inu_userFull.private_forward_name;
+                            }
+                        }
+                        if (inu_privateForwardName != null) {
+                            newMsg.fwd_from.from_name = inu_privateForwardName;
+                            newMsg.fwd_from.flags |= 32;
+                        } else if (msgObj.isFromUser()) {
                             newMsg.fwd_from.from_id = msgObj.messageOwner.from_id;
                             newMsg.fwd_from.flags |= 1;
                         } else {
@@ -2458,6 +2496,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                         newMsg.flags = TLRPC.MESSAGE_FLAG_FWD;
                     }
                     if (peer == myId && newMsg.fwd_from != null) {
+                        newMsg.fwd_from.saved_out = true;
                         newMsg.fwd_from.flags |= 16;
                         newMsg.fwd_from.saved_from_msg_id = msgObj.getId();
                         newMsg.fwd_from.saved_from_peer = msgObj.messageOwner.peer_id;
@@ -2515,7 +2554,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
 
                     newMsg.flags |= 8388608;
                 }
-                if (!hideCaption || newMsg.media == null) {
+                if (!hideCaption || MessageObject.isMediaEmpty(newMsg)) {
                     newMsg.message = msgObj.messageOwner.message;
                 }
                 if (msgObj.messageOwner.rich_message != null) {
@@ -2580,7 +2619,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                         newMsg.flags &=~ 64;
                     }
                 }
-                if (!newMsg.entities.isEmpty()) {
+                if (newMsg.entities != null && !newMsg.entities.isEmpty()) {
                     newMsg.flags |= TLRPC.MESSAGE_FLAG_HAS_ENTITIES;
                 }
                 if (newMsg.attachPath == null) {
@@ -2655,7 +2694,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                         newMsg.media_unread = true;
                     }
                 }
-                if (replyToTopMsg == null && suggestionParams == null && msgObj.messageOwner.reply_to != null) {
+                if (!forwardFromMyName && replyToTopMsg == null && suggestionParams == null && msgObj.messageOwner.reply_to != null) {
                     if (
                         !(msgObj.messageOwner.reply_to.reply_to_peer_id == null || MessageObject.peersEqual(msgObj.messageOwner.reply_to.reply_to_peer_id, msgObj.messageOwner.peer_id)) ||
                         ids != null && (msgObj.messageOwner.reply_to.flags & 16) != 0 && ids.contains(msgObj.messageOwner.reply_to.reply_to_msg_id)
@@ -2685,7 +2724,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 arr.add(newMsg);
                 StarsController.getInstance(currentAccount).beforeSendingMessage(newMsgObj);
 
-                if (msgObj.replyMessageObject != null) {
+                if (!forwardFromMyName && msgObj.replyMessageObject != null) {
                     for (int i = 0; i < messages.size(); i++) {
                         if (messages.get(i).getId() == msgObj.replyMessageObject.getId()) {
                             newMsgObj.messageOwner.replyMessage = msgObj.replyMessageObject.messageOwner;
@@ -3059,6 +3098,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         if (messageObject == null) {
             return;
         }
+        if (messageObject.getId() < 0 && desu.inugram.helpers.chat.PendingEditHelper.editPendingMessage(currentAccount, messageObject)) {
+            return;
+        }
         if (params == null) {
             params = new HashMap<>();
         }
@@ -3106,6 +3148,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 messageObject.editingMessageEntities = newMsg.entities;
                 path = newMsg.attachPath;
             } else {
+                desu.inugram.helpers.archive.EditHistoryHelper.recordOwnEdit(currentAccount, messageObject, newMsg.message, newMsg.entities, newMsg.media);
                 messageObject.previousMedia = newMsg.media;
                 messageObject.previousMessage = newMsg.message;
                 messageObject.previousMessageEntities = newMsg.entities;
@@ -3530,7 +3573,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                         request.flags |= 2048;
                         request.no_webpage = !messageObject.editingMessageSearchWebPage;
                         if (messageObject.editingMessageEntities != null) {
-                            request.entities = messageObject.editingMessageEntities;
+                            request.entities = desu.inugram.helpers.chat.LocalCustomEmojiHelper.replaceCustomEmojis(currentAccount, messageObject.getDialogId(), messageObject.editingMessageEntities);
                             request.flags |= 8;
                         } else {
                             CharSequence[] message = new CharSequence[]{messageObject.editingMessage};
@@ -3609,14 +3652,14 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         if (message != null) {
             req.message = message;
             req.flags |= 2048;
-            req.no_webpage = !searchLinks;
+            req.no_webpage = !searchLinks || desu.inugram.InuConfig.DISABLE_LINK_PREVIEWS.getValue();
         }
         if (messageObject.messageOwner != null && (messageObject.messageOwner.flags & 1073741824) != 0) {
             req.quick_reply_shortcut_id = messageObject.messageOwner.quick_reply_shortcut_id;
             req.flags |= 131072;
         }
         if (entities != null) {
-            req.entities = entities;
+            req.entities = desu.inugram.helpers.chat.LocalCustomEmojiHelper.replaceCustomEmojis(currentAccount, messageObject.getDialogId(), entities);
             req.flags |= 8;
         }
         if (scheduleDate != 0) {
@@ -3627,6 +3670,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 req.flags |= TLObject.FLAG_18;
             }
         }
+        desu.inugram.helpers.archive.EditHistoryHelper.recordOwnEdit(currentAccount, messageObject, message, entities, null);
         return getConnectionsManager().sendRequest(req, (response, error) -> {
             if (error == null) {
                 getMessagesController().processUpdates((TLRPC.Updates) response, false);
@@ -4002,6 +4046,8 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         if (messageObject == null || parentFragment == null) {
             return;
         }
+        messageObject.reactionsLastCheckTime = System.currentTimeMillis();
+        visibleReactions = desu.inugram.helpers.chat.LocalReactionsHelper.splitForSend(currentAccount, messageObject, visibleReactions);
         TLRPC.TL_messages_sendReaction req = new TLRPC.TL_messages_sendReaction();
         if (messageObject.messageOwner.isThreadMessage && messageObject.messageOwner.fwd_from != null) {
             req.peer = getMessagesController().getInputPeer(messageObject.getFromChatId());
@@ -4034,7 +4080,16 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             req.flags |= 2;
             req.big = true;
         }
+        if (desu.inugram.helpers.chat.ReactionDebugHelper.isEnabled()) {
+            FileLog.d("InuRx send reaction did=" + messageObject.getDialogId() + " mid=" + messageObject.getId() + " thread=" + (req.msg_id != messageObject.getId()) + " reqMid=" + req.msg_id + " reactions=" + req.reaction.size() + " big=" + big + " local=" + desu.inugram.helpers.chat.ReactionDebugHelper.describe(messageObject));
+        }
+        final long inu_sendStart = System.currentTimeMillis();
+        final MessagesController.inu_SentReactions inu_sent = getMessagesController().inu_trackSentReactions(messageObject.messageOwner.isThreadMessage && messageObject.messageOwner.fwd_from != null ? messageObject.getFromChatId() : messageObject.getDialogId(), req.msg_id, messageObject.messageOwner.reactions);
         getConnectionsManager().sendRequest(req, (response, error) -> {
+            if (desu.inugram.helpers.chat.ReactionDebugHelper.isEnabled()) {
+                FileLog.d("InuRx send reaction result reqMid=" + req.msg_id + " ok=" + (response != null) + " error=" + (error == null ? null : error.text) + " took=" + (System.currentTimeMillis() - inu_sendStart));
+            }
+            getMessagesController().inu_finishSentReactions(inu_sent, response != null);
             if (response != null) {
                 getMessagesController().processUpdates((TLRPC.Updates) response, false);
                 if (callback != null) {
@@ -4439,9 +4494,11 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     }
 
     public void sendMessage(SendMessageParams sendMessageParams) {
+        desu.inugram.helpers.UrlCleanerHelper.markPendingRedirects(sendMessageParams);
         final SendMessageChatArguments sendMessageChatArguments = sendMessageParams.sendMessageChatArguments != null ?
                 sendMessageParams.sendMessageChatArguments : SendMessageChatArguments.EMPTY;
         String message = sendMessageParams.message;
+        sendMessageParams.scheduleDate = desu.inugram.helpers.security.GhostScheduleHelper.paramsDate(currentAccount, sendMessageParams);
         String caption = sendMessageParams.caption;
         TLRPC.MessageMedia location = sendMessageParams.location;
         TLRPC.TL_photo photo = sendMessageParams.photo;
@@ -4460,7 +4517,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         TLRPC.TL_messageMediaWebPage mediaWebPage = sendMessageParams.mediaWebPage;
         boolean searchLinks = sendMessageParams.searchLinks;
         MessageObject retryMessageObject = sendMessageParams.retryMessageObject;
-        ArrayList<TLRPC.MessageEntity> entities = sendMessageParams.entities;
+        ArrayList<TLRPC.MessageEntity> entities = desu.inugram.helpers.chat.LocalCustomEmojiHelper.replaceCustomEmojis(currentAccount, peer, sendMessageParams.entities);
         TLRPC.ReplyMarkup replyMarkup = sendMessageParams.replyMarkup;
         HashMap<String, String> params = sendMessageParams.params;
         boolean notify = sendMessageParams.notify;
@@ -4487,6 +4544,12 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         int pollIndex = sendMessageParams.pollIndex;
         PollSendParams pollSendParams = sendMessageParams.pollSendParams;
         TL_iv.RichMessage richMessage = sendMessageParams.richMessage;
+
+        if (desu.inugram.InuConfig.DISABLE_LINK_PREVIEWS.getValue()) {
+            searchLinks = false;
+            webPage = null;
+            mediaWebPage = null;
+        }
 
         if (sendMessageChatArguments.welcomeMessageChatId != 0) {
             peer = -sendMessageChatArguments.welcomeMessageChatId;
@@ -4533,6 +4596,19 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 sendMessage(sendMessageParams);
             });
             return;
+        }
+
+        ArrayList<TLRPC.MessageEntity> inu_replyEntities = entities != null ? entities : new ArrayList<>();
+        String inu_replyPrefix = desu.inugram.helpers.restrictions.RestrictedFeaturesHelper.restrictedReplyPrefix(currentAccount, replyQuote, peer, inu_replyEntities);
+        if (inu_replyPrefix != null) {
+            entities = inu_replyEntities;
+            if (message != null) {
+                message = inu_replyPrefix + message;
+            } else if (caption != null) {
+                caption = inu_replyPrefix + caption;
+            }
+            replyToMsg = null;
+            replyQuote = null;
         }
 
         if (replyQuote != null && replyQuote.message != null && replyToMsg != null) {
@@ -4992,6 +5068,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                     newMsg.from_id.channel_id = sendToPeer.channel_id;
                 } else if (fromPeer != null) {
                     newMsg.from_id = fromPeer;
+                    newMsg.flags |= TLRPC.MESSAGE_FLAG_HAS_FROM_ID;
                     if (rank != null) {
                         newMsg.post_author = rank;
                         newMsg.flags |= 65536;
@@ -5903,7 +5980,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                             req.silent = newMsg.silent;
                             req.message = pollSendParams.caption;
                             if (pollSendParams.entities != null && !pollSendParams.entities.isEmpty()) {
-                                req.entities = pollSendParams.entities;
+                                req.entities = desu.inugram.helpers.chat.LocalCustomEmojiHelper.replaceCustomEmojis(currentAccount, newMsg.dialog_id, pollSendParams.entities);
                                 req.flags |= 8;
                             }
                             if (payStars > 0) {
@@ -7266,12 +7343,14 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         if (inputMedia != null) {
             TLRPC.TL_messages_uploadMedia req = new TLRPC.TL_messages_uploadMedia();
             req.media = inputMedia;
+            TLRPC.Message sendingMessage = null;
             if (message.sendRequest instanceof TLRPC.TL_messages_sendMultiMedia) {
                 TLRPC.TL_messages_sendMultiMedia multiMedia = (TLRPC.TL_messages_sendMultiMedia) message.sendRequest;
                 req.peer = multiMedia.peer;
                 for (int a = 0; a < multiMedia.multi_media.size(); a++) {
                     if (multiMedia.multi_media.get(a).media == inputMedia) {
-                        putToSendingMessages(message.messages.get(a), message.scheduled);
+                        sendingMessage = message.messages.get(a);
+                        putToSendingMessages(sendingMessage, message.scheduled);
                         getNotificationCenter().postNotificationName(NotificationCenter.fileUploadProgressChanged, key, -1L, -1L, false);
                         break;
                     }
@@ -7282,7 +7361,8 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 TLRPC.TL_inputMediaPaidMedia multiMedia = (TLRPC.TL_inputMediaPaidMedia) sendMedia.media;
                 for (int a = 0; a < multiMedia.extended_media.size(); a++) {
                     if (multiMedia.extended_media.get(a) == inputMedia) {
-                        putToSendingMessages(message.messages.get(a), message.scheduled);
+                        sendingMessage = message.messages.get(a);
+                        putToSendingMessages(sendingMessage, message.scheduled);
                         getNotificationCenter().postNotificationName(NotificationCenter.fileUploadProgressChanged, key, -1L, -1L, false);
                         break;
                     }
@@ -7294,7 +7374,8 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 final int mediaPackIndex = PollAttachedMediaPack.findInputMedia(multiMedia, inputMedia);
                 for (int a = 0; a < message.pollIndexes.size(); a++) {
                     if (message.pollIndexes.get(a) == mediaPackIndex) {
-                        putToSendingMessages(message.messages.get(a), message.scheduled);
+                        sendingMessage = message.messages.get(a);
+                        putToSendingMessages(sendingMessage, message.scheduled);
                         getNotificationCenter().postNotificationName(NotificationCenter.fileUploadProgressChanged, key, -1L, -1L, false);
                         break;
                     }
@@ -7323,7 +7404,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                     }
                 }
             }
-            getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+            int reqId = getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 TLRPC.InputMedia newInputMedia = null;
                 if (response != null) {
                     final TLRPC.MessageMedia messageMedia = (TLRPC.MessageMedia) response;
@@ -7414,6 +7495,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                     message.markAsError();
                 }
             }));
+            if (sendingMessage != null) {
+                sendingMessage.reqId = reqId;
+            }
         } else if (inputEncryptedFile != null) {
             TLRPC.TL_messages_sendEncryptedMultiMedia multiMedia = (TLRPC.TL_messages_sendEncryptedMultiMedia) message.sendEncryptedRequest;
             for (int a = 0; a < multiMedia.files.size(); a++) {
@@ -7733,8 +7817,12 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     }
 
     protected void performSendMessageRequestMulti(final TLObject request, final ArrayList<MessageObject> msgObjs, final ArrayList<String> originalPaths, final ArrayList<Object> parentObjects, DelayedMessage delayedMessage, boolean scheduled) {
+        desu.inugram.helpers.security.GhostScheduleHelper.keepAhead(currentAccount, request, scheduled);
         for (int a = 0, size = msgObjs.size(); a < size; a++) {
             putToSendingMessages(msgObjs.get(a).messageOwner, scheduled);
+        }
+        if (desu.inugram.helpers.UrlCleanerHelper.holdSend(currentAccount, request, msgObjs, scheduled, () -> performSendMessageRequestMulti(request, msgObjs, originalPaths, parentObjects, delayedMessage, scheduled))) {
+            return;
         }
         if (!StarsController.getInstance(currentAccount).beforeSendingFinalRequest(request, msgObjs, () -> performSendMessageRequestMulti(request, msgObjs, originalPaths, parentObjects, delayedMessage, scheduled))) {
             return;
@@ -7746,7 +7834,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             return;
         }
 
-        getConnectionsManager().sendRequest(request, (response, error) -> {
+        int reqId = getConnectionsManager().sendRequest(request, (response, error) -> {
             if (error != null && FileRefController.isFileRefError(error.text)) {
                 final int fileRefIndex = FileRefController.getFileRefErrorIndex(error.text);
                 if (parentObjects != null) {
@@ -8038,6 +8126,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 }
             });
         }, null, ConnectionsManager.RequestFlagCanCompress | ConnectionsManager.RequestFlagInvokeAfter);
+        for (int a = 0, size = msgObjs.size(); a < size; a++) {
+            msgObjs.get(a).messageOwner.reqId = reqId;
+        }
     }
 
     private void performSendMessageRequest(final TLObject req, final MessageObject msgObj, final String originalPath, DelayedMessage delayedMessage, Object parentObject, HashMap<String, String> params, boolean scheduled) {
@@ -8072,6 +8163,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     }
 
     protected void performSendMessageRequest(final TLObject req, final MessageObject msgObj, final String originalPath, DelayedMessage parentMessage, boolean check, DelayedMessage delayedMessage, Object parentObject, HashMap<String, String> params, boolean scheduled) {
+        desu.inugram.helpers.security.GhostScheduleHelper.keepAhead(currentAccount, req, scheduled);
         if (req instanceof TLRPC.TL_messages_addPollAnswer) {
             TLRPC.TL_messages_addPollAnswer r = (TLRPC.TL_messages_addPollAnswer) req;
             if (r.answer.input_media instanceof TLRPC.TL_inputMediaUploadedDocument || r.answer.input_media instanceof TLRPC.TL_inputMediaUploadedPhoto) {
@@ -8127,6 +8219,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         }
         final TLRPC.Message newMsgObj = msgObj.messageOwner;
         putToSendingMessages(newMsgObj, scheduled);
+        if (desu.inugram.helpers.UrlCleanerHelper.holdSend(currentAccount, req, Collections.singletonList(msgObj), scheduled, () -> performSendMessageRequest(req, msgObj, originalPath, parentMessage, check, delayedMessage, parentObject, params, scheduled))) {
+            return;
+        }
         if (!StarsController.getInstance(currentAccount).beforeSendingFinalRequest(req, msgObj, () -> performSendMessageRequest(req, msgObj, originalPath, parentMessage, check, delayedMessage, parentObject, params, scheduled))) {
             return;
         }
@@ -8575,13 +8670,8 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                     }
                 });
             }
-        }, () -> {
-            final int msg_id = newMsgObj.id;
-            AndroidUtilities.runOnUIThread(() -> {
-                newMsgObj.send_state = MessageObject.MESSAGE_SEND_STATE_SENT;
-                getNotificationCenter().postNotificationName(NotificationCenter.messageReceivedByAck, msg_id);
-            });
-        }, ConnectionsManager.RequestFlagCanCompress | ConnectionsManager.RequestFlagInvokeAfter | (req instanceof TLRPC.TL_messages_sendMessage ? ConnectionsManager.RequestFlagNeedQuickAck : 0));
+        }, null, ConnectionsManager.RequestFlagCanCompress | ConnectionsManager.RequestFlagInvokeAfter);
+        desu.inugram.helpers.chat.PendingEditHelper.trackRequest(newMsgObj, req);
         if (parentMessage != null) {
             parentMessage.sendDelayedRequests();
         }
@@ -9055,6 +9145,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             newMedia.document.size = sentMedia.document.size;
             newMedia.document.mime_type = sentMedia.document.mime_type;
 
+            desu.inugram.helpers.StickerSendHelper.onStickerSent(currentAccount, newMedia.document, sentMedia.document, newMsgObj.getDialogId(), sentMessage.id);
             if ((sentMessage.flags & TLRPC.MESSAGE_FLAG_FWD) == 0 && (MessageObject.isOut(sentMessage) || sentMessage.dialog_id == getUserConfig().getClientUserId()) && !MessageObject.isQuickReply(sentMessage)) {
                 if (MessageObject.isNewGifDocument(sentMedia.document)) {
                     boolean save;
@@ -9412,7 +9503,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             sizes.add(size);
         }
         if (highQuality) {
-            size = ImageLoader.scaleAndSaveImage(null, bitmap, Bitmap.CompressFormat.JPEG, true, AndroidUtilities.getPhotoSize(highQuality), AndroidUtilities.getPhotoSize(highQuality), 99, false, 101, 101, false);
+            size = ImageLoader.scaleAndSaveImage(null, bitmap, Bitmap.CompressFormat.JPEG, true, AndroidUtilities.getPhotoSize(highQuality), AndroidUtilities.getPhotoSize(highQuality), 87, false, 101, 101, false);
         } else {
             size = ImageLoader.scaleAndSaveImage(bitmap, AndroidUtilities.getPhotoSize(highQuality), AndroidUtilities.getPhotoSize(highQuality), true, 80, false, 101, 101);
         }
@@ -9439,7 +9530,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     private final static int ERROR_TYPE_UNSUPPORTED = 1;
     private final static int ERROR_TYPE_FILE_TOO_LARGE = 2;
 
-    private static int prepareSendingDocumentInternal(AccountInstance accountInstance, String path, String originalPath, Uri uri, String mime, long dialogId, MessageObject replyToMsg, MessageObject replyToTopMsg, TL_stories.StoryItem storyItem, ChatActivity.ReplyQuote quote, final ArrayList<TLRPC.MessageEntity> entities, final MessageObject editingMessageObject, long[] groupId, boolean isGroupFinal, CharSequence caption, boolean notify, int scheduleDate, int scheduleRepeatPeriod, Integer[] docType, boolean forceDocument, SendMessageChatArguments sendMessageChatArguments, long effectId, boolean invertMedia, long payStars, long monoForumPeerId, MessageSuggestionParams suggestionParams, PollSendParams pollSendParams, int pollIndex) {
+    private static int prepareSendingDocumentInternal(AccountInstance accountInstance, String path, String originalPath, Uri uri, String mime, long dialogId, MessageObject replyToMsg, MessageObject replyToTopMsg, TL_stories.StoryItem storyItem, ChatActivity.ReplyQuote quote, final ArrayList<TLRPC.MessageEntity> entities, final MessageObject editingMessageObject, long[] groupId, boolean isGroupFinal, CharSequence caption, boolean notify, int scheduleDate, int scheduleRepeatPeriod, Integer[] docType, boolean forceDocument, SendMessageChatArguments sendMessageChatArguments, long effectId, boolean invertMedia, long payStars, long monoForumPeerId, MessageSuggestionParams suggestionParams, PollSendParams pollSendParams, int pollIndex, boolean inu_mp4AsVideo, boolean inu_keyboardSticker) {
         final long forcedPollGroupId = pollSendParams != null ? pollSendParams.groupId : 0;
 
         if ((path == null || path.length() == 0) && uri == null) {
@@ -9467,7 +9558,12 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             } else {
                 hasExt = true;
             }
-            path = MediaController.copyFileToCache(uri, extension);
+            if (inu_keyboardSticker && !(MediaController.isWebp(uri) && shouldSendWebPAsSticker(null, uri))) {
+                File sticker = desu.inugram.helpers.chat.StickerSendHelper.convertKeyboardSticker(uri);
+                path = sticker != null ? sticker.getAbsolutePath() : null;
+            } else {
+                path = MediaController.copyFileToCache(uri, extension);
+            }
             if (path == null) {
                 return ERROR_TYPE_UNSUPPORTED;
             }
@@ -9690,6 +9786,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 }
             }
         }
+        final boolean inu_sendMp4DocumentAsVideo = desu.inugram.helpers.media.MediaSendHelper.prepareMp4Document(document, path, isEncrypted, forceDocument && inu_mp4AsVideo);
         final String captionFinal = caption != null ? caption.toString() : "";
 
         final TLRPC.TL_document documentFinal = document;
@@ -9699,7 +9796,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         if (originalPath != null) {
             params.put("originalPath", originalPath);
         }
-        if (forceDocument && attributeAudio == null) {
+        if (forceDocument && attributeAudio == null && !inu_sendMp4DocumentAsVideo) {
             params.put("forceDocument", "1");
         }
         if (parentFinal != null) {
@@ -9883,6 +9980,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     }
 
     public static TL_iv.PageBlock toInputPageBlock(TL_iv.PageBlock block) {
+        block = inu_copyWithoutAutoEntities(block);
         if (block instanceof TL_iv.pageBlockMap) {
             TL_iv.pageBlockMap map = (TL_iv.pageBlockMap) block;
             TL_iv.inputPageBlockMap input = new TL_iv.inputPageBlockMap();
@@ -9894,6 +9992,50 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             return input;
         }
         return block;
+    }
+
+    // server detects these entities itself and rejects them in input with RICH_MESSAGE_RICH_TEXT_INVALID
+    private static TL_iv.PageBlock inu_copyWithoutAutoEntities(TL_iv.PageBlock block) {
+        if (block == null) return null;
+        try {
+            final SerializedData out = new SerializedData(block.getObjectSize());
+            block.serializeToStream(out);
+            final SerializedData in = new SerializedData(out.toByteArray());
+            out.cleanup();
+            final TL_iv.PageBlock copy = TL_iv.PageBlock.TLdeserialize(in, in.readInt32(true), true);
+            in.cleanup();
+            inu_stripAutoEntities(copy);
+            return copy;
+        } catch (Exception e) {
+            FileLog.e(e);
+            return block;
+        }
+    }
+
+    private static boolean inu_isAutoEntity(Object text) {
+        return text instanceof TL_iv.textMention || text instanceof TL_iv.textHashtag || text instanceof TL_iv.textBotCommand
+            || text instanceof TL_iv.textCashtag || text instanceof TL_iv.textAutoUrl || text instanceof TL_iv.textAutoEmail
+            || text instanceof TL_iv.textAutoPhone || text instanceof TL_iv.textBankCard || text instanceof TL_iv.textTonAddress;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Object inu_stripAutoEntities(Object obj) {
+        while (inu_isAutoEntity(obj)) obj = ((TL_iv.RichText) obj).text;
+        if (obj == null || obj.getClass().getEnclosingClass() != TL_iv.class) return obj;
+        for (java.lang.reflect.Field f : obj.getClass().getFields()) {
+            if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
+            try {
+                final Object v = f.get(obj);
+                if (v instanceof List) {
+                    final List<Object> list = (List<Object>) v;
+                    for (int i = 0; i < list.size(); i++) list.set(i, inu_stripAutoEntities(list.get(i)));
+                } else {
+                    final Object stripped = inu_stripAutoEntities(v);
+                    if (stripped != v) f.set(obj, stripped);
+                }
+            } catch (IllegalAccessException ignored) {}
+        }
+        return obj;
     }
 
     private static TLRPC.InputGeoPoint toInputGeoPoint(TLRPC.GeoPoint geo) {
@@ -10166,7 +10308,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                     mediaCount++;
                     long prevGroupId = groupId[0];
                     final boolean isGroupFinal = !forcedPollDoNotSendFinal && (pollSendParams == null && mediaCount == 10 || a == count - 1);
-                    error = prepareSendingDocumentInternal(accountInstance, paths.get(a), originalPaths.get(a), null, mime, dialogId, replyToMsg, replyToTopMsg, storyItem, quote, a == 0 ? captionEntities : null, editingMessageObject, groupId, isGroupFinal, captionFinal, notify, scheduleDate, scheduleRepeatPeriod, docType, inputContent == null, sendMessageChatArguments, first ? effectId : 0, invertMedia, payStars, monoForumPeerId, suggestionParams, pollSendParams, pollSendIndexes!= null ? pollSendIndexes.get(a) : -1);
+                    error = prepareSendingDocumentInternal(accountInstance, paths.get(a), originalPaths.get(a), null, mime, dialogId, replyToMsg, replyToTopMsg, storyItem, quote, a == 0 ? captionEntities : null, editingMessageObject, groupId, isGroupFinal, captionFinal, notify, scheduleDate, scheduleRepeatPeriod, docType, inputContent == null, sendMessageChatArguments, first ? effectId : 0, invertMedia, payStars, monoForumPeerId, suggestionParams, pollSendParams, pollSendIndexes!= null ? pollSendIndexes.get(a) : -1, true, false);
                     first = false;
                     if (prevGroupId != groupId[0] || groupId[0] == -1) {
                         mediaCount = 1;
@@ -10196,7 +10338,10 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                     mediaCount++;
                     long prevGroupId = groupId[0];
                     final boolean isGroupFinal = !forcedPollDoNotSendFinal && (pollSendParams == null && mediaCount == 10 || a == count - 1);
-                    error = prepareSendingDocumentInternal(accountInstance, null, null, uris.get(a), mime, dialogId, replyToMsg, replyToTopMsg, storyItem, quote, captionEntitiesFinal, editingMessageObject, groupId, isGroupFinal, captionFinal, notify, scheduleDate, scheduleRepeatPeriod, docType, inputContent == null, sendMessageChatArguments, first ? effectId : 0, invertMedia, payStars, monoForumPeerId, suggestionParams, pollSendParams, pollSendUriIndexes != null ? pollSendUriIndexes.get(a) : -1);
+                    Uri uri = uris.get(a);
+                    boolean inu_keyboardSticker = inputContent != null && uri != null && uri.equals(inputContent.getContentUri())
+                            && "image/webp".equals(mime) && desu.inugram.helpers.chat.StickerSendHelper.isKeyboardSticker(inputContent.getDescription());
+                    error = prepareSendingDocumentInternal(accountInstance, null, null, uri, mime, dialogId, replyToMsg, replyToTopMsg, storyItem, quote, captionEntitiesFinal, editingMessageObject, groupId, isGroupFinal, captionFinal, notify, scheduleDate, scheduleRepeatPeriod, docType, inputContent == null, sendMessageChatArguments, first ? effectId : 0, invertMedia, payStars, monoForumPeerId, suggestionParams, pollSendParams, pollSendUriIndexes != null ? pollSendUriIndexes.get(a) : -1, true, inu_keyboardSticker);
                     first = false;
                     if (prevGroupId != groupId[0] || groupId[0] == -1) {
                         mediaCount = 1;
@@ -10906,7 +11051,17 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
 
     @UiThread
     public static void prepareSendingMedia(AccountInstance accountInstance, ArrayList<SendingMediaInfo> media, long dialogId, MessageObject replyToMsg, MessageObject replyToTopMsg, TL_stories.StoryItem storyItem, ChatActivity.ReplyQuote quote, boolean forceDocument, boolean groupMedia, MessageObject editingMessageObject, TLRPC.TL_inputPollAnswer pollToAddOptionMessageObject, boolean notify, int scheduleDate, int scheduleRepeatPeriod, int mode, boolean updateStikcersOrder, InputContentInfoCompat inputContent, SendMessageChatArguments sendMessageChatArguments, long effectId, boolean invertMedia, long payStars, long monoForumPeerId, MessageSuggestionParams suggestionParams, PollSendParams pollSendParams, boolean forcedPollDoNotSendFinal) {
+        desu.inugram.helpers.chat.StickerSendHelper.applyIfArmed(media);
         if (media.isEmpty()) {
+            return;
+        }
+        if (media.size() == 1 && media.get(0).videoEditedInfo != null && media.get(0).videoEditedInfo.roundVideo) {
+            // The grouped/document dispatch below (and prepareSendingPhoto's video branch) never
+            // preserve VideoEditedInfo.roundVideo, so a video sent this way always lands as a
+            // regular video document instead of a round message. prepareSendingVideo is the only
+            // path that actually sets TL_documentAttributeVideo.round_message.
+            final SendingMediaInfo info = media.get(0);
+            prepareSendingVideo(accountInstance, info.path, info.videoEditedInfo, info.coverPath, info.coverPhoto, dialogId, replyToMsg, replyToTopMsg, storyItem, quote, info.entities, info.ttl, editingMessageObject, notify, scheduleDate, scheduleRepeatPeriod, forceDocument, info.hasMediaSpoilers, info.caption, sendMessageChatArguments, effectId, info.stars, monoForumPeerId, suggestionParams, invertMedia);
             return;
         }
         for (int a = 0, N = media.size(); a < N; a++) {
@@ -11301,6 +11456,12 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                                 originalPath += videoEditedInfo.estimatedDuration + "_" + videoEditedInfo.startTime + "_" + videoEditedInfo.endTime + (videoEditedInfo.muted ? "_m" : "");
                                 if (videoEditedInfo.resultWidth != videoEditedInfo.originalWidth) {
                                     originalPath += "_" + videoEditedInfo.resultWidth;
+                                }
+                                if (videoEditedInfo.inu_originalQuality) {
+                                    originalPath += "_oq";
+                                    if (!videoEditedInfo.needConvert()) {
+                                        originalPath += "_source";
+                                    }
                                 }
                                 startTime = videoEditedInfo.startTime >= 0 ? videoEditedInfo.startTime : 0;
                             }
@@ -11784,7 +11945,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                         mediaCount = 0;
                     }
                     mediaCount++;
-                    int error = prepareSendingDocumentInternal(accountInstance, sendAsDocuments.get(a), sendAsDocumentsOriginal.get(a), sendAsDocumentsUri.get(a), extension, dialogId, replyToMsg, replyToTopMsg, storyItem, quote, sendAsDocumentsEntities.get(a), editingMessageObject, groupId2, mediaCount == 10 || a == documentsCount - 1, sendAsDocumentsCaptions.get(a), notify, scheduleDate, 0, null, forceDocument, sendMessageChatArguments, effectId, invertMedia, payStars, monoForumPeerId, suggestionParams, null, -1);
+                    int error = prepareSendingDocumentInternal(accountInstance, sendAsDocuments.get(a), sendAsDocumentsOriginal.get(a), sendAsDocumentsUri.get(a), extension, dialogId, replyToMsg, replyToTopMsg, storyItem, quote, sendAsDocumentsEntities.get(a), editingMessageObject, groupId2, mediaCount == 10 || a == documentsCount - 1, sendAsDocumentsCaptions.get(a), notify, scheduleDate, 0, null, forceDocument, sendMessageChatArguments, effectId, invertMedia, payStars, monoForumPeerId, suggestionParams, null, -1, false, false);
                     handleError(error, accountInstance);
                 }
             }
@@ -12058,7 +12219,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
 
         int selectedCompression = Math.round(DownloadController.getInstance(UserConfig.selectedAccount).getMaxVideoBitrate() / (100f / compressionsCount));
 
-        if (selectedCompression > compressionsCount) {
+        if (desu.inugram.InuConfig.ALWAYS_SEND_VIDEOS_HD.getValue() || selectedCompression > compressionsCount) {
             selectedCompression = compressionsCount;
         }
         boolean needCompress = false;
@@ -12142,6 +12303,12 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                         originalPath += videoEditedInfo.estimatedDuration + "_" + videoEditedInfo.startTime + "_" + videoEditedInfo.endTime + (videoEditedInfo.muted ? "_m" : "");
                         if (videoEditedInfo.resultWidth != videoEditedInfo.originalWidth) {
                             originalPath += "_" + videoEditedInfo.resultWidth;
+                        }
+                        if (videoEditedInfo.inu_originalQuality) {
+                            originalPath += "_oq";
+                            if (!videoEditedInfo.needConvert()) {
+                                originalPath += "_source";
+                            }
                         }
                     }
                     startTime = videoEditedInfo.startTime >= 0 ? videoEditedInfo.startTime : 0;
@@ -12327,7 +12494,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                     }
                 });
             } else {
-                prepareSendingDocumentInternal(accountInstance, videoPath, videoPath, null, null, dialogId, replyToMsg, replyToTopMsg, storyItem, quote, entities, editingMessageObject, null, false, caption, notify, scheduleDate, scheduleRepeatPeriod, null, forceDocument, sendMessageChatArguments, 0, invertMedia, stars, monoForumPeerId, suggestionParams, null, -1);
+                prepareSendingDocumentInternal(accountInstance, videoPath, videoPath, null, null, dialogId, replyToMsg, replyToTopMsg, storyItem, quote, entities, editingMessageObject, null, false, caption, notify, scheduleDate, scheduleRepeatPeriod, null, forceDocument, sendMessageChatArguments, 0, invertMedia, stars, monoForumPeerId, suggestionParams, null, -1, false, false);
             }
         }).start();
     }

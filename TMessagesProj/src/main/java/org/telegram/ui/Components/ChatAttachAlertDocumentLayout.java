@@ -1031,7 +1031,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
         if (files != null) {
             for (int a = 0; a < files.length; a++) {
                 File file = files[a];
-                if (file.isDirectory() && file.getName().equals("Oligarch")) {
+                if (file.isDirectory() && file.getName().equals("Telegram")) {
                     checkDirectory(file);
                     continue;
                 }
@@ -1412,10 +1412,11 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
 
         ListItem fs;
         try {
-            File telegramPath = new File(ApplicationLoader.applicationContext.getExternalFilesDir(null), "Oligarch");
+            String appFolderName = desu.inugram.InuConfig.DOWNLOAD_DIRECTORY.getValue();
+            File telegramPath = new File(ApplicationLoader.applicationContext.getExternalFilesDir(null), appFolderName);
             if (telegramPath.exists()) {
                 fs = new ListItem();
-                fs.title = "Oligarch";
+                fs.title = appFolderName;
                 fs.subtitle = LocaleController.getString(R.string.AppFolderInfo);
                 fs.icon = R.drawable.files_folder;
                 fs.file = telegramPath;

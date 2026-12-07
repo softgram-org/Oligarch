@@ -781,9 +781,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             chatListRow = rowCount++;
             chatListInfoRow = rowCount++;
 
-            appIconHeaderRow = rowCount++;
+            appIconHeaderRow = -1;
             appIconSelectorRow = rowCount++;
-            appIconShadowRow = rowCount++;
+            appIconShadowRow = -1;
 
             swipeGestureHeaderRow = rowCount++;
             swipeGestureRow = rowCount++;
@@ -956,6 +956,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         getNotificationCenter().addWeakObserver(this, NotificationCenter.themeUploadedToServer);
         getNotificationCenter().addWeakObserver(this, NotificationCenter.themeUploadError);
         getNotificationCenter().addWeakObserver(this, NotificationCenter.webBrowserSettingsUpdate);
+        NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.showBulletin);
         if (currentType == THEME_TYPE_BASIC) {
             Theme.loadRemoteThemes(currentAccount, true);
             Theme.checkCurrentRemoteTheme(true);
@@ -980,6 +981,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         getNotificationCenter().removeObserver(this, NotificationCenter.themeUploadedToServer);
         getNotificationCenter().removeObserver(this, NotificationCenter.themeUploadError);
         getNotificationCenter().removeObserver(this, NotificationCenter.webBrowserSettingsUpdate);
+        NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.showBulletin);
         Theme.saveAutoNightThemeConfig();
     }
 
@@ -999,6 +1001,14 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         } else if (id == NotificationCenter.themeAccentListUpdated) {
             if (listAdapter != null && themeAccentListRow != -1) {
                 listAdapter.notifyItemChanged(themeAccentListRow, new Object());
+            }
+        } else if (id == NotificationCenter.showBulletin) {
+            if (args.length > 0 && Integer.valueOf(org.telegram.ui.Components.Bulletin.TYPE_APP_ICON).equals(args[0]) && listAdapter != null) {
+                if (appIconSelectorRow != -1) {
+                    listAdapter.notifyItemChanged(appIconSelectorRow);
+                } else if (appIconShadowRow != -1) {
+                    listAdapter.notifyItemChanged(appIconShadowRow);
+                }
             }
         } else if (id == NotificationCenter.themeListUpdated) {
             updateRows(true);
@@ -2570,7 +2580,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     view = new RadioButtonCell(mContext);
                     break;
                 case TYPE_APP_ICON:
-                    view = new AppIconsSelectorCell(mContext, ThemeActivity.this, currentAccount);
+                    view = new desu.inugram.ui.appicons.AppIconRowCell(mContext, ThemeActivity.this);
+                    view.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
                     break;
                 case TYPE_CHOOSE_COLOR:
                     view = new PeerColorActivity.ChangeNameColorCell(currentAccount, 0, mContext, getResourceProvider());
@@ -2644,6 +2655,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         cell.setText(getString("ChatListSwipeGestureInfo", R.string.ChatListSwipeGestureInfo));
                     } else if (position == liteModeInfoRow) {
                         cell.setText(getString("LiteModeInfo", R.string.LiteModeInfo));
+                    } else if (position == appIconShadowRow) {
+                        cell.setText(desu.inugram.InuHooks.getCurrentAppIconLicense());
                     } else {
                         cell.setFixedSize(12);
                         cell.setText("");
@@ -2854,11 +2867,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     position == contactsReimportRow || position == contactsSortRow ||
                     position == bluetoothScoRow || position == searchEngineRow) {
                 return TYPE_TEXT_SETTING;
-            } else if (position == automaticBrightnessInfoRow || position == scheduleLocationInfoRow || position == swipeGestureInfoRow || position == stickersInfoRow || position == liteModeInfoRow) {
+            } else if (position == automaticBrightnessInfoRow || position == scheduleLocationInfoRow || position == swipeGestureInfoRow || position == stickersInfoRow || position == liteModeInfoRow || position == appIconShadowRow) {
                 return TYPE_TEXT_INFO_PRIVACY;
             } else if (position == themeInfoRow || position == nightTypeInfoRow || position == scheduleFromToInfoRow ||
                     position == settings2Row || position == newThemeInfoRow || position == chatListInfoRow || position == bubbleRadiusInfoRow ||
-                    position == saveToGallerySectionRow || position == appIconShadowRow || position == lastShadowRow || position == stickersSectionRow ||
+                    position == saveToGallerySectionRow || position == lastShadowRow || position == stickersSectionRow ||
                     position == mediaSoundSectionRow || position == otherSectionRow) {
                 return TYPE_SHADOW;
             } else if (position == nightDisabledRow || position == nightScheduledRow || position == nightAutomaticRow || position == nightSystemDefaultRow) {

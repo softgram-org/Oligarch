@@ -19,6 +19,8 @@ import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
 import me.vkryl.android.animator.ListAnimator;
 
 public class DialogsActivityTopPanelLayout extends AnimatedLinearLayout implements Theme.Colorable {
+    public desu.inugram.ui.ClassicBarDrawable inu_classicBackground;
+
     public DialogsActivityTopPanelLayout(@NonNull Context context) {
         super(context);
 
@@ -60,7 +62,7 @@ public class DialogsActivityTopPanelLayout extends AnimatedLinearLayout implemen
 
         clipRectF.set(getPaddingLeft(), getPaddingTop(), getMeasuredWidth() - getPaddingRight(), getPaddingTop() + bgHeight);
 
-        final float r = Math.min(dp(defaultRadiusDp), Math.min(clipRectF.width(), clipRectF.height()) / 2f);
+        final float r = inu_classicBackground != null ? 0 : Math.min(dp(defaultRadiusDp), Math.min(clipRectF.width(), clipRectF.height()) / 2f);
         clipPath.rewind();
         clipPath.addRoundRect(clipRectF, r, r, Path.Direction.CW);
 
@@ -91,6 +93,9 @@ public class DialogsActivityTopPanelLayout extends AnimatedLinearLayout implemen
     public void setCallFragmentContextView(FragmentContextView fragmentContextView) {
         callFragmentContextView = fragmentContextView;
         callFragmentContextView.getCapsuleBlobDrawable().setCallback(this);
+        if (inu_classicBackground != null) {
+            callFragmentContextView.inu_flat = true;
+        }
     }
 
     @Override
@@ -102,7 +107,11 @@ public class DialogsActivityTopPanelLayout extends AnimatedLinearLayout implemen
     protected void dispatchDraw(@NonNull Canvas canvas) {
         if (getMetadata().getTotalVisibility() == 0) return;
 
-        if (backgroundDrawable != null) {
+        if (inu_classicBackground != null) {
+            inu_classicBackground.setBounds(0, 0, getWidth(), (int) getAnimatedHeightWithPadding(0));
+            inu_classicBackground.setAlpha((int) (getMetadata().getTotalVisibility() * 255));
+            inu_classicBackground.draw(canvas);
+        } else if (backgroundDrawable != null) {
             backgroundDrawable.draw(canvas);
         }
 
@@ -116,6 +125,13 @@ public class DialogsActivityTopPanelLayout extends AnimatedLinearLayout implemen
                     final View view = entry.item.view;
                     final float alpha = entry.getVisibility();
                     if (alpha <= 0 || !isCallView(view)) {
+                        continue;
+                    }
+
+                    if (inu_classicBackground != null) {
+                        if (Theme.getFragmentContextViewWavesDrawable().inu_drawBottomWaves(canvas, getPaddingLeft(), top, getMeasuredWidth() - getPaddingRight(), dp(36), alpha)) {
+                            invalidate();
+                        }
                         continue;
                     }
 

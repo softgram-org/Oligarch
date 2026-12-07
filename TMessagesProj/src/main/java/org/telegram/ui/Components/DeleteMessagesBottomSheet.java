@@ -1126,10 +1126,10 @@ public class DeleteMessagesBottomSheet extends BottomSheetWithRecyclerListView {
             }
         } else {
             if (!supergroupMessageIds.isEmpty()) {
-                MessagesController.getInstance(currentAccount).deleteMessages(supergroupMessageIds, null, null, -inChat.id, topicId, false, mode);
+                MessagesController.getInstance(currentAccount).deleteMessagesFromUser(supergroupMessageIds, null, null, -inChat.id, topicId, false, mode);
             }
             if (!groupMessageIds.isEmpty()) {
-                MessagesController.getInstance(currentAccount).deleteMessages(groupMessageIds, null, null, mergeDialogId, topicId, true, mode);
+                MessagesController.getInstance(currentAccount).deleteMessagesFromUser(groupMessageIds, null, null, mergeDialogId, topicId, true, mode);
             }
         }
 

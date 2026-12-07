@@ -316,6 +316,9 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         scrollCoordinator.setGeometry(new SiblingRecyclerPagerLayout.Geometry() {
             @Override
             public float tabsPinnedTop(SiblingRecyclerPagerLayout parent) {
+                if (desu.inugram.helpers.theme.NonIslandHelper.headers()) {
+                    return Math.max(0, contentInsetTop + ActionBar.getCurrentActionBarHeight() - dp(7));
+                }
                 // the glass of the tabs (inset by 9.66dp) 7dp under the header's buttons
                 return Math.max(0, BaseFragmentSimpleGlass.getPillGlassTop(contentInsetTop) - dp(9.66f));
             }
@@ -329,6 +332,9 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
             public void onTabsPinnedChanged(boolean pinned) {
                 if (tabsPinnedAnimator != null) {
                     tabsPinnedAnimator.setValue(pinned, true);
+                }
+                if (transactionsLayout != null && transactionsLayout.tabsView.inu_pill != null) {
+                    transactionsLayout.tabsView.inu_pill.setDocked(pinned);
                 }
                 if (contentView != null) {
                     contentView.invalidate();
@@ -562,8 +568,9 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         scrollCoordinator.setPager(transactionsLayout, transactionsLayout.viewPager,
                 page -> ((StarsTransactionsLayout.Page) page).listView);
         scrollCoordinator.setTabs(transactionsLayout.tabsContainer, ViewGroup.LayoutParams.WRAP_CONTENT);
+        final int inu_tabsMargin = desu.inugram.helpers.theme.NonIslandHelper.headers() ? 0 : -4;
         transactionsLayout.tabsContainer.setLayoutParams(LayoutHelper.createFrame(
-                LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, -4, 0, -4, 0));
+                LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, inu_tabsMargin, 0, inu_tabsMargin, 0));
         applyScrollInsets();
     }
 
@@ -588,15 +595,28 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         FrameLayout tabs = transactionsLayout.tabsContainer;
         listTopOverlay = new View(getContext());
         listTopOverlay.setAlpha(0f);
+        if (desu.inugram.helpers.theme.NonIslandHelper.headers()) {
+            simpleActionBar.setTitlesAlpha(0f);
+            simpleActionBar.setTitle(getString(R.string.TelegramStars));
+            captureRoot.addView(listTopOverlay, captureRoot.indexOfChild(simpleActionBar),
+                    LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 0, Gravity.TOP));
+        } else {
         scrollCoordinator.addView(listTopOverlay, scrollCoordinator.indexOfChild(tabs),
                 LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 0, Gravity.TOP));
+        }
+        if (!desu.inugram.helpers.theme.NonIslandHelper.applyClassicHeaderBackground(listTopOverlay, null, resourceProvider, getBaseSimpleGlass(), desu.inugram.helpers.theme.NonIslandHelper.headers(), null, tabs)) {
         listTopOverlay.setBackground(getBaseSimpleGlass().createActionBarFadeDrawable(listTopOverlay));
+        }
         actionBarShownAnimator = new BoolAnimator(0, (id, factor, fraction, callee) ->
                 updateListTopOverlayTranslation(), CubicBezierInterpolator.EASE_OUT_QUINT, 380);
         tabsPinnedAnimator = new BoolAnimator(1, (id, factor, fraction, callee) ->
                 updateListTopOverlayTranslation(), CubicBezierInterpolator.EASE_OUT_QUINT, 380);
-        headerVisibleAnimator = new BoolAnimator(2, (id, factor, fraction, callee) ->
-                listTopOverlay.setAlpha(factor), CubicBezierInterpolator.EASE_OUT_QUINT, 380);
+        headerVisibleAnimator = new BoolAnimator(2, (id, factor, fraction, callee) -> {
+            listTopOverlay.setAlpha(factor);
+            if (desu.inugram.helpers.theme.NonIslandHelper.headers()) {
+                simpleActionBar.setTitlesAlpha(factor);
+            }
+        }, CubicBezierInterpolator.EASE_OUT_QUINT, 380);
         actionBarShownAnimator.setValue(listView.canScrollVertically(-1) || simpleActionBar.isActionModeShowed(), false);
         tabsPinnedAnimator.setValue(scrollCoordinator.areTabsPinned(), false);
         listView.addOnScrollListener(new RecyclerView.OnScrollListener() {
@@ -607,6 +627,12 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
             }
         });
         updateListTopOverlaySize();
+        if (desu.inugram.helpers.theme.NonIslandHelper.headers()) {
+            tabs.setPadding(0, 0, 0, 0);
+            desu.inugram.ui.TabsPillDrawer.attach(transactionsLayout.tabsView, getBaseSimpleGlass().frostedFactory, resourceProvider);
+            transactionsLayout.tabsView.inu_pill.setDocked(scrollCoordinator.areTabsPinned());
+            return;
+        }
         tabs.setBackground(getBaseSimpleGlass().factory.create(tabs)
                 .setColorProvider(BlurredBackgroundProviderImpl.simpleActionBar(resourceProvider))
                 .setPadding(dp(9.66f))
@@ -617,7 +643,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         if (listTopOverlay == null) {
             return;
         }
-        int height = contentInsetTop + ActionBar.getCurrentActionBarHeight() + dp(44);
+        int height = contentInsetTop + ActionBar.getCurrentActionBarHeight() + (desu.inugram.helpers.theme.NonIslandHelper.headers() ? 0 : dp(44));
         ViewGroup.LayoutParams params = listTopOverlay.getLayoutParams();
         if (params.height != height) {
             params.height = height;
@@ -627,7 +653,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
     }
 
     private void updateListTopOverlayTranslation() {
-        if (listTopOverlay == null) {
+        if (listTopOverlay == null || desu.inugram.helpers.theme.NonIslandHelper.headers()) {
             return;
         }
         float actionBarFactor = actionBarShownAnimator == null ? 0f : actionBarShownAnimator.getFloatValue();
@@ -1341,7 +1367,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         private final boolean ton;
         private final ViewPagerFixed viewPager;
         private final PageAdapter adapter;
-        private final ViewPagerFixed.TabsView tabsView;
+        public final ViewPagerFixed.TabsView tabsView;
         private final FrameLayout tabsContainer;
         private final SiblingRecyclerPagerLayout scrollCoordinator;
         private final long bot_id;

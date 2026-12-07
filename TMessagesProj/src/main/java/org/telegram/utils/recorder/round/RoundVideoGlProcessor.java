@@ -124,6 +124,7 @@ final class RoundVideoGlProcessor {
     /** Display rotation applied to the camera quad; see RoundVideoOverlayRenderer. */
     private volatile int displayRotation;
     private volatile boolean recordingStarted;
+    private volatile boolean mirrorOutput;
     private volatile Runnable firstFrameListener;
     private Runnable dualSwitchFrameListener;
     private boolean firstFrameReported;
@@ -281,6 +282,10 @@ final class RoundVideoGlProcessor {
     }
 
     @NonNull
+    public void setMirrorOutput(boolean mirror) {
+        mirrorOutput = mirror;
+    }
+
     public Surface getSecondaryCameraSurface() {
         if (!dualInputEnabled || secondaryCameraSurface == null) {
             throw new IllegalStateException("Secondary GL camera surface is unavailable");
@@ -337,6 +342,7 @@ final class RoundVideoGlProcessor {
             cameraSwitchStartNs = switchStageStartNs = SystemClock.elapsedRealtimeNanos();
             switchFromFacing = from;
             switchToFacing = to;
+            mirrorOutput = desu.inugram.helpers.chat.RoundRecorderHelper.shouldMirrorFront(to == RoundVideoSession.CameraFacing.FRONT);
             configureSwitchTiming(RoundVideoSwitchTimingStore.getAverageMs(from, to));
             diagnostics.log("synthetic camera switch started: from=" + from
                     + ", to=" + to
@@ -663,6 +669,7 @@ final class RoundVideoGlProcessor {
             int cameraTexture = secondary ? secondaryTextureId : textureId;
             surfaceTexture.updateTexImage();
             surfaceTexture.getTransformMatrix(matrix);
+            overlayRenderer.setMirrorOutput(mirrorOutput);
             long timestamp = surfaceTexture.getTimestamp();
             inputFrames++;
             long inputCount;

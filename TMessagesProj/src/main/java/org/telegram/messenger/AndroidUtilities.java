@@ -91,7 +91,7 @@ import android.util.StateSet;
 import android.util.TypedValue;
 import android.view.Display;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.PixelCopy;
 import android.view.Surface;
@@ -1144,12 +1144,13 @@ public class AndroidUtilities {
     }
 
     @RequiresApi(api = Build.VERSION_CODES.N)
-    public static void getBitmapFromSurface(SurfaceView surfaceView, Bitmap surfaceBitmap, Runnable done) {
+    public static void getBitmapFromSurface(SurfaceView surfaceView, Bitmap surfaceBitmap, Utilities.Callback<Boolean> done) {
         if (surfaceView == null || ApplicationLoader.applicationHandler == null || !surfaceView.getHolder().getSurface().isValid()) {
+            done.run(false);
             return;
         }
         PixelCopy.request(surfaceView, surfaceBitmap, copyResult -> {
-            done.run();
+            done.run(copyResult == PixelCopy.SUCCESS);
         }, ApplicationLoader.applicationHandler);
     }
 
@@ -1408,6 +1409,7 @@ public class AndroidUtilities {
             for (int i = 0; i < newSpans.length; ++i) {
                 text.setSpan(newSpans[i], newText.getSpanStart(newSpans[i]), newText.getSpanEnd(newSpans[i]), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
+            desu.inugram.helpers.text.LinkHelper.fixUrlSpans(text);
         }
         return success;
     }
@@ -1445,7 +1447,7 @@ public class AndroidUtilities {
 
     @Deprecated // use addLinksSafe
     public static boolean addLinks(Spannable text, int mask, boolean internalOnly, boolean removeOldReplacements) {
-        if (text == null || containsUnsupportedCharacters(text.toString()) || mask == 0) {
+        if (text == null || mask == 0) {
             return false;
         }
         URLSpan[] old = text.getSpans(0, text.length(), URLSpan.class);
@@ -1468,6 +1470,12 @@ public class AndroidUtilities {
         }
         for (int a = 0, N = links.size(); a < N; a++) {
             LinkSpec link = links.get(a);
+            // Reject only matches whose own matched text contains box-drawing/geometric-shape
+            // characters (possible link-spoofing); a decorative bullet elsewhere in the same
+            // string used to abort detection for every other, unrelated URL in it.
+            if (containsUnsupportedCharacters(text.subSequence(link.start, link.end).toString())) {
+                continue;
+            }
             URLSpan[] oldSpans = text.getSpans(link.start, link.end, URLSpan.class);
             if (oldSpans != null && oldSpans.length > 0) {
                 for (int b = 0; b < oldSpans.length; b++) {
@@ -2519,7 +2527,13 @@ public class AndroidUtilities {
     }
 
     public static Typeface getTypeface(String assetPath) {
+        return inu_getTypeface(assetPath, false);
+    }
+
+    public static Typeface inu_getTypeface(String assetPath, boolean inu_forPaint) {
         synchronized (typefaceCache) {
+            Typeface inu_override = inu_forPaint ? null : desu.inugram.helpers.font.FontHelper.onGetTypeface(typefaceCache, assetPath);
+            if (inu_override != null) return inu_override;
             if (!typefaceCache.containsKey(assetPath)) {
                 try {
                     Typeface t;
@@ -3084,7 +3098,9 @@ public class AndroidUtilities {
     }
 
     public static boolean isTabletForce() {
-        return ApplicationLoader.applicationContext != null && ApplicationLoader.applicationContext.getResources().getBoolean(R.bool.isTablet);
+        return desu.inugram.helpers.TabletModeHelper.apply(
+            ApplicationLoader.applicationContext != null && ApplicationLoader.applicationContext.getResources().getBoolean(R.bool.isTablet)
+        );
     }
 
     public static boolean isTabletInternal() {
@@ -3092,6 +3108,10 @@ public class AndroidUtilities {
             isTablet = isTabletForce();
         }
         return isTablet;
+    }
+
+    public static void inu_resetTabletCache() {
+        isTablet = null;
     }
 
     public static void resetTabletFlag() {
@@ -3782,7 +3802,7 @@ public class AndroidUtilities {
         }
         File storageDir = null;
         if (Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState())) {
-            storageDir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "Oligarch");
+            storageDir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), desu.inugram.InuConfig.DOWNLOAD_DIRECTORY.getValue());
             if (!storageDir.mkdirs()) {
                 if (!storageDir.exists()) {
                     if (BuildVars.LOGS_ENABLED) {
@@ -4298,13 +4318,16 @@ public class AndroidUtilities {
         if (document == null) {
             return;
         }
+        if (parentFragment != null && desu.inugram.helpers.chat.ChatHelper.maybeHandleFileClick(parentFragment, message)) {
+            return;
+        }
         File f = null;
         String fileName = message.messageOwner.media != null ? FileLoader.getAttachFileName(document) : "";
         if (message.messageOwner.attachPath != null && message.messageOwner.attachPath.length() != 0) {
             f = new File(message.messageOwner.attachPath);
         }
         if (f == null || f != null && !f.exists()) {
-            f = FileLoader.getInstance(UserConfig.selectedAccount).getPathToMessage(message.messageOwner);
+            f = FileLoader.getInstance(message.currentAccount).getPathToMessage(message.messageOwner);
         }
         if (f != null && f.exists()) {
             if (parentFragment != null && f.getName().toLowerCase().endsWith("attheme")) {
@@ -4749,6 +4772,7 @@ public class AndroidUtilities {
     }
 
     public static void showProxyAlert(Activity activity, final ProxySettings settings) {
+        if (desu.inugram.helpers.proxy.ProxyLinkAlertHelper.show(activity, settings)) return;
         if (settings == null || !settings.isValid()) {
             return;
         }
@@ -5446,6 +5470,9 @@ public class AndroidUtilities {
     public static void setLightStatusBar(Window window, boolean enable) {
         final View decorView = window.getDecorView();
         changeSetSystemUiVisibility(decorView, View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR, enable);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && window.getInsetsController() != null) {
+            window.getInsetsController().setSystemBarsAppearance(enable ? android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS : 0, android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS);
+        }
 
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             final int statusBarColor = Color.TRANSPARENT;
@@ -5617,6 +5644,7 @@ public class AndroidUtilities {
 
     public static boolean shouldShowUrlInAlert(String url) {
         try {
+            if (desu.inugram.InuConfig.CONFIRM_INTERNAL_LINKS.getValue() && Browser.isInternalUrl(url, null)) return true;
             Uri uri = Uri.parse(url);
             url = uri.getHost();
             return checkHostForPunycode(url);
@@ -6120,6 +6148,13 @@ public class AndroidUtilities {
             return;
         }
 
+        if (desu.inugram.InuConfig.DISABLE_SCRIM_BLUR.getValue()) {
+            Bitmap stub = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888);
+            stub.eraseColor(0x60000000);
+            onBitmapDone.run(stub);
+            return;
+        }
+
         List<View> views = allGlobalViews();
 
         if (views == null) {
@@ -6509,6 +6544,10 @@ public class AndroidUtilities {
     public static void checkAndroidTheme(Context context, boolean open) {
         // this hack is done to support prefers-color-scheme in webviews 🤦
         if (context == null) {
+            return;
+        }
+        if (open && !Theme.isCurrentThemeDark()) {
+            context.setTheme(R.style.Theme_TMessages_InuLight);
             return;
         }
         context.setTheme(Theme.isCurrentThemeDark() && open ? R.style.Theme_TMessages_Dark : R.style.Theme_TMessages);

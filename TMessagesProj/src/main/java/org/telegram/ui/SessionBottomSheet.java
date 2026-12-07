@@ -113,6 +113,9 @@ public class SessionBottomSheet extends BottomSheet {
         stringBuilder = new StringBuilder();
         stringBuilder.append(session.app_name);
         stringBuilder.append(" ").append(session.app_version);
+        if (session.current && desu.inugram.helpers.security.ParanoiaHelper.isDisguised()) {
+            stringBuilder = new StringBuilder("Telegram Android " + desu.inugram.helpers.update.UpdateHelper.getStockVersionName());
+        }
         applicationItemView.valueText.setText(stringBuilder);
         Drawable drawable = ContextCompat.getDrawable(context, R.drawable.menu_devices).mutate();
         ThemeBind.drawableColorFilter(applicationItemView.iconView, drawable, Theme.key_windowBackgroundWhiteGrayIcon, PorterDuff.Mode.SRC_IN);

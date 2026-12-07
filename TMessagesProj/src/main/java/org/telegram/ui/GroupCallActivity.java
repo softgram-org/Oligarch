@@ -58,7 +58,7 @@ import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
@@ -1587,7 +1587,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
             return;
         }
         int time = accountInstance.getConnectionsManager().getCurrentTime() - call.call.record_start_date;
-        if (call.recording) {
+        if (call.recording && call.call.record_start_date != 0) {
             recordItem.setSubtext(AndroidUtilities.formatDuration(time, false));
         } else {
             recordItem.setSubtext(null);

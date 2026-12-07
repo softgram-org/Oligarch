@@ -26,7 +26,7 @@ import android.view.accessibility.AccessibilityNodeInfo;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -388,7 +388,13 @@ public class CustomEmojiReactionsWindow {
             reactionsContainerLayout.getLocationOnScreen(location);
         }
         windowView.getLocationOnScreen(windowLocation);
-        float y = location[1] - windowLocation[1] - dp(44) - dp(52) - (selectAnimatedEmojiDialog.includeHint ? dp(26) : 0) + reactionsContainerLayout.getTopOffset();
+        float y;
+        if (reactionsContainerLayout.isTop) {
+            y = location[1] - windowLocation[1] + reactionsContainerLayout.getMeasuredHeight() + dp(44) + dp(52) + (selectAnimatedEmojiDialog.includeHint ? dp(26) : 0) - reactionsContainerLayout.getTopOffset() - containerView.getMeasuredHeight();
+        } else {
+            // stock
+            y = location[1] - windowLocation[1] - dp(44) - dp(52) - (selectAnimatedEmojiDialog.includeHint ? dp(26) : 0) + reactionsContainerLayout.getTopOffset();
+        }
 
         if (reactionsContainerLayout.showExpandableReactions()) {
             y = location[1] - windowLocation[1] - dp(12);
@@ -826,6 +832,7 @@ public class CustomEmojiReactionsWindow {
 
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            int inu_cols = desu.inugram.InuConfig.REACTIONS_IN_ROW.getValue();
             int size;
             if (type == TYPE_STORY || type == TYPE_STORY_LIKES || type == TYPE_STICKER_SET_EMOJI) {
                 size = reactionsContainerLayout.getMeasuredWidth();
@@ -833,7 +840,7 @@ public class CustomEmojiReactionsWindow {
                 size = dp(36) * 8 + dp(12);
             } else {
                 size = Math.min(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec));
-                int measuredSize = dp(36) * 8 + dp(12);
+                int measuredSize = dp(36) * inu_cols + dp(12);
                 if (measuredSize < size) {
                     size = measuredSize;
                 }
@@ -842,7 +849,7 @@ public class CustomEmojiReactionsWindow {
             if (type == TYPE_STICKER_SET_EMOJI) {
                 height = dp(36) * 8 - dp(8);
             } else if (reactionsContainerLayout.showExpandableReactions()) {
-                int rows = (int) Math.ceil(reactions.size() / 8f);
+                int rows = (int) Math.ceil(reactions.size() / (float) inu_cols);
                 if (rows <= 8) {
                     height = rows * dp(36) + dp(8);
                 } else {

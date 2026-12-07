@@ -585,7 +585,7 @@ public class ActionBarMenu extends LinearLayout {
         float w = 0;
         for (int i = 0, count = getChildCount(); i < count; i++) {
             View view = getChildAt(i);
-            if (view instanceof ActionBarMenuItem && view.getVisibility() == View.VISIBLE) {
+            if ((view instanceof ActionBarMenuItem || view instanceof desu.inugram.helpers.pillstack.PillStackController.PillRow) && view.getVisibility() == View.VISIBLE) {
                 w += view.getMeasuredWidth() * view.getAlpha();
             }
         }

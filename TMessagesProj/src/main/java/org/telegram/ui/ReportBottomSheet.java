@@ -247,6 +247,11 @@ public class ReportBottomSheet extends BottomSheet {
     }
 
     @Override
+    public boolean inu_canPredictiveBack() {
+        return inu_canPredictiveBack(ReportBottomSheet.class) && viewPager.getCurrentPosition() == 0;
+    }
+
+    @Override
     public void onBackPressed() {
         if (viewPager.getCurrentView() instanceof Page) {
             Page page = (Page) viewPager.getCurrentView();

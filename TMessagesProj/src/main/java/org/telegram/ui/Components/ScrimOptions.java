@@ -90,6 +90,7 @@ public class ScrimOptions extends Dialog {
     private float scrimDrawableTx1, scrimDrawableTy1;
     private float scrimDrawableTx2, scrimDrawableTy2;
     private float scrimDrawableSw = 1f, scrimDrawableSh = 1f;
+    private boolean scrimMorphsToOptions;
 
     public ScrimOptions(@NonNull Context context, Theme.ResourcesProvider resourcesProvider) {
         super(context, R.style.TransparentDialog);
@@ -347,6 +348,14 @@ public class ScrimOptions extends Dialog {
     }
 
     public static void makeGlobalBlurBitmaps(Utilities.Callback2<Bitmap, Bitmap> bitmaps) {
+        if (desu.inugram.InuConfig.DISABLE_SCRIM_BLUR.getValue()) {
+            Bitmap stubBg = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888);
+            stubBg.eraseColor(0x60000000);
+            Bitmap stubOptions = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888);
+            stubOptions.eraseColor(Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground) | 0xFF000000);
+            bitmaps.run(stubBg, stubOptions);
+            return;
+        }
         AndroidUtilities.makeGlobalBlurBitmap(bitmap -> {
             final ColorMatrix colorMatrixBg = new ColorMatrix();
             AndroidUtilities.adjustSaturationColorMatrix(colorMatrixBg, Theme.isCurrentThemeDark() ? .04f : +.25f);
@@ -364,11 +373,11 @@ public class ScrimOptions extends Dialog {
 
             bitmap.recycle();
             bitmaps.run(bitmapBg, bitmapOptions);
-        }, 15);
+        }, 15, inu_backdropBlurRadius(), null, null);
     }
 
     public static void makeGlobalBlurBitmaps(View cutToContainer, Utilities.Callback2<Bitmap, Bitmap> bitmaps) {
-        if (cutToContainer == null) {
+        if (cutToContainer == null || desu.inugram.InuConfig.DISABLE_SCRIM_BLUR.getValue()) {
             makeGlobalBlurBitmaps(bitmaps);
             return;
         }
@@ -399,7 +408,11 @@ public class ScrimOptions extends Dialog {
 
             bitmap.recycle();
             bitmaps.run(bitmapBg, bitmapOptions);
-        }, 15);
+        }, 15, inu_backdropBlurRadius(), null, null);
+    }
+
+    private static int inu_backdropBlurRadius() {
+        return Math.round(15 * Utilities.clamp(desu.inugram.InuConfig.SCRIM_BLUR_STRENGTH.getValue(), 150, 20) / 100f);
     }
 
     private void checkBitmapMatrix() {
@@ -434,7 +447,7 @@ public class ScrimOptions extends Dialog {
                     optionsView.setPivotX(optionsView.getMeasuredWidth() - dp(6));
                     optionsContainer.setX(Math.max(dp(8), boundsRight + dp(4) - optionsContainer.getMeasuredWidth()) - containerView.getX());
                 }
-                scrimDrawableTx1 = right ? optionsContainer.getX() + optionsContainer.getWidth() - dp(6) - boundsRight : optionsContainer.getX() + dp(10) - boundsLeft;
+                scrimDrawableTx1 = !scrimMorphsToOptions ? 0f : right ? optionsContainer.getX() + optionsContainer.getWidth() - dp(6) - boundsRight : optionsContainer.getX() + dp(10) - boundsLeft;
                 scrimDrawableTy1 = 0f;
             }
 
@@ -905,6 +918,7 @@ public class ScrimOptions extends Dialog {
                 scrimDrawableTy2 -= (top + pathBounds.height()) - (AndroidUtilities.displaySize.y - AndroidUtilities.statusBarHeight - AndroidUtilities.navigationBarHeight - dp(8));
             }
             if (realPathBounds != null) {
+                scrimMorphsToOptions = true;
                 scrimDrawableSw = realPathBounds.width() / pathBounds.width();
                 scrimDrawableSh = realPathBounds.height() / pathBounds.height();
             }

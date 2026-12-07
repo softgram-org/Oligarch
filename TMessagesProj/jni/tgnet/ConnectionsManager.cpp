@@ -137,24 +137,28 @@ ConnectionsManager::~ConnectionsManager() {
     pthread_mutex_destroy(&mutex);
 }
 
+#define INU_CM_CASE(n) case n: { static ConnectionsManager instance(n); return instance; }
+
 ConnectionsManager& ConnectionsManager::getInstance(int32_t instanceNum) {
+    static_assert(MAX_ACCOUNT_COUNT == 16, "extend the INU_CM_CASE list below");
     switch (instanceNum) {
-        case 0:
-            static ConnectionsManager instance0(0);
-            return instance0;
-        case 1:
-            static ConnectionsManager instance1(1);
-            return instance1;
-        case 2:
-            static ConnectionsManager instance2(2);
-            return instance2;
-        case 3:
-            static ConnectionsManager instance3(3);
-            return instance3;
-        case 4:
+        INU_CM_CASE(0)
+        INU_CM_CASE(1)
+        INU_CM_CASE(2)
+        INU_CM_CASE(3)
+        INU_CM_CASE(4)
+        INU_CM_CASE(5)
+        INU_CM_CASE(6)
+        INU_CM_CASE(7)
+        INU_CM_CASE(8)
+        INU_CM_CASE(9)
+        INU_CM_CASE(10)
+        INU_CM_CASE(11)
+        INU_CM_CASE(12)
+        INU_CM_CASE(13)
+        INU_CM_CASE(14)
         default:
-            static ConnectionsManager instance4(4);
-            return instance4;
+        INU_CM_CASE(15)
     }
 }
 
@@ -260,10 +264,11 @@ void ConnectionsManager::select() {
                 }
             }
         }
+        bool keepForGeneric = inu_backgroundPauseTime != 0 && llabs(now - inu_backgroundPauseTime) < INU_CONNECTION_BACKGROUND_PENDING_KEEP_TIME;
         if (!dontSleep) {
             for (auto & runningRequest : runningRequests) {
                 Request *request = runningRequest.get();
-                if (request->connectionType & ConnectionTypeDownload || request->connectionType & ConnectionTypeUpload) {
+                if (request->connectionType & ConnectionTypeDownload || request->connectionType & ConnectionTypeUpload || (keepForGeneric && request->connectionType & ConnectionTypeGeneric && !request->cancelled)) {
                     dontSleep = true;
                     break;
                 }
@@ -272,7 +277,7 @@ void ConnectionsManager::select() {
         if (!dontSleep) {
             for (auto & iter : requestsQueue) {
                 Request *request = iter.get();
-                if (request->connectionType & ConnectionTypeDownload || request->connectionType & ConnectionTypeUpload) {
+                if (request->connectionType & ConnectionTypeDownload || request->connectionType & ConnectionTypeUpload || (keepForGeneric && request->connectionType & ConnectionTypeGeneric && !request->cancelled)) {
                     dontSleep = true;
                     break;
                 }
@@ -292,7 +297,7 @@ void ConnectionsManager::select() {
             return;
         } else {
             lastPauseTime = now;
-            if (LOGS_ENABLED) DEBUG_D("don't sleep because of salt, upload or download request");
+            if (LOGS_ENABLED) DEBUG_D("don't sleep because of salt, upload, download or pending generic request");
         }
     }
     if (networkPaused) {
@@ -1013,6 +1018,9 @@ void ConnectionsManager::onConnectionDataReceived(Connection *connection, Native
         uint32_t messageLength = data->readUint32(&error);
 
         int32_t processedStatus = connection->isMessageIdProcessed(messageId);
+        if (processedStatus == 0 && !connection->inu_isMessageIdTimeValid(messageId)) {
+            processedStatus = 2;
+        }
 
         if (messageSeqNo % 2 != 0) {
             connection->addMessageToConfirm(messageId);
@@ -1029,31 +1037,28 @@ void ConnectionsManager::onConnectionDataReceived(Connection *connection, Native
                 req_msg_id = res->req_msg_id;
             }
             if (processedStatus == 2) {
-                if (object == nullptr) {
-                    connection->recreateSession();
-                    connection->reconnect();
-                    return;
-                } else {
-                    delete object;
-                    object = nullptr;
-                }
+                if (LOGS_ENABLED) DEBUG_D("connection(%p, account%u, dc%u, type %d) received too old message 0x%" PRIx64 " on 0x%" PRIx64 ", recreating session", connection, instanceNum, datacenter->getDatacenterId(), connection->getConnectionType(), messageId, req_msg_id);
+                delete object;
+                inu_recreateSession(connection);
+                return;
             }
         }
         if (!processedStatus) {
+            connection->addProcessedMessageId(messageId);
             if (object != nullptr) {
                 lastProtocolUsefullData = true;
                 connection->setHasUsefullData();
                 if (LOGS_ENABLED) DEBUG_D("connection(%p, account%u, dc%u, type %d) received object %s", connection, instanceNum, datacenter->getDatacenterId(), connection->getConnectionType(), typeid(*object).name());
+                int64_t sessionId = connection->getSessionId();
                 processServerResponse(object, messageId, messageSeqNo, messageServerSalt, connection, 0, 0);
-                connection->addProcessedMessageId(messageId);
                 delete object;
-                if (connection->getConnectionType() == ConnectionTypePush) {
+                if (connection->getSessionId() == sessionId && connection->getConnectionType() == ConnectionTypePush) {
                     std::vector<std::unique_ptr<NetworkMessage>> messages;
                     sendMessagesToConnectionWithConfirmation(messages, connection, false);
                 }
             } else {
                 if (LOGS_ENABLED) DEBUG_D("connection(%p, account%u, dc%u, type %d) received unparsed packet on 0x%" PRIx64, connection, instanceNum, datacenter->getDatacenterId(), connection->getConnectionType(), req_msg_id);
-                if (delegate != nullptr) {
+                if (inu_shouldProcessUpdate(connection, messageId) && delegate != nullptr) {
                     delegate->onUnparsedMessageReceived(messageId, data, connection->getConnectionType(), instanceNum);
                 }
                 connection->addProcessedMessageId(messageId);
@@ -1255,6 +1260,9 @@ bool ConnectionsManager::processRequestResult(Request *request, std::unique_ptr<
                             request->minStartTime = request->startTime + (request->serverFailureCount > 10 ? 10 : request->serverFailureCount);
                         }
                         request->serverFailureCount++;
+                        if (request->serverFailureCount >= 2 && !isWorkerBusy && (request->requestFlags & RequestFlagInvokeAfter) != 0 && delegate != nullptr) {
+                            delegate->inu_onSendServerError(instanceNum, error->error_code, error->error_message);
+                        }
                     }
                     discardResponse = true;
                 } else if (failServerErrors && error->error_code == -504) {
@@ -1496,35 +1504,25 @@ void ConnectionsManager::processServerResponse(TLObject *message, int64_t messag
         auto response = (TL_msg_container *) message;
         size_t count = response->messages.size();
         if (LOGS_ENABLED) DEBUG_D("received container with %d items", (int32_t) count);
+        int64_t sessionId = connection->getSessionId();
         for (uint32_t a = 0; a < count; a++) {
             TL_message *innerMessage = response->messages[a].get();
             int64_t innerMessageId = innerMessage->msg_id;
             if (innerMessage->seqno % 2 != 0) {
                 connection->addMessageToConfirm(innerMessageId);
             }
-            int32_t processedStatus = connection->isMessageIdProcessed(innerMessageId);
-            if (processedStatus == 2) {
-                if (innerMessage->unparsedBody != nullptr) {
-                    connection->recreateSession();
-                    connection->reconnect();
-                    return;
-                }
-                processedStatus = 0;
-            }
-            if (processedStatus) {
-                if (LOGS_ENABLED) DEBUG_D("inner message %d id 0x%" PRIx64 " already processed", a, innerMessageId);
-                continue;
-            }
             if (innerMessage->unparsedBody != nullptr) {
                 if (LOGS_ENABLED) DEBUG_D("inner message %d id 0x%" PRIx64 " is unparsed", a, innerMessageId);
-                if (delegate != nullptr) {
+                if (inu_shouldProcessUpdate(connection, innerMessageId) && delegate != nullptr) {
                     delegate->onUnparsedMessageReceived(innerMessageId, innerMessage->unparsedBody.get(), connection->getConnectionType(), instanceNum);
                 }
             } else {
                 if (LOGS_ENABLED) DEBUG_D("inner message %d id 0x%" PRIx64 " process", a, innerMessageId);
                 processServerResponse(innerMessage->body.get(), 0, innerMessage->seqno, messageSalt, connection, innerMessageId, messageId);
             }
-            connection->addProcessedMessageId(innerMessageId);
+            if (connection->getSessionId() != sessionId) {
+                return;
+            }
         }
     } else if (typeInfo == typeid(TL_pong)) {
         if (connection->getConnectionType() == ConnectionTypePush) {
@@ -1660,7 +1658,7 @@ void ConnectionsManager::processServerResponse(TLObject *message, int64_t messag
                 }
 
                 if (realId != 0) {
-                    auto time = (int64_t) (messageId / 4294967296.0 * 1000);
+                    auto time = (int64_t) (realId / 4294967296.0 * 1000);
                     int64_t currentTime = getCurrentTimeMillis();
                     timeDifference = (int32_t) ((time - currentTime) / 1000 - currentPingTime / 2);
                 }
@@ -1813,7 +1811,7 @@ void ConnectionsManager::processServerResponse(TLObject *message, int64_t messag
             delete object;
         } else {
             if (LOGS_ENABLED) DEBUG_D("connection(%p, account%u, dc%u, type %d) received unparsed from gzip object on 0x%" PRIx64, connection, instanceNum, datacenter->getDatacenterId(), connection->getConnectionType(), messageId);
-            if (delegate != nullptr) {
+            if (inu_shouldProcessUpdate(connection, messageId != 0 ? messageId : innerMsgId) && delegate != nullptr) {
                 delegate->onUnparsedMessageReceived(messageId, data, connection->getConnectionType(), instanceNum);
             }
         }
@@ -1833,7 +1831,7 @@ void ConnectionsManager::processServerResponse(TLObject *message, int64_t messag
                 delegate->onInternalPushReceived(instanceNum);
             }
         } else {
-            if (delegate != nullptr) {
+            if (inu_shouldProcessUpdate(connection, messageId != 0 ? messageId : innerMsgId) && delegate != nullptr) {
                 NativeByteBuffer *data = BuffersStorage::getInstance().getFreeBuffer(message->getObjectSize());
                 message->serializeToStream(data);
                 data->position(0);
@@ -1842,6 +1840,30 @@ void ConnectionsManager::processServerResponse(TLObject *message, int64_t messag
             }
         }
     }
+}
+
+void ConnectionsManager::inu_recreateSession(Connection *connection) {
+    Datacenter *datacenter = connection->getDatacenter();
+    connection->recreateSession();
+    for (auto & runningRequest : runningRequests) {
+        Request *request = runningRequest.get();
+        Datacenter *requestDatacenter = getDatacenterWithId(request->datacenterId);
+        if (request->connectionType & connection->getConnectionType() && requestDatacenter != nullptr && requestDatacenter->getDatacenterId() == datacenter->getDatacenterId()) {
+            request->clear(true);
+        }
+    }
+    connection->reconnect();
+}
+
+bool ConnectionsManager::inu_shouldProcessUpdate(Connection *connection, int64_t messageId) {
+    int32_t status = connection->inu_checkUpdateMessageId(messageId);
+    if (status == 2) {
+        if (LOGS_ENABLED) DEBUG_D("connection(%p, account%u, dc%u, type %d) received too old update 0x%" PRIx64 ", recreating session", connection, instanceNum, connection->getDatacenter()->getDatacenterId(), connection->getConnectionType(), messageId);
+        inu_recreateSession(connection);
+    } else if (status == 1) {
+        if (LOGS_ENABLED) DEBUG_D("connection(%p, account%u, dc%u, type %d) skipped duplicate update 0x%" PRIx64, connection, instanceNum, connection->getDatacenter()->getDatacenterId(), connection->getConnectionType(), messageId);
+    }
+    return status == 0;
 }
 
 void ConnectionsManager::sendPing(Datacenter *datacenter, bool usePushConnection) {
@@ -2308,6 +2330,28 @@ void ConnectionsManager::failNotRunningRequest(int32_t token) {
                 return true;
             }
         }
+    });
+}
+
+void ConnectionsManager::inu_replaceNotSentRequest(int32_t token, NativeByteBuffer *data, std::function<void(bool)> onDone) {
+    scheduleTask([&, token, data, onDone] {
+        for (auto queue : {&requestsQueue, &waitingLoginRequests}) {
+            for (auto &request : *queue) {
+                if (request->requestToken != token) {
+                    continue;
+                }
+                auto apiRequest = dynamic_cast<TL_api_request *>(request->rawRequest);
+                if (request->cancelled || request->inu_sent || apiRequest == nullptr) {
+                    break;
+                }
+                apiRequest->request->reuse();
+                apiRequest->request = data;
+                onDone(true);
+                return;
+            }
+        }
+        data->reuse();
+        onDone(false);
     });
 }
 
@@ -3099,6 +3143,7 @@ void ConnectionsManager::processRequestQueue(uint32_t connectionTypes, uint32_t 
         if (!hasPendingRequestsForConnection(connection)) {
             connection->resetLastEventTime();
         }
+        request->inu_sent = true;
         runningRequests.push_back(std::move(*iter));
 
         switch (request->connectionType & 0x0000ffff) {
@@ -4031,9 +4076,13 @@ void ConnectionsManager::resumeNetwork(bool partial) {
         } else {
             lastPauseTime = 0;
             lastMonotonicPauseTime = 0;
+            inu_backgroundPauseTime = 0;
             lastSystemPauseTime = 0;
             networkPaused = false;
             if (LOGS_ENABLED) DEBUG_D("wakeup network account%u", instanceNum);
+            for (auto & datacenter : datacenters) {
+                datacenter.second->inu_restartConnectsStartedWhilePaused();
+            }
         }
         if (engineMode) {
             engineSetOnline(lastPauseTime == 0);
@@ -4057,7 +4106,7 @@ void ConnectionsManager::pauseNetwork() {
     if (lastPauseTime != 0) {
         return;
     }
-    lastMonotonicPauseTime = lastPauseTime = getCurrentTimeMonotonicMillis();
+    inu_backgroundPauseTime = lastMonotonicPauseTime = lastPauseTime = getCurrentTimeMonotonicMillis();
     lastSystemPauseTime = getCurrentTime();
     if (engineMode) {
         scheduleTask([&] {

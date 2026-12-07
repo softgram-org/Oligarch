@@ -179,6 +179,12 @@ public class MessagesSearchAdapter extends RecyclerListView.SelectionAdapter imp
             flickerCount = hasMore && loadedCount != 0 ? Utilities.clamp(MediaDataController.getInstance(currentAccount).getSearchCount() - loadedCount, 3, 0) : 0;
         }
 
+        if (searchType == 0) {
+            desu.inugram.helpers.search.SearchMediaScan inu_scan = desu.inugram.helpers.search.SearchFilterHelper.scanForGuid(currentAccount, fragment.getClassGuid());
+            if (inu_scan != null) {
+                flickerCount = inu_scan.getLoading() ? 3 : 0;
+            }
+        }
         final int newItemsCount = getItemCount();
 
         if (oldItemsCount < newItemsCount) {

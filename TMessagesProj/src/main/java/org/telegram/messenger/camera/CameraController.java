@@ -710,6 +710,10 @@ public class CameraController implements MediaRecorder.OnInfoListener {
                             Size pictureSize;
                             pictureSize = new Size(16, 9);
                             pictureSize = CameraController.chooseOptimalSize(info.getPictureSizes(), 720, 480, pictureSize, false);
+                            Size inuPickedSize = desu.inugram.helpers.chat.AttachCameraHelper.pickRecorderVideoSize(info.getPictureSizes(), session);
+                            if (inuPickedSize != null) {
+                                pictureSize = inuPickedSize;
+                            }
                             int bitrate;
                             if (Math.min(pictureSize.mHeight, pictureSize.mWidth) >= 720) {
                                 bitrate = 3500000;

@@ -127,6 +127,9 @@ public abstract class BaseFragment {
 
         public boolean onAttachedBackPressed();
         public boolean showDialog(Dialog dialog);
+        default boolean inu_showDialog(Dialog dialog, Dialog.OnDismissListener onDismissListener) {
+            return showDialog(dialog);
+        }
 
         public void setKeyboardHeightFromParent(int keyboardHeight);
 
@@ -142,7 +145,11 @@ public abstract class BaseFragment {
         }
     }
 
-    public static interface AttachedSheetWindow {}
+    public static interface AttachedSheetWindow {
+        default boolean inu_occupyNavigationBar() {
+            return false;
+        }
+    }
 
     @Nullable
     public StoryViewer getLastStoryViewer() {
@@ -305,14 +312,16 @@ public abstract class BaseFragment {
                 simpleGlass.setViews((FrameLayout) view, scrollViewForGlass, header, resourceProvider);
             }
 
-            if (useFadeDrawableForActionBar() && header != null) {
+            if (useFadeDrawableForActionBar() && header != null && !desu.inugram.helpers.theme.NonIslandHelper.applyClassicHeaderBackground(header, listViewForSimpleGlass, resourceProvider, simpleGlass)) {
                 header.setBackground(simpleGlass.createActionBarFadeDrawable(header));
             }
             BaseFragmentSimpleGlass.setListViewParams(listViewForSimpleGlass, getSimpleGlassTopInset(), mSystemInsets.bottom, ActionBar.getCurrentActionBarHeight(), 0);
 
             if (drawEdgeNavigationBar()) {
                 navigationBarFadeView = new View(context);
-                navigationBarFadeView.setBackground(simpleGlass.createNavigationBarFadeDrawable(navigationBarFadeView));
+                if (!desu.inugram.helpers.theme.NonIslandHelper.headers()) {
+                    navigationBarFadeView.setBackground(simpleGlass.createNavigationBarFadeDrawable(navigationBarFadeView));
+                }
                 FrameLayout.LayoutParams lp = LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 0, Gravity.BOTTOM);
                 lp.height = mSystemInsets.bottom;
                 ((FrameLayout) view).addView(navigationBarFadeView, lp);
@@ -641,6 +650,7 @@ public abstract class BaseFragment {
 
     @CallSuper
     public void onFragmentDestroy() {
+        desu.inugram.InuHooks.onFragmentPause(this);
         getConnectionsManager().cancelRequestsForGuid(classGuid);
         getMessagesStorage().cancelTasksForGuid(classGuid);
         isFinished = true;
@@ -679,6 +689,7 @@ public abstract class BaseFragment {
 
     @CallSuper
     public void onResume() {
+        desu.inugram.InuHooks.onFragmentResume(this);
         isPaused = false;
         if (actionBar != null) {
             actionBar.onResume();
@@ -691,6 +702,7 @@ public abstract class BaseFragment {
 
     @CallSuper
     public void onPause() {
+        desu.inugram.InuHooks.onFragmentPause(this);
         if (actionBar != null) {
             actionBar.onPause();
         }
@@ -985,7 +997,7 @@ public abstract class BaseFragment {
         if (sheetsStack != null) {
             for (int i = sheetsStack.size() - 1; i >= 0; --i) {
                 if (sheetsStack.get(i).isShown()) {
-                    if (sheetsStack.get(i).showDialog(dialog)) {
+                    if (sheetsStack.get(i).inu_showDialog(dialog, onDismissListener)) {
                         return dialog;
                     }
                 }

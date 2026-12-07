@@ -35,11 +35,11 @@ export CARGO_INCREMENTAL=0
 rust_sysroot="$(rustc --print sysroot)"
 rust_cargo_home="${CARGO_HOME:-$HOME/.cargo}"
 rustflags=(
-    "--remap-path-prefix=$ENGINE_DIR=/wallet-engine"
-    "--remap-path-prefix=$ADAPTER_DIR=/gram-wallet"
-    "--remap-path-prefix=$BUILD_DIR=/wallet-engine-target"
+    "--remap-path-prefix=$(native_path "$ENGINE_DIR")=/wallet-engine"
+    "--remap-path-prefix=$(native_path "$ADAPTER_DIR")=/gram-wallet"
+    "--remap-path-prefix=$(native_path "$BUILD_DIR")=/wallet-engine-target"
     "--remap-path-prefix=$rust_sysroot=/rust-sysroot"
-    "--remap-path-prefix=$rust_cargo_home=/cargo-home"
+    "--remap-path-prefix=$(native_path "$rust_cargo_home")=/cargo-home"
     "-Cdebuginfo=0"
     "-Crelocation-model=pic"
 )
@@ -52,6 +52,7 @@ export CARGO_ENCODED_RUSTFLAGS
 case "$host_os" in
     Darwin) host_library=libgram_wallet.dylib ;;
     Linux) host_library=libgram_wallet.so ;;
+    Windows) host_library=gram_wallet.dll ;;
 esac
 echo "Generating Wallet Engine C++ bindings with $(rustc --version)"
 cargo rustc --manifest-path "$ADAPTER_DIR/Cargo.toml" \

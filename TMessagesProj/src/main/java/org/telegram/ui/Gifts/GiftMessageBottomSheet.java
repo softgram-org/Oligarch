@@ -510,6 +510,11 @@ public class GiftMessageBottomSheet extends BottomSheet {
     }
 
     @Override
+    public boolean inu_canPredictiveBack() {
+        return inu_canPredictiveBack(GiftMessageBottomSheet.class) && (commentView == null || !commentView.isPopupShowing());
+    }
+
+    @Override
     public void onBackPressed() {
         if (commentView != null && commentView.isPopupShowing()) {
             commentView.hidePopup(true);

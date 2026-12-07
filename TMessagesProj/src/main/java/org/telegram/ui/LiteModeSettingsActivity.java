@@ -22,7 +22,7 @@ import android.text.style.DynamicDrawableSpan;
 import android.text.style.ImageSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityEvent;
@@ -130,9 +130,23 @@ public class LiteModeSettingsActivity extends BaseFragment {
             }
             final Item item = items.get(position);
 
+            if (item.type == inu_TYPE_VIDEO_MESSAGE_AUTOPLAY) {
+                desu.inugram.InuConfig.DISABLE_VIDEO_MESSAGE_AUTOPLAY.toggle();
+                updateValues();
+                return;
+            }
+
             if (item.viewType == VIEW_TYPE_SWITCH || item.viewType == VIEW_TYPE_CHECKBOX) {
                 if (LiteMode.isPowerSaverApplied()) {
                     restrictBulletin = BulletinFactory.of(this).createSimpleBulletin(new BatteryDrawable(.1f, Color.WHITE, Theme.getColor(Theme.key_dialogSwipeRemove), 1.3f), LocaleController.getString(R.string.LiteBatteryRestricted)).show();
+                    return;
+                }
+                if (item.type == inu_TYPE_ANIMATED_AVATARS) {
+                    if (!LiteMode.isEnabled(LiteMode.FLAG_AUTOPLAY_VIDEOS)) {
+                        return;
+                    }
+                    desu.inugram.InuConfig.DISABLE_ANIMATED_AVATARS.toggle();
+                    updateValues();
                     return;
                 }
                 if (item.viewType == VIEW_TYPE_SWITCH && item.getFlagsCount() > 1 && (LocaleController.isRTL ? x > dp(19 + 37 + 19) : x < view.getMeasuredWidth() - dp(19 + 37 + 19))) {
@@ -145,6 +159,10 @@ public class LiteModeSettingsActivity extends BaseFragment {
                     }
                 }
                 boolean value = LiteMode.isEnabledSetting(item.flags);
+                if (item.type == inu_TYPE_CHAT_EFFECTS) {
+                    value = item.inu_isChecked();
+                    desu.inugram.InuConfig.DISABLE_ANIMATED_AVATARS.setValue(value);
+                }
                 LiteMode.toggleFlag(item.flags, !value);
                 updateValues();
             } else if (item.viewType == VIEW_TYPE_SWITCH2) {
@@ -269,8 +287,9 @@ public class LiteModeSettingsActivity extends BaseFragment {
             items.add(Item.asCheckbox(LocaleController.getString(R.string.LiteOptionsAutoplayReactions), LiteMode.FLAG_ANIMATED_EMOJI_REACTIONS));
             items.add(Item.asCheckbox(LocaleController.getString(R.string.LiteOptionsAutoplayChat), LiteMode.FLAG_ANIMATED_EMOJI_CHAT));
         }
-        items.add(Item.asSwitch(R.drawable.msg2_ask_question, LocaleController.getString(R.string.LiteOptionsChat), FLAGS_CHAT));
+        items.add(new Item(VIEW_TYPE_SWITCH, LocaleController.getString(R.string.LiteOptionsChat), R.drawable.msg2_ask_question, FLAGS_CHAT, inu_TYPE_CHAT_EFFECTS));
         if (expanded[2]) {
+            items.add(new Item(VIEW_TYPE_CHECKBOX, LocaleController.getString(R.string.InuAnimatedAvatars), 0, 0, inu_TYPE_ANIMATED_AVATARS));
             items.add(Item.asCheckbox(LocaleController.getString("LiteOptionsBackground"), LiteMode.FLAG_CHAT_BACKGROUND));
             if (!AndroidUtilities.isTablet()) {
                 items.add(Item.asCheckbox(LocaleController.getString("LiteOptionsTopics"), LiteMode.FLAG_CHAT_FORUM_TWOCOLUMN));
@@ -290,6 +309,7 @@ public class LiteModeSettingsActivity extends BaseFragment {
         items.add(Item.asSwitch(R.drawable.msg2_call_earpiece, LocaleController.getString(R.string.LiteOptionsCalls), LiteMode.FLAG_CALLS_ANIMATIONS));
         items.add(Item.asSwitch(R.drawable.msg2_videocall, LocaleController.getString(R.string.LiteOptionsAutoplayVideo), LiteMode.FLAG_AUTOPLAY_VIDEOS));
         items.add(Item.asSwitch(R.drawable.msg2_gif, LocaleController.getString(R.string.LiteOptionsAutoplayGifs), LiteMode.FLAG_AUTOPLAY_GIFS));
+        items.add(new Item(VIEW_TYPE_SWITCH, LocaleController.getString(R.string.InuAutoplayVideoMessages), R.drawable.msg2_videocall, 0, inu_TYPE_VIDEO_MESSAGE_AUTOPLAY));
         items.add(Item.asSwitch(R.drawable.photo_star, LocaleController.getString(R.string.LiteOptionsParticles), LiteMode.FLAG_PARTICLES));
         items.add(Item.asInfo(""));
 
@@ -353,6 +373,9 @@ public class LiteModeSettingsActivity extends BaseFragment {
     private static final int VIEW_TYPE_SWITCH2 = 5;
 
     public static final int SWITCH_TYPE_SMOOTH_TRANSITIONS = 1;
+    private static final int inu_TYPE_ANIMATED_AVATARS = 2;
+    private static final int inu_TYPE_CHAT_EFFECTS = 3;
+    public static final int inu_TYPE_VIDEO_MESSAGE_AUTOPLAY = 4;
 
     private class Adapter extends AdapterWithDiffUtils {
 
@@ -420,6 +443,13 @@ public class LiteModeSettingsActivity extends BaseFragment {
                 final boolean divider = position + 1 < items.size() && items.get(position + 1).viewType != VIEW_TYPE_INFO;
                 SwitchCell switchCell = (SwitchCell) holder.itemView;
                 switchCell.set(item, divider);
+                if (desu.inugram.helpers.theme.M3SectionsHelper.isEnabled()) {
+                    desu.inugram.helpers.theme.M3SectionsHelper.markMerged(
+                        switchCell,
+                        viewType == VIEW_TYPE_CHECKBOX,
+                        position + 1 < items.size() && items.get(position + 1).viewType == VIEW_TYPE_CHECKBOX
+                    );
+                }
             } else if (viewType == VIEW_TYPE_SWITCH2) {
                 TextCell textCell = (TextCell) holder.itemView;
                 if (item.type == SWITCH_TYPE_SMOOTH_TRANSITIONS) {
@@ -445,6 +475,12 @@ public class LiteModeSettingsActivity extends BaseFragment {
 
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
+            if (holder.itemView instanceof SwitchCell) {
+                SwitchCell cell = (SwitchCell) holder.itemView;
+                if (cell.inu_animatedAvatars) {
+                    return !cell.disabled;
+                }
+            }
             return holder.getItemViewType() == VIEW_TYPE_CHECKBOX || holder.getItemViewType() == VIEW_TYPE_SWITCH || holder.getItemViewType() == VIEW_TYPE_SWITCH2;
         }
     }
@@ -460,6 +496,7 @@ public class LiteModeSettingsActivity extends BaseFragment {
         private CheckBox2 checkBoxView;
 
         private boolean needDivider, needLine;
+        private boolean inu_animatedAvatars;
 
         public SwitchCell(Context context) {
             super(context);
@@ -560,6 +597,7 @@ public class LiteModeSettingsActivity extends BaseFragment {
         }
 
         public void set(Item item, boolean divider) {
+            inu_animatedAvatars = item.type == inu_TYPE_ANIMATED_AVATARS;
             if (item.viewType == VIEW_TYPE_SWITCH) {
                 checkBoxView.setVisibility(GONE);
                 imageView.setVisibility(VISIBLE);
@@ -575,11 +613,11 @@ public class LiteModeSettingsActivity extends BaseFragment {
                 }
                 textView.setTranslationX(0);
                 switchView.setVisibility(VISIBLE);
-                switchView.setChecked(LiteMode.isEnabled(item.flags), false);
+                switchView.setChecked(item.inu_isChecked(), false);
                 needLine = item.getFlagsCount() > 1;
             } else {
                 checkBoxView.setVisibility(VISIBLE);
-                checkBoxView.setChecked(LiteMode.isEnabled(item.flags), false);
+                checkBoxView.setChecked(item.inu_isChecked(), false);
                 imageView.setVisibility(GONE);
                 switchView.setVisibility(GONE);
                 countTextView.setVisibility(GONE);
@@ -593,7 +631,7 @@ public class LiteModeSettingsActivity extends BaseFragment {
             ((MarginLayoutParams) textViewLayout.getLayoutParams()).rightMargin = AndroidUtilities.dp(item.viewType == VIEW_TYPE_SWITCH ? (LocaleController.isRTL ? 64 : 75) + 4 : 8);
 
             setWillNotDraw(!((needDivider = divider) || needLine));
-            setDisabled(LiteMode.isPowerSaverApplied(), false);
+            setDisabled(item.inu_isDisabled(), false);
         }
 
         public void update(Item item) {
@@ -604,12 +642,12 @@ public class LiteModeSettingsActivity extends BaseFragment {
                     arrowView.clearAnimation();
                     arrowView.animate().rotation(index >= 0 && expanded[index] ? 180 : 0).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).setDuration(240).start();
                 }
-                switchView.setChecked(LiteMode.isEnabled(item.flags), true);
+                switchView.setChecked(item.inu_isChecked(), true);
             } else {
-                checkBoxView.setChecked(LiteMode.isEnabled(item.flags), true);
+                checkBoxView.setChecked(item.inu_isChecked(), true);
             }
 
-            setDisabled(LiteMode.isPowerSaverApplied(), true);
+            setDisabled(item.inu_isDisabled(), true);
         }
 
         private boolean containing;
@@ -618,6 +656,12 @@ public class LiteModeSettingsActivity extends BaseFragment {
         private void updateCount(Item item, boolean animated) {
             enabled = preprocessFlagsCount(LiteMode.getValue(true) & item.flags);
             all = preprocessFlagsCount(item.flags);
+            if (item.type == inu_TYPE_CHAT_EFFECTS) {
+                all++;
+                if (LiteMode.isEnabledSetting(LiteMode.FLAG_AUTOPLAY_VIDEOS) && !desu.inugram.InuConfig.DISABLE_ANIMATED_AVATARS.getValue()) {
+                    enabled++;
+                }
+            }
             countTextView.setText(String.format("%d/%d", enabled, all), animated && !LocaleController.isRTL);
         }
 
@@ -657,7 +701,7 @@ public class LiteModeSettingsActivity extends BaseFragment {
             if (LocaleController.isRTL) {
                 if (needLine) {
                     float x = dp(19 + 37 + 19);
-                    canvas.drawRect(x - dp(0.66f), (getMeasuredHeight() - dp(20)) / 2f, x, (getMeasuredHeight() + dp(20)) / 2f, Theme.dividerPaint);
+                    canvas.drawRect(x - dp(0.66f), (getMeasuredHeight() - dp(20)) / 2f, x, (getMeasuredHeight() + dp(20)) / 2f, desu.inugram.helpers.theme.M3SectionsHelper.getSplitDividerPaint(null));
                 }
                 if (needDivider) {
                     canvas.drawLine(getMeasuredWidth() - dp(64) + (textView.getTranslationX() < 0 ? dp(-32) : 0), getMeasuredHeight() - 1, 0, getMeasuredHeight() - 1, Theme.dividerPaint);
@@ -665,7 +709,7 @@ public class LiteModeSettingsActivity extends BaseFragment {
             } else {
                 if (needLine) {
                     float x = getMeasuredWidth() - dp(19 + 37 + 19);
-                    canvas.drawRect(x - dp(0.66f), (getMeasuredHeight() - dp(20)) / 2f, x, (getMeasuredHeight() + dp(20)) / 2f, Theme.dividerPaint);
+                    canvas.drawRect(x - dp(0.66f), (getMeasuredHeight() - dp(20)) / 2f, x, (getMeasuredHeight() + dp(20)) / 2f, desu.inugram.helpers.theme.M3SectionsHelper.getSplitDividerPaint(null));
                 }
                 if (needDivider) {
                     canvas.drawLine(dp(64) + textView.getTranslationX(), getMeasuredHeight() - 1, getMeasuredWidth(), getMeasuredHeight() - 1, Theme.dividerPaint);
@@ -678,7 +722,7 @@ public class LiteModeSettingsActivity extends BaseFragment {
             super.onInitializeAccessibilityNodeInfo(info);
             info.setClassName(checkBoxView.getVisibility() == View.VISIBLE ? "android.widget.CheckBox" : "android.widget.Switch");
             info.setCheckable(true);
-            info.setEnabled(true);
+            info.setEnabled(!inu_animatedAvatars || !disabled);
             if (checkBoxView.getVisibility() == View.VISIBLE) {
                 info.setChecked(checkBoxView.isChecked());
             } else {
@@ -1068,6 +1112,21 @@ public class LiteModeSettingsActivity extends BaseFragment {
 
         public int getFlagsCount() {
             return Integer.bitCount(flags);
+        }
+
+        private boolean inu_isChecked() {
+            if (type == inu_TYPE_VIDEO_MESSAGE_AUTOPLAY) {
+                return !desu.inugram.InuConfig.DISABLE_VIDEO_MESSAGE_AUTOPLAY.getValue();
+            }
+            boolean animatedAvatars = LiteMode.isEnabled(LiteMode.FLAG_AUTOPLAY_VIDEOS) && !desu.inugram.InuConfig.DISABLE_ANIMATED_AVATARS.getValue();
+            if (type == inu_TYPE_ANIMATED_AVATARS) {
+                return animatedAvatars;
+            }
+            return LiteMode.isEnabled(flags) || type == inu_TYPE_CHAT_EFFECTS && animatedAvatars;
+        }
+
+        private boolean inu_isDisabled() {
+            return LiteMode.isPowerSaverApplied() && type != inu_TYPE_VIDEO_MESSAGE_AUTOPLAY || type == inu_TYPE_ANIMATED_AVATARS && !LiteMode.isEnabled(LiteMode.FLAG_AUTOPLAY_VIDEOS);
         }
 
         @Override

@@ -51,7 +51,7 @@ import android.text.style.URLSpan;
 import android.util.StateSet;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.SoundEffectConstants;
 import android.view.View;
@@ -652,6 +652,12 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
 
     public void setMessageObject(MessageObject messageObject, boolean force) {
         if (messageObject == null) return;
+        if (messageObject != null && currentAccount != messageObject.currentAccount) {
+            DownloadController.getInstance(currentAccount).removeLoadingFileObserver(this);
+            currentAccount = messageObject.currentAccount;
+            TAG = DownloadController.getInstance(currentAccount).generateObserverTag();
+        }
+        imageReceiver.setCurrentAccount(currentAccount);
         if (currentMessageObject != messageObject && walletSlidingOffset != 0) setWalletSlidingOffset(0);
         // a recycled cell doesn't carry the previous message's loading border over to this one
         if (currentMessageObject != messageObject) loadingDrawable = null;
@@ -1900,6 +1906,8 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
 
             text = Emoji.replaceEmoji(text, paint.getFontMetricsInt(), false, null,
                 DynamicDrawableSpan.ALIGN_BOTTOM, 0.85f, 0);
+        } else {
+            text = Emoji.replaceEmoji(text, paint.getFontMetricsInt(), false, null);
         }
 
         textLayout = new StaticLayout(text, paint, maxWidth,
@@ -3906,18 +3914,11 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
 
         int oldAlpha = -1;
         int oldAlpha2 = -1;
-        // compact mode has a solid background, keep the floating date opaque too
-        final float floatingAlpha = isFloating() && !Theme.isCompactMode(themeDelegate) ? .75f : 1f;
-        if (fromParent && (getAlpha() != 1f || isFloating())) {
+        if (fromParent && getAlpha() != 1f) {
             oldAlpha = backgroundPaint.getAlpha();
             oldAlpha2 = darkenBackgroundPaint.getAlpha();
-            backgroundPaint.setAlpha((int) (oldAlpha * getAlpha() * floatingAlpha));
-            darkenBackgroundPaint.setAlpha((int) (oldAlpha2 * getAlpha() * floatingAlpha));
-        } else if (isFloating()) {
-            oldAlpha = backgroundPaint.getAlpha();
-            oldAlpha2 = darkenBackgroundPaint.getAlpha();
-            backgroundPaint.setAlpha((int) (oldAlpha * floatingAlpha));
-            darkenBackgroundPaint.setAlpha((int) (oldAlpha2 * floatingAlpha));
+            backgroundPaint.setAlpha((int) (oldAlpha * getAlpha()));
+            darkenBackgroundPaint.setAlpha((int) (oldAlpha2 * getAlpha()));
         }
         if (currentMessageObject == null || !currentMessageObject.isRepostPreview) {
             canvas.drawPath(backgroundPath, backgroundPaint);

@@ -271,6 +271,11 @@ public class BoostPagerBottomSheet extends BottomSheet {
     }
 
     @Override
+    public boolean inu_canPredictiveBack() {
+        return inu_canPredictiveBack(BoostPagerBottomSheet.class) && viewPager.getCurrentPosition() == 0;
+    }
+
+    @Override
     public void onBackPressed() {
         if (viewPager.getCurrentPosition() > 0) {
             if (rightSheet.hasChanges()) {

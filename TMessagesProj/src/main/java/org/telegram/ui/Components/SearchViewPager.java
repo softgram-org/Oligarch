@@ -128,6 +128,7 @@ public class SearchViewPager extends ViewPagerFixed implements FilteredSearchVie
     public final static int forwardItemId = 201;
     public final static int deleteItemId = 202;
     public final static int speedItemId = 203;
+    public final static int inuSaveItemId = 204;
 
     private ActionBarMenuItem speedItem;
     private ActionBarMenuItem gotoItem;
@@ -166,6 +167,7 @@ public class SearchViewPager extends ViewPagerFixed implements FilteredSearchVie
         this.folderId = folderId;
         this.communityId = communityId;
         parent = fragment;
+        currentAccount = fragment.getCurrentAccount();
         this.chatPreviewDelegate = chatPreviewDelegate;
 
         itemAnimator = new DefaultItemAnimator();
@@ -879,6 +881,9 @@ public class SearchViewPager extends ViewPagerFixed implements FilteredSearchVie
             }
             gotoItem = actionMode.addItemWithWidth(gotoItemId, R.drawable.msg_message, AndroidUtilities.dp(54), getString(R.string.AccDescrGoToMessage));
             forwardItem = actionMode.addItemWithWidth(forwardItemId, R.drawable.msg_forward, AndroidUtilities.dp(54), getString(R.string.Forward));
+            if (desu.inugram.InuConfig.SAVE_SELECTED_FILES.getValue()) {
+                actionMode.addItemWithWidth(inuSaveItemId, R.drawable.msg_download, AndroidUtilities.dp(54), getString(R.string.SaveToDownloads));
+            }
             deleteItem = actionMode.addItemWithWidth(deleteItemId, R.drawable.msg_delete, AndroidUtilities.dp(54), getString(R.string.Delete));
         }
         if (selectedMessagesCountTextView != null) {
@@ -937,6 +942,11 @@ public class SearchViewPager extends ViewPagerFixed implements FilteredSearchVie
     }
 
     public void onActionBarItemClick(int id) {
+        if (id == inuSaveItemId) {
+            desu.inugram.helpers.chat.SaveSelectedFilesHelper.save(parent, selectedFiles.values());
+            hideActionMode();
+            return;
+        }
         if (id == deleteItemId) {
             if (parent == null || parent.getParentActivity() == null) {
                 return;
@@ -1071,9 +1081,6 @@ public class SearchViewPager extends ViewPagerFixed implements FilteredSearchVie
         if (selectedFiles.containsKey(hashId)) {
             selectedFiles.remove(hashId);
         } else {
-            if (selectedFiles.size() >= 100) {
-                return;
-            }
             selectedFiles.put(hashId, message);
         }
         if (selectedFiles.size() == 0) {
@@ -1089,7 +1096,7 @@ public class SearchViewPager extends ViewPagerFixed implements FilteredSearchVie
                 if (speedItem.getVisibility() != v) {
                     speedItem.setVisibility(v);
 
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP && speedItem.getIconView().getDrawable() instanceof AnimatedVectorDrawable) {
                         AnimatedVectorDrawable drawable = (AnimatedVectorDrawable) speedItem.getIconView().getDrawable();
                         ThemeBind.drawableColorFilter(this, drawable, Theme.key_actionBarActionModeDefaultIcon, PorterDuff.Mode.SRC_IN);
                         if (visible) {

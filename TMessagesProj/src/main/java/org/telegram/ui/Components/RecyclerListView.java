@@ -40,7 +40,7 @@ import android.text.TextPaint;
 import android.util.Pair;
 import android.util.SparseIntArray;
 import android.util.StateSet;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.SoundEffectConstants;
 import android.view.View;
@@ -158,6 +158,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
     private boolean hideIfEmpty = true;
 
     private boolean drawSelectorBehind;
+    public int inu_selectorClipTop = Integer.MIN_VALUE;
     private int selectorType = 2;
     @Nullable
     protected Drawable selectorDrawable;
@@ -174,11 +175,12 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
 
     private GestureDetectorFixDoubleTap gestureDetector;
     private View currentChildView;
+
     private int currentChildPosition;
     private boolean interceptedByChild;
     private boolean wasPressed;
     private boolean disallowInterceptTouchEvents;
-    private boolean instantClick;
+    private boolean instantClick = true;
     private Runnable clickRunnable;
     private boolean ignoreOnScroll;
 
@@ -214,7 +216,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
 
     protected Consumer<Canvas> selectorTransformer;
 
-    protected final Theme.ResourcesProvider resourcesProvider;
+    public final Theme.ResourcesProvider resourcesProvider;
 
     private boolean accessibilityEnabled = true;
 
@@ -276,6 +278,10 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
 
         default void onLongClickRelease() {
         }
+
+        default boolean inu_consumeScroll() {
+            return true;
+        }
     }
 
     public interface OnInterceptTouchListener {
@@ -333,6 +339,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         private int count;
 
         private ArrayList<Integer> hashes = new ArrayList<>();
+        private boolean hashesComputed;
 
         public void cleanupCache() {
             if (sectionCache == null) {
@@ -450,9 +457,10 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
 
         public void update(boolean diff) {
             ArrayList<Integer> oldHashes = new ArrayList<>(hashes);
+            boolean hadHashes = hashesComputed;
             updateHashes();
 
-            if (diff) {
+            if (diff && hadHashes) {
                 DiffUtil.calculateDiff(new DiffUtil.Callback() {
                     @Override
                     public int getOldListSize() {
@@ -482,6 +490,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         public void updateHashes() {
             cleanupCache();
 
+            hashesComputed = true;
             hashes.clear();
 
             for (int i = 0, N = internalGetSectionCount(); i < N; i++) {
@@ -1117,6 +1126,10 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
 
     }
 
+    private int inu_getChildPosition(View child) {
+        return useLayoutPositionOnClick ? getChildLayoutPosition(child) : getChildAdapterPosition(child);
+    }
+
     private class RecyclerListViewItemClickListener implements OnItemTouchListener {
 
         public RecyclerListViewItemClickListener(Context context) {
@@ -1150,7 +1163,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
 
                 @Override
                 public boolean onDoubleTap(MotionEvent e) {
-                    if (doubleTapView != null && onItemClickListenerExtended != null && onItemClickListenerExtended.hasDoubleTap(doubleTapView, currentChildPosition)) {
+                    if (doubleTapView != null && doubleTapView == currentChildView && onItemClickListenerExtended != null && onItemClickListenerExtended.hasDoubleTap(doubleTapView, currentChildPosition)) {
                         onItemClickListenerExtended.onDoubleTap(doubleTapView, currentChildPosition, e.getX(), e.getY());
                         doubleTapView = null;
                         return true;
@@ -1216,6 +1229,11 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                     if (currentChildView == null || currentChildPosition == -1 || onItemLongClickListener == null && onItemLongClickListenerExtended == null) {
                         return;
                     }
+                    int position = inu_getChildPosition(currentChildView);
+                    if (position == NO_POSITION) {
+                        return;
+                    }
+                    currentChildPosition = position;
                     View child = currentChildView;
                     if (onItemLongClickListener != null) {
                         if (onItemLongClickListener.onItemClick(currentChildView, currentChildPosition)) {
@@ -1242,7 +1260,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
 
                 @Override
                 public boolean hasDoubleTap(MotionEvent e) {
-                    return onItemLongClickListenerExtended != null;
+                    return currentChildView != null && onItemClickListenerExtended != null && onItemClickListenerExtended.hasDoubleTap(currentChildView, currentChildPosition);
                 }
             });
             gestureDetector.setIsLongpressEnabled(false);
@@ -1271,6 +1289,9 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                     final int count = viewGroup.getChildCount();
                     for (int i = count - 1; i >= 0; i--) {
                         final View child = viewGroup.getChildAt(i);
+                        if (child.getVisibility() != VISIBLE) {
+                            continue;
+                        }
                         if (x >= child.getLeft() && x <= child.getRight() && y >= child.getTop() && y <= child.getBottom()) {
                             if (child.isClickable()) {
                                 // todo: recursion search ???
@@ -1283,11 +1304,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                 }
                 currentChildPosition = -1;
                 if (currentChildView != null) {
-                    if (useLayoutPositionOnClick) {
-                        currentChildPosition = view.getChildLayoutPosition(currentChildView);
-                    } else {
-                        currentChildPosition = view.getChildAdapterPosition(currentChildView);
-                    }
+                    currentChildPosition = inu_getChildPosition(currentChildView);
                     MotionEvent childEvent = MotionEvent.obtain(0, 0, event.getActionMasked(), event.getX() - currentChildView.getLeft(), event.getY() - currentChildView.getTop(), 0);
                     if (currentChildView.onTouchEvent(childEvent)) {
                         interceptedByChild = true;
@@ -1308,10 +1325,13 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                 if (!interceptedByChild && currentChildView != null) {
                     float x = event.getX();
                     float y = event.getY();
+                    inu_selectorPressed = !inu_delaysPressedState(currentChildView);
                     selectChildRunnable = () -> {
                         if (selectChildRunnable != null && currentChildView != null) {
                             onChildPressed(currentChildView, x, y, true);
                             selectChildRunnable = null;
+                            inu_selectorPressed = true;
+                            updateSelectorState();
                         }
                     };
                     AndroidUtilities.runOnUIThread(selectChildRunnable, ViewConfiguration.getTapTimeout());
@@ -1330,18 +1350,23 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                         }
                         updateSelectorState();
                     } else {
-                        selectorRect.setEmpty();
+                        inu_clearSelector();
                     }
                 } else {
-                    selectorRect.setEmpty();
+                    inu_clearSelector();
                 }
             } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP || action == MotionEvent.ACTION_CANCEL || !isScrollIdle) {
                 if (currentChildView != null) {
+                    final boolean inu_prepressed = selectChildRunnable != null;
                     if (selectChildRunnable != null) {
                         AndroidUtilities.cancelRunOnUIThread(selectChildRunnable);
                         selectChildRunnable = null;
                     }
                     View pressedChild = currentChildView;
+                    if (inu_delaysPressedState(pressedChild) && inu_prepressed && action == MotionEvent.ACTION_UP && pressedChild.isEnabled()) {
+                        inu_selectorPressed = true;
+                        updateSelectorState();
+                    }
                     onChildPressed(currentChildView, 0, 0, false);
                     currentChildView = null;
                     interceptedByChild = false;
@@ -1430,7 +1455,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                 }
             }
         } else {
-            selectorRect.setEmpty();
+            inu_clearSelector();
         }
         updateSelectorState();
     }
@@ -1448,7 +1473,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
             currentChildView = null;
             removeSelection(child, null);
         }
-        selectorRect.setEmpty();
+        inu_clearSelector();
         if (clickRunnable != null) {
             AndroidUtilities.cancelRunOnUIThread(clickRunnable);
             clickRunnable = null;
@@ -1468,7 +1493,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
             if (resetSelectorOnChanged) {
                 currentFirst = -1;
                 if (removeHighlighSelectionRunnable == null) {
-                    selectorRect.setEmpty();
+                    inu_clearSelector();
                 }
             }
             invalidate();
@@ -1576,6 +1601,11 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                     invalidate();
                 } else {
                     selectorRect.setEmpty();
+                }
+                for (int i = 0; i < inu_fadingSelectors.size(); i++) {
+                    Drawable d = inu_fadingSelectors.get(i).drawable;
+                    Rect bounds = d.getBounds();
+                    d.setBounds(bounds.left - dx, bounds.top - dy, bounds.right - dx, bounds.bottom - dy);
                 }
                 checkSection(false);
                 if (dy != 0 && fastScroll != null) {
@@ -1764,6 +1794,8 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
             selectorDrawable = Theme.createRadSelectorDrawable(color, selectorRadius, 0);
         } else if (selectorType == 9) {
             selectorDrawable = null;
+        } else if (selectorType == 42) {
+            selectorDrawable = Theme.createRadSelectorDrawable(color, selectorRadius, selectorRadius);
         } else if (topBottomSelectorRadius > 0) {
             selectorDrawable = Theme.createRadSelectorDrawable(color, topBottomSelectorRadius, topBottomSelectorRadius);
         } else if (selectorRadius > 0 && selectorType != Theme.RIPPLE_MASK_CIRCLE_20DP) {
@@ -2423,6 +2455,51 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         invalidate();
     }
 
+    private static class InuFadingSelector {
+        final Drawable drawable;
+        final int position;
+        final long itemId;
+
+        InuFadingSelector(Drawable drawable, int position, long itemId) {
+            this.drawable = drawable;
+            this.position = position;
+            this.itemId = itemId;
+        }
+    }
+
+    private final java.util.ArrayList<InuFadingSelector> inu_fadingSelectors = new java.util.ArrayList<>();
+    private long inu_selectorItemId = NO_ID;
+
+    private long inu_getItemIdAt(int position) {
+        Adapter adapter = getAdapter();
+        if (adapter == null || position < 0 || position >= adapter.getItemCount()) {
+            return NO_ID;
+        }
+        return adapter.getItemId(position);
+    }
+
+    private void inu_retireSelector() {
+        final Drawable prev = selectorDrawable;
+        if (prev == null || selectorRect.isEmpty()) {
+            return;
+        }
+        prev.setState(StateSet.NOTHING);
+        final InuFadingSelector fading = new InuFadingSelector(prev, selectorPosition, inu_selectorItemId);
+        inu_fadingSelectors.add(fading);
+        setSelectorDrawableColor(getThemedColor(hasSections() ? Theme.key_settings_listSelector : Theme.key_listSelector));
+        prev.setCallback(this);
+        AndroidUtilities.runOnUIThread(() -> {
+            inu_fadingSelectors.remove(fading);
+            prev.setCallback(null);
+            invalidate();
+        }, 1000);
+    }
+
+    private void inu_clearSelector() {
+        inu_retireSelector();
+        selectorRect.setEmpty();
+    }
+
     private void positionSelector(int position, View sel) {
         positionSelector(position, sel, false, -1, -1, false);
     }
@@ -2444,6 +2521,12 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
             return;
         }
         final boolean positionChanged = position != selectorPosition;
+        if (positionChanged) {
+            inu_retireSelector();
+            if (selectorDrawable == null) {
+                return;
+            }
+        }
         int bottomPadding;
         if (getAdapter() instanceof SelectionAdapter) {
             bottomPadding = ((SelectionAdapter) getAdapter()).getSelectionBottomPadding(sel);
@@ -2454,12 +2537,18 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
             selectorPosition = position;
         }
         selectorView = sel;
+        inu_selectorItemId = inu_getItemIdAt(selectorPosition);
         if (selectorType == 8) {
             Theme.setMaskDrawableRad(selectorDrawable, selectorRadius, 0);
+        } else if (selectorType == 42) {
+            Theme.setMaskDrawableRad(selectorDrawable, selectorRadius, selectorRadius);
         } else if (topBottomSelectorRadius > 0 && getAdapter() != null) {
             Theme.setMaskDrawableRad(selectorDrawable, position == 0 ? topBottomSelectorRadius : 0, position == getAdapter().getItemCount() - 2 ? topBottomSelectorRadius : 0);
         }
         selectorRect.set(sel.getLeft(), sel.getTop(), sel.getRight(), sel.getBottom() - bottomPadding);
+        if (selectorType == 42) {
+            desu.inugram.helpers.theme.NonIslandHelper.adjustMd3TabSelectorRect(selectorRect);
+        }
 //        selectorRect.offset((int) sel.getTranslationX(), (int) sel.getTranslationY());
 
         final boolean enabled = sel.isEnabled();
@@ -2502,9 +2591,16 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         }
     }
 
+    public boolean inu_delayPressedState;
+    private boolean inu_selectorPressed;
+
+    protected boolean inu_delaysPressedState(View child) {
+        return inu_delayPressedState;
+    }
+
     private void updateSelectorState() {
         if (selectorDrawable != null && selectorDrawable.isStateful()) {
-            if (currentChildView != null) {
+            if (currentChildView != null && inu_selectorPressed) {
                 if (selectorDrawable.setState(getDrawableStateForSelector())) {
                     invalidateDrawable(selectorDrawable);
                 }
@@ -2545,7 +2641,15 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
 
     @Override
     public boolean verifyDrawable(Drawable drawable) {
-        return selectorDrawable == drawable || super.verifyDrawable(drawable);
+        if (selectorDrawable == drawable) {
+            return true;
+        }
+        for (int i = 0; i < inu_fadingSelectors.size(); i++) {
+            if (inu_fadingSelectors.get(i).drawable == drawable) {
+                return true;
+            }
+        }
+        return super.verifyDrawable(drawable);
     }
 
     @Override
@@ -2607,7 +2711,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
 
     @Override
     public boolean dispatchNestedPreScroll(int dx, int dy, int[] consumed, int[] offsetInWindow, int type) {
-        if (longPressCalled) {
+        if (longPressCalled && (onItemLongClickListenerExtended == null || onItemLongClickListenerExtended.inu_consumeScroll())) {
             if (onItemLongClickListenerExtended != null) {
                 onItemLongClickListenerExtended.onMove(dx, dy);
             }
@@ -2694,8 +2798,32 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
     }
 
     private void drawSelectors2(Canvas canvas) {
+        for (int i = 0; i < inu_fadingSelectors.size(); i++) {
+            InuFadingSelector fading = inu_fadingSelectors.get(i);
+            if (fading.itemId != NO_ID && inu_getItemIdAt(fading.position) != fading.itemId) {
+                fading.drawable.setCallback(null);
+                inu_fadingSelectors.remove(i);
+                i--;
+                continue;
+            }
+            fading.drawable.draw(canvas);
+        }
         if (selectorRect.isEmpty() || selectorDrawable == null) {
             return;
+        }
+        if (inu_selectorItemId != NO_ID && inu_getItemIdAt(selectorPosition) != inu_selectorItemId) {
+            inu_selectorItemId = NO_ID;
+            selectorDrawable.setState(StateSet.NOTHING);
+            selectorDrawable.jumpToCurrentState();
+            selectorRect.setEmpty();
+            return;
+        }
+        if (selectorView != null && selectorView.getParent() == this && translateSelector != -2 && translateSelector != selectorPosition) {
+            int inu_bottomPadding = getAdapter() instanceof SelectionAdapter ? ((SelectionAdapter) getAdapter()).getSelectionBottomPadding(selectorView) : 0;
+            selectorRect.set(selectorView.getLeft(), selectorView.getTop(), selectorView.getRight(), selectorView.getBottom() - inu_bottomPadding);
+            if (selectorType == 42) {
+                desu.inugram.helpers.theme.NonIslandHelper.adjustMd3TabSelectorRect(selectorRect);
+            }
         }
 
         if ((translateSelector == -2 || translateSelector == selectorPosition) && selectorView != null) {
@@ -2722,7 +2850,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
     }
 
     private void drawSelector(Canvas canvas) {
-        if (sectionsItemDecoration != null) {
+        if (sectionsItemDecoration != null || hasSections() && desu.inugram.helpers.theme.M3SectionsHelper.isEnabled()) {
             canvas.save();
             clipChild(canvas, selectorView);
             selectorDrawable.draw(canvas);
@@ -2736,14 +2864,34 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
 
     @Override
     public boolean drawChild(Canvas canvas, View child, long drawingTime) {
-        if (sectionsItemDecoration != null && !ignoreClipChild) {
+        final boolean inu_m3 = hasSections() && desu.inugram.helpers.theme.M3SectionsHelper.isEnabled();
+        final int inu_oldDividerAlpha = inu_m3 ? Theme.dividerPaint.getAlpha() : 0;
+        if (inu_m3) Theme.dividerPaint.setAlpha(0);
+        final Paint inu_providerDivider = inu_m3 && resourcesProvider != null ? resourcesProvider.getPaint(Theme.key_paint_divider) : null;
+        final int inu_oldProviderDividerAlpha = inu_providerDivider != null ? inu_providerDivider.getAlpha() : 0;
+        if (inu_providerDivider != null) inu_providerDivider.setAlpha(0);
+        final boolean r;
+        if ((sectionsItemDecoration != null || inu_m3) && !ignoreClipChild) {
             canvas.save();
             clipChild(canvas, child);
-            boolean r = super.drawChild(canvas, child, drawingTime);
+            r = super.drawChild(canvas, child, drawingTime);
             canvas.restore();
-            return r;
         } else {
-            return super.drawChild(canvas, child, drawingTime);
+            r = super.drawChild(canvas, child, drawingTime);
+        }
+        if (inu_m3) Theme.dividerPaint.setAlpha(inu_oldDividerAlpha);
+        if (inu_providerDivider != null) inu_providerDivider.setAlpha(inu_oldProviderDividerAlpha);
+        return r;
+    }
+
+    @Override
+    public void onDescendantInvalidated(@NonNull View child, @NonNull View target) {
+        super.onDescendantInvalidated(child, target);
+        if (hasSections() && desu.inugram.helpers.theme.M3SectionsHelper.isEnabled()) {
+            // since API 26 a dirty child re-records its display list without going through the
+            // parent's drawChild, escaping the divider paint suppression above — dirty ourselves
+            // so the re-record happens inside drawChild
+            invalidate();
         }
     }
 
@@ -2759,7 +2907,10 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         }
         super.dispatchDraw(canvas);
         if (drawSelection && !drawSelectorBehind) {
+            canvas.save();
+            if (inu_selectorClipTop != Integer.MIN_VALUE) canvas.clipRect(0, inu_selectorClipTop, getWidth(), getHeight());
             drawSelectors2(canvas);
+            canvas.restore();
         }
         if (overlayContainer != null) {
             overlayContainer.draw(canvas);
@@ -3199,11 +3350,13 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
 
     private Matrix selfTransformationsMatrix;
 
+    public boolean inu_captureEdgeEffects = true;
+
     @Override
     public void capture(Canvas canvas, RectF position) {
         final long drawingTime = SystemClock.uptimeMillis();
 
-        if (hasActiveEdgeEffects() && getOverScrollMode() != OVER_SCROLL_NEVER) {
+        if (inu_captureEdgeEffects && hasActiveEdgeEffects() && getOverScrollMode() != OVER_SCROLL_NEVER) {
             if (selfTransformationsMatrix == null) {
                 selfTransformationsMatrix = new Matrix();
             }
@@ -3326,13 +3479,13 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         return sectionsItemDecoration != null || bitmapSectionsItemDecoration != null;
     }
 
-    private ListSectionsDecoration sectionsItemDecoration;
+    public ListSectionsDecoration sectionsItemDecoration;
     private Utilities.CallbackReturn<View, Boolean> isSectionView;
     private Utilities.CallbackReturn<Integer, Boolean> isViewTypeSection;
     private Utilities.Callback5<Canvas, RectF, Float, Float, Float> drawSectionBackground;
     public ArrayList<Long> forcedSections;
-    private float sectionRadius;
-    private float[] sectionRadiusTop, sectionRadiusBottom;
+    public float sectionRadius;
+    public float[] sectionRadiusTop, sectionRadiusBottom;
     private int sectionPadding;
     private boolean sectionTopPadding;
     public boolean applyPaddingToSections = false;
@@ -3511,7 +3664,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         final Utilities.CallbackReturn<View, Boolean> isSectionView =
                 view -> !(view instanceof TextInfoPrivacyCell || view instanceof ShadowSectionCell ||
                         view instanceof FiltersSetupActivity.HintInnerCell || view instanceof GraySectionCell ||
-                        view instanceof CollapseTextCell) && !Objects.equals(view.getTag(), TAG_NOT_SECTION);
+                        view instanceof CollapseTextCell) && !desu.inugram.helpers.theme.M3SectionsHelper.isDetachedHeaderCell(view) && !Objects.equals(view.getTag(), TAG_NOT_SECTION);
         final Pair<Utilities.CallbackReturn<View, Boolean>, Utilities.CallbackReturn<Integer, Boolean>> callbacks =
                 cachedIsViewTypeShadow(this, isSectionView);
         setSections(callbacks.first, callbacks.second, padding, roundRadius, topPadding);
@@ -3643,6 +3796,9 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                         if (last) outRect.bottom = padding;
                     }
                 }
+                if (desu.inugram.helpers.theme.M3SectionsHelper.isEnabled()) {
+                    desu.inugram.helpers.theme.M3SectionsHelper.augmentItemOffsets(outRect, parent, view);
+                }
             }
         }
 
@@ -3721,6 +3877,11 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
     }
 
     private void drawSectionsBackgroundsInternal(Canvas canvas) {
+
+        if (desu.inugram.helpers.theme.M3SectionsHelper.isEnabled()) {
+            desu.inugram.helpers.theme.M3SectionsHelper.drawSectionsBackgrounds(canvas, this);
+            return;
+        }
 
         if (isAnimating()) {
             if (sections == null) {
@@ -3861,6 +4022,13 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
     }
 
     private void clipChild(Canvas canvas, View child) {
+        if (desu.inugram.helpers.theme.M3SectionsHelper.isEnabled()) {
+            if (child != null && shouldClipChildToSection(child)) {
+                desu.inugram.helpers.theme.M3SectionsHelper.clipChild(canvas, child, this);
+            }
+            return;
+        }
+
         if (bitmapSectionsItemDecoration != null || child == null || !shouldClipChildToSection(child) || !sectionsItemDecoration.isSectionItem.run(child) || !isVisualSectionItem(child))
             return;
 
@@ -3924,6 +4092,11 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
     public Drawable getClipBackground(View child, boolean forceRound) {
         if (child.getParent() != this || !hasSections() || !isVisualSectionItem(child)) return null;
 
+        if (desu.inugram.helpers.theme.M3SectionsHelper.isEnabled()) {
+            final Drawable m3 = desu.inugram.helpers.theme.M3SectionsHelper.makeClipBackground(this, child);
+            if (m3 != null) return m3;
+        }
+
         boolean prev, next;
         int position = getChildAdapterPosition(child);
         if (position == RecyclerView.NO_POSITION) {
@@ -3982,7 +4155,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         };
     }
 
-    private boolean isVisualSectionItem(View view) {
+    public boolean isVisualSectionItem(View view) {
         if (bitmapSectionsItemDecoration != null) {
             return bitmapSectionsItemDecoration.isSectionItem(view);
         }

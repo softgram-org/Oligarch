@@ -25,7 +25,7 @@ import android.graphics.drawable.Animatable;
 import android.graphics.drawable.BitmapDrawable;
 import android.text.TextUtils;
 import android.util.JsonReader;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.View;
 
 import androidx.annotation.AnyThread;
@@ -140,6 +140,7 @@ public class RLottieDrawable extends BitmapDrawable implements Animatable, Bitma
     private Runnable onAnimationEndListener;
 
     private NativePtrArgs args;
+    private desu.inugram.helpers.icons.StaticLottie inu_staticLottie;
 
     private final Runnable uiRunnableNoFrame = this::uiRunnableNoFrameImpl;
 
@@ -393,6 +394,8 @@ public class RLottieDrawable extends BitmapDrawable implements Animatable, Bitma
             } catch (Exception e) {
                 FileLog.e(e);
             }
+        } else if (inu_staticLottie != null) {
+            inu_staticLottie.render(bitmap, currentFrame);
         } else {
             result = ptrToUse.getFrame(currentFrame, bitmap, needClearBitmap);
         }
@@ -651,7 +654,8 @@ public class RLottieDrawable extends BitmapDrawable implements Animatable, Bitma
         args = new NativePtrArgs();
         args.colorReplacement = colorReplacement == null ? null : colorReplacement.clone();
 
-        final long found = ResLottieMeta.find(rawRes);
+        final String inu_packJson = desu.inugram.helpers.icons.IconPackHelper.getLottieJson(rawRes);
+        final long found = inu_packJson != null ? ResLottieMeta.NOT_FOUND : ResLottieMeta.find(rawRes);
         if (found != ResLottieMeta.NOT_FOUND) {
             pendingNativeInit = true;
             args.resId = rawRes;
@@ -662,17 +666,21 @@ public class RLottieDrawable extends BitmapDrawable implements Animatable, Bitma
         } else {
             isSingleChannel = false;
 
-            if (BuildConfig.DEBUG_PRIVATE_VERSION) {
+            if (inu_packJson == null && BuildConfig.DEBUG_PRIVATE_VERSION) {
                 throw new IllegalArgumentException("rawRes not found");
             }
 
-            String jsonString = readRes(rawRes);
+            String jsonString = inu_packJson != null ? inu_packJson : readRes(rawRes);
             if (TextUtils.isEmpty(jsonString)) {
                 args = null;
                 return;
             }
             args.json = jsonString;
             nativePtr = RLottieNative.createFromRawJson(jsonString, metaData, args.colorReplacement, layerColors);
+        }
+
+        if (inu_packJson == null) {
+            inu_staticLottie = desu.inugram.helpers.icons.StaticLottie.create(rawRes, metaData[0]);
         }
 
         if (isSingleChannel) {
@@ -682,6 +690,10 @@ public class RLottieDrawable extends BitmapDrawable implements Animatable, Bitma
         if (startDecode) {
             setAllowDecodeSingleFrame(true);
         }
+    }
+
+    public boolean inu_isStaticIcon() {
+        return inu_staticLottie != null && !inu_staticLottie.getFill();
     }
 
     public final void multiplySpeed(float multiplier) {
@@ -900,6 +912,10 @@ public class RLottieDrawable extends BitmapDrawable implements Animatable, Bitma
     }
 
     public final void setLayerColor(String layerName, int color) {
+        if (isSingleChannel) {
+            setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
+            return;
+        }
         newColorUpdates.put(layerName, color);
         requestRedrawColors();
     }

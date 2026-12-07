@@ -43,6 +43,8 @@ import androidx.dynamicanimation.animation.SpringForce;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import desu.inugram.helpers.dialogs.MainTabsHelper;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FeedReports;
 import org.telegram.messenger.FileLoader;
@@ -163,6 +165,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     private float searchFieldOpen;
     private ValueAnimator searchFieldAnimator;
     private int navigationBarHeight;
+    private androidx.core.view.OnApplyWindowInsetsListener inu_insetsListener;
     private ProfileActivity.Button2 saveInterestsPill;
     private ButtonWithCounterView saveInterestsButton;
     private Boolean saveInterestsPillVisible;
@@ -188,7 +191,15 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     private final FeedTelemetry.Timed timed = FeedReports.timed(currentAccount);
     private String timedLink;
     private boolean wasSelected;
+    public boolean inu_standalone;
+    private java.util.Map<TLRPC.Message, MessageObject> inu_prebuilt;
     private int lastSelectedPage = -1;
+    private final me.vkryl.android.animator.BoolAnimator inu_animatorMainTabsScrollHidden = new me.vkryl.android.animator.BoolAnimator(0, (id, factor, fraction, callee) -> {
+        if (getParentLayout() == null) return;
+        for (BaseFragment f : getParentLayout().getFragmentStack()) {
+            if (f instanceof MainTabsActivity) ((MainTabsActivity) f).inu_onTabsScrollHiddenChanged();
+        }
+    }, CubicBezierInterpolator.EASE_OUT_QUINT, 350);
 
     private static class FeedState {
         final ArrayList<Object> items = new ArrayList<>();
@@ -228,6 +239,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         if (!super.onFragmentCreate()) return false;
         getNotificationCenter().addWeakObserver(this, NotificationCenter.channelNewsUpdated);
         getNotificationCenter().addWeakObserver(this, NotificationCenter.didReceiveNewMessages);
+        getNotificationCenter().addWeakObserver(this, NotificationCenter.didUpdateReactions);
         for (int i = 0; i < reads.length; i++) reads[i] = new FeedReports.Reads(currentAccount, surface(i));
         AndroidUtilities.runOnUIThread(telemetryTick, 100);
         FeedReports.resume(currentAccount);
@@ -237,6 +249,8 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     @Override public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.channelNewsUpdated) {
             loadFeed(1, true);
+        } else if (id == NotificationCenter.didUpdateReactions) {
+            for (FeedState state : feeds) desu.inugram.helpers.news.NewsFeedHelper.applyReactions(state.items, state.albums, state.list, (Long) args[0], (Integer) args[1], (TLRPC.TL_messageReactions) args[2]);
         } else if (id == NotificationCenter.didReceiveNewMessages) {
             long dialogId = (Long) args[0];
             if ((Boolean) args[2] || (Integer) args[3] != 0 || dialogId >= 0) return;
@@ -294,7 +308,9 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         // A glass header as in Settings: the For you / Added switch in the middle, the "…" pill on the right.
         simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override public void onItemClick(int id) {
-                if (id == MODE_TOGGLE) setExpandedMode(!expandedMode);
+                if (id == -1 && inu_standalone) finishFragment();
+                else if (id == -1 && desu.inugram.InuConfig.NAVIGATION_DRAWER.getValue()) desu.inugram.helpers.dialogs.DrawerHelper.INSTANCE.toggleDrawer(getParentLayout());
+                else if (id == MODE_TOGGLE) setExpandedMode(!expandedMode);
                 else if (id == -1 && NewsAds.CONSTRUCTOR) showAdsMenu(); // [NEWS-ADS] the trial ads' constructor in the left corner
             }
         });
@@ -303,8 +319,10 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         // One button in the corner island: it shows the mode a tap switches to.
         modeToggle = menu.addItem(MODE_TOGGLE, expandedMode ? R.drawable.news_compact : R.drawable.news_expanded);
         updateModeToggle(false);
+        if (inu_standalone) simpleActionBar.setBackButtonImage(R.drawable.ic_ab_back);
+        else if (desu.inugram.InuConfig.NAVIGATION_DRAWER.getValue()) simpleActionBar.setBackButtonDrawable(desu.inugram.helpers.dialogs.DrawerHelper.createMenuDrawable());
         // [NEWS-ADS] The left corner island switches the trial ad designs.
-        if (NewsAds.CONSTRUCTOR) {
+        if (NewsAds.CONSTRUCTOR && !inu_standalone) {
             simpleActionBar.setBackButtonImage(R.drawable.msg_palette);
             simpleActionBar.setBackButtonContentDescription("Ad designs");
         }
@@ -328,7 +346,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                 return super.dispatchKeyEvent(event);
             }
         };
-        ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
+        ViewCompat.setOnApplyWindowInsetsListener(root, inu_insetsListener = (view, insets) -> {
             androidx.core.graphics.Insets system = AndroidUtilities.getDefaultWindowInsets(insets, false);
             navigationBarHeight = system.bottom;
             targetImeHeight = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
@@ -355,6 +373,8 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                 prefetch(current);
                 if (current != lastSelectedPage) {
                     lastSelectedPage = current;
+                    desu.inugram.InuConfig.NEWS_FEED_PAGE.setValue(current);
+                    inu_setMainTabsScrollHidden(false);
                     maybeRefreshOnOpen(current);
                     trackNewPostsSeen(current);
                     updateNewPostsPill(current, true);
@@ -381,6 +401,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             }
         };
         pager.setAllowDisallowInterceptTouch(false);
+        pager.setPosition(desu.inugram.InuConfig.NEWS_FEED_PAGE.getValue());
         pager.setAdapter(new ViewPagerFixed.Adapter() {
             @Override public int getItemCount() { return 2; }
             @Override public int getItemViewType(int position) { return position; }
@@ -440,6 +461,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             private final Paint fadePaint = new Paint();
             private int fadeColor, fadeHeight;
             @Override protected void onDraw(Canvas canvas) {
+                if (getBackground() != null) return;
                 int color = getThemedColor(Theme.key_windowBackgroundWhite);
                 if (fadePaint.getShader() == null || fadeColor != color || fadeHeight != getHeight()) {
                     fadeColor = color;
@@ -456,13 +478,14 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             }
         };
         headerFade.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        desu.inugram.helpers.theme.NonIslandHelper.applyClassicHeaderBackground(headerFade, null, resourceProvider, getBaseSimpleGlass());
         root.addView(headerFade, root.indexOfChild(simpleActionBar), LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 0, Gravity.TOP));
         searchField = createSearchField(context);
         // Under the header's fade, so it fades out as it scrolls beneath the tabs.
         root.addView(searchField, root.indexOfChild(headerFade), LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, DialogsActivity.SEARCH_FIELD_HEIGHT, Gravity.TOP, 7, 0, 7, 0));
         simpleActionBar.setBackground(null);
         tabs = createTabs(context);
-        simpleActionBar.addView(tabs, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL));
+        simpleActionBar.addView(tabs, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL | (desu.inugram.helpers.theme.NonIslandHelper.headers() ? Gravity.BOTTOM : 0)));
         GlassSourceColor source = saveInterestsBlurSource = new GlassSourceColor();
         source.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
         BlurredBackgroundDrawableViewFactory factory = new BlurredBackgroundDrawableViewFactory(source);
@@ -488,7 +511,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         loadCategories();
         Bulletin.addDelegate(this, new Bulletin.Delegate() {
             @Override public int getBottomOffset(int tag) {
-                return navigationBarHeight + dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS + (isInterestsButtonVisible() ? 60 : 0));
+                return navigationBarHeight + dp(inu_getMainTabsHeightWithMargins() + (isInterestsButtonVisible() ? 60 : 0));
             }
         });
         return root;
@@ -560,6 +583,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             if (item.object instanceof MessageObject) {
                 MessageObject message = (MessageObject) item.object;
                 FeedItemCell cell = view instanceof FeedItemCell ? (FeedItemCell) view : null;
+                if (cell != null && cell.inu_footer.isInReactions(x, y)) return;
                 int galleryIndex = cell != null ? cell.getGalleryIndexAt(x, y) : -1;
                 // A gallery picture opens in the viewer; a cut post shows the rest first.
                 if (galleryIndex >= 0) openGallery(page, cell, galleryIndex);
@@ -571,6 +595,8 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         }, (item, view, position, x, y) -> {
             if (view instanceof FeedAdCell) {
                 showAdMenu((FeedAdCell) view);
+            } else if (view instanceof FeedItemCell && ((FeedItemCell) view).inu_footer.isInReactions(x, y)) {
+                return false;
             } else if (item.object instanceof MessageObject && view instanceof FeedItemCell) {
                 showPostMenu(page, (FeedItemCell) view, (MessageObject) item.object, (ArrayList<MessageObject>) item.object2);
             } else {
@@ -592,6 +618,8 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             }
             @Override public void onScrolled(RecyclerView recyclerView, int dx, int dy) {
                 if (page != SEARCH) {
+                    if (!recyclerView.canScrollVertically(-1)) inu_setMainTabsScrollHidden(false);
+                    else if (recyclerView.getScrollState() != RecyclerView.SCROLL_STATE_IDLE && Math.abs(dy) > 1) inu_setMainTabsScrollHidden(dy > 0);
                     updateSearchField();
                     trackNewPostsSeen(page);
                     updateNewPostsPill(page, true);
@@ -660,6 +688,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     private void setSearching(boolean value) {
         if (searching == value) return;
         searching = value;
+        inu_setMainTabsScrollHidden(false);
         if (!value) search("");
         animateSearchField(value);
         updateNewPostsPill(0, true);
@@ -745,8 +774,9 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             if (state.refreshLayout != null) state.refreshLayout.setIndicatorTop(listTop);
         }
         updateSearchField();
-        if (headerFade != null && headerFade.getLayoutParams().height != top + dp(8)) {
-            headerFade.getLayoutParams().height = top + dp(8);
+        final int inu_fadeHeight = top + (desu.inugram.helpers.theme.NonIslandHelper.headers() ? 0 : dp(8));
+        if (headerFade != null && headerFade.getLayoutParams().height != inu_fadeHeight) {
+            headerFade.getLayoutParams().height = inu_fadeHeight;
             headerFade.requestLayout();
         }
     }
@@ -862,6 +892,12 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
 
     @Override public boolean isSupportEdgeToEdge() { return true; }
 
+    @Override
+    public WindowInsetsCompat onInsetsInternal(View view, WindowInsetsCompat windowInsets) {
+        super.onInsetsInternal(view, windowInsets);
+        return inu_insetsListener != null ? inu_insetsListener.onApplyWindowInsets(view, windowInsets) : WindowInsetsCompat.CONSUMED;
+    }
+
     @Override protected boolean useSimpleActionBar() { return true; }
 
     // The feed runs under the glass header and tab bar: a lifted post passes under their pills.
@@ -920,7 +956,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             req.offset_position = refresh ? null : state.offset;
             request = req;
         }
-        int requestId = getConnectionsManager().sendRequest(request, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+        int requestId = getConnectionsManager().sendRequest(request, (response, error) -> inu_runWithMessageObjects(response, () -> {
             if (destroyed) return;
             state.loading = false;
             if (state.refreshPending) {
@@ -1120,11 +1156,26 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         return addMessage(state, message, -1);
     }
 
+    private void inu_runWithMessageObjects(TLObject response, Runnable action) {
+        Utilities.globalQueue.postRunnable(() -> {
+            java.util.Map<TLRPC.Message, MessageObject> messageObjects = desu.inugram.helpers.news.NewsFeedHelper.buildMessageObjects(currentAccount, response);
+            AndroidUtilities.runOnUIThread(() -> {
+                inu_prebuilt = messageObjects;
+                try {
+                    action.run();
+                } finally {
+                    inu_prebuilt = null;
+                }
+            });
+        });
+    }
+
     private boolean addMessage(FeedState state, TLRPC.Message message, int index) {
         if (message == null || message instanceof TLRPC.TL_messageEmpty || message.peer_id == null) return false;
         String key = MessageObject.getDialogId(message) + ":" + message.id;
         if (!state.messageKeys.add(key)) return false;
-        MessageObject messageObject = new MessageObject(currentAccount, message, false, false);
+        MessageObject messageObject = inu_prebuilt != null ? inu_prebuilt.get(message) : null;
+        if (messageObject == null) messageObject = new MessageObject(currentAccount, message, false, false);
         if (state == feeds[SEARCH]) messageObject.setQuery(searchQuery);
         FeedTelemetry.keepLowest(state.postIds, readKey(message), message.id);
         if (message.grouped_id != 0 && addToAlbum(state, messageObject)) return true;
@@ -1213,8 +1264,20 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         updateInterestsButton(true);
     }
 
+    @Override public void inu_setMainTabsScrollHidden(boolean hidden) {
+        inu_animatorMainTabsScrollHidden.setValue(hidden && !searching && !inu_standalone && !isInterestsButtonVisible() && MainTabsHelper.isHideOnScroll(), true);
+    }
+
+    @Override public float inu_getMainTabsScrollHiddenFactor() {
+        return inu_animatorMainTabsScrollHidden.getFloatValue();
+    }
+
+    private int inu_getMainTabsHeightWithMargins() {
+        return inu_standalone ? 0 : MainTabsHelper.getMainTabsHeightWithMargins();
+    }
+
     private int getListBottomPadding(int page) {
-        int padding = navigationBarHeight + dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS + (isInterestsButtonVisible() ? 60 : 0));
+        int padding = navigationBarHeight + dp(inu_getMainTabsHeightWithMargins() + (isInterestsButtonVisible() ? 60 : 0));
         return page == SEARCH ? Math.max(padding, imeHeight) : padding;
     }
 
@@ -1225,6 +1288,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
 
     private void updateInterestsButton(boolean animated) {
         boolean visible = isInterestsButtonVisible();
+        if (visible) inu_setMainTabsScrollHidden(false);
         if (saveInterestsPill != null) {
             boolean stateChanged = saveInterestsPillVisible == null || saveInterestsPillVisible != visible;
             if (stateChanged || !animated && saveInterestsPill.getVisibility() != (visible ? View.VISIBLE : View.GONE)) {
@@ -1259,7 +1323,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             saveInterestsButton.setCount(selectedCategories.size(), animated);
             saveInterestsPill.setContentDescription(getString(R.string.NewsSaveInterests) + ", " + selectedCategories.size());
             FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) saveInterestsPill.getLayoutParams();
-            params.bottomMargin = navigationBarHeight + dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS);
+            params.bottomMargin = navigationBarHeight + dp(inu_getMainTabsHeightWithMargins());
             saveInterestsPill.setLayoutParams(params);
         }
         for (int i = 0; i < feeds.length; i++) {
@@ -1485,6 +1549,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         if (searchRunnable != null) AndroidUtilities.cancelRunOnUIThread(searchRunnable);
         getNotificationCenter().removeObserver(this, NotificationCenter.channelNewsUpdated);
         getNotificationCenter().removeObserver(this, NotificationCenter.didReceiveNewMessages);
+        getNotificationCenter().removeObserver(this, NotificationCenter.didUpdateReactions);
         Bulletin.removeDelegate(this);
         super.onFragmentDestroy();
         for (FeedState state : feeds) {
@@ -1540,7 +1605,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         int[] location = new int[2];
         fragmentView.getLocationInWindow(location);
         int insetTop = location[1] + getHeaderHeight();
-        int insetBottom = fragmentView.getRootView().getHeight() - location[1] - fragmentView.getHeight() + navigationBarHeight + dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS);
+        int insetBottom = fragmentView.getRootView().getHeight() - location[1] - fragmentView.getHeight() + navigationBarHeight + dp(inu_getMainTabsHeightWithMargins());
         int available = fragmentView.getRootView().getHeight() - insetTop - insetBottom;
         int width = cell.getWidth(), height = cell.getHeight();
         float scale = Math.min((width - dp(16)) / (float) width, (available - menuHeight - dp(16)) / (float) height); // [NEWS-PREVIEW] the most of the screen: 8dp margins
@@ -1987,7 +2052,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         int[] location = new int[2];
         fragmentView.getLocationInWindow(location);
         int insetTop = location[1] + getHeaderHeight();
-        int insetBottom = fragmentView.getRootView().getHeight() - location[1] - fragmentView.getHeight() + navigationBarHeight + dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS);
+        int insetBottom = fragmentView.getRootView().getHeight() - location[1] - fragmentView.getHeight() + navigationBarHeight + dp(inu_getMainTabsHeightWithMargins());
         int available = fragmentView.getRootView().getHeight() - insetTop - insetBottom;
         int width = cell.getWidth(), height = cell.getHeight();
         float scale = Math.min((width - dp(16)) / (float) width, (available - menuHeight - dp(16)) / (float) height); // [NEWS-PREVIEW] the most of the screen: 8dp margins
@@ -2049,7 +2114,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
 
     /** The main tab bar steps aside while a preview stands over the blur, as the chat list's does. */
     private void setMainTabsVisible(boolean visible) {
-        if (getParentLayout() == null) return;
+        if (getParentLayout() == null || inu_standalone) return;
         for (BaseFragment f : getParentLayout().getFragmentStack()) {
             if (f instanceof MainTabsActivity) ((MainTabsActivity) f).setTabsVisibleByTab(visible);
         }
@@ -2323,8 +2388,8 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     private void telemetryTick() {
         MainTabsActivity tabs = null;
         if (getParentLayout() != null) for (BaseFragment f : getParentLayout().getFragmentStack()) if (f instanceof MainTabsActivity) tabs = (MainTabsActivity) f;
-        boolean selected = tabs != null && tabs.getCurrentVisibleFragment() == this;
-        boolean visible = FeedReports.isVisible(tabs) && !FeedReports.hasDialog(this), active = selected && visible; // News's own dialogs too
+        boolean selected = inu_standalone || tabs != null && tabs.getCurrentVisibleFragment() == this;
+        boolean visible = FeedReports.isVisible(inu_standalone ? this : tabs) && !FeedReports.hasDialog(this), active = selected && visible; // News's own dialogs too
         boolean viewer = PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible();
         timed.tick(visible, active, viewer, FeedReports.top(this));
         if (!selected && wasSelected) timed.end();
@@ -2552,6 +2617,15 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             links.copyMono(message, span);
         }
 
+        @Override public void inu_onReaction(FeedItemCell cell, MessageObject message, TLRPC.ReactionCount reaction, boolean longpress) {
+            if (longpress || isRowMorphing(page, cell.getMessage())) return;
+            if (!desu.inugram.helpers.news.NewsFeedHelper.sendReaction(NewsActivity.this, cell, message, reaction)) openMessage(page, cell.getMessage());
+        }
+
+        @Override public void inu_onComments(FeedItemCell cell, MessageObject message) {
+            desu.inugram.helpers.news.NewsFeedHelper.openComments(NewsActivity.this, cell, message);
+        }
+
         @Override public void onLinkLongPress(LinkSpanDrawable.LinksTextView body, MessageObject message, ArrayList<MessageObject> album, ClickableSpan span) {
             if (isRowMorphing(page, message)) return;
             links.onLongClick(body, message, album, span);
@@ -2597,7 +2671,11 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
 
         // The gallery scrolls sideways; touching it must not light the row up.
         @Override protected boolean canHighlightChildAt(View child, float x, float y) {
-            return !(child instanceof FeedItemCell && ((FeedItemCell) child).isInGallery(x, y)) && super.canHighlightChildAt(child, x, y);
+            if (child instanceof FeedItemCell) {
+                FeedItemCell cell = (FeedItemCell) child;
+                if (cell.isCut() || cell.isInGallery(x, y) || cell.inu_footer.isInReactions(x, y) || cell.inu_isTextActionAt(x, y)) return false;
+            }
+            return super.canHighlightChildAt(child, x, y);
         }
 
         @Override public void onChildAttachedToWindow(View child) {
@@ -2852,7 +2930,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
 
     /** As far under the header's buttons as the chat list's pill is under its header row. */
     private int getSearchFieldTop() {
-        return getHeaderHeight() - dp(9);
+        return getHeaderHeight() - (desu.inugram.helpers.theme.NonIslandHelper.headers() ? 0 : dp(9));
     }
 
     /** Distance the page's list has scrolled from its top, up to the pill's height. */
@@ -2926,7 +3004,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
      * 6.666dp inset, 7dp vertical padding), hugging its two tabs. Its indicator follows the pager while swiping.
      */
     private FilterTabsView createTabs(Context context) {
-        FilterTabsView view = new FilterTabsView(context, resourceProvider) {
+        FilterTabsView view = new FilterTabsView(context, resourceProvider, false, desu.inugram.helpers.theme.NonIslandHelper.headers()) {
             @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
                 int width = 2 * dp(23.5f - 12) + getPaddingLeft() + getPaddingRight(), tabs = 0;
                 for (int i = 0; i < getTabsCount(); i++) tabs += getTab(i).getWidth(false) + dp(24);
@@ -2941,11 +3019,15 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                 return super.onInterceptTouchEvent(ev);
             }
         };
+        if (desu.inugram.helpers.theme.NonIslandHelper.headers()) {
+            view.inu_setTabsHeight(desu.inugram.helpers.theme.NonIslandHelper.FOLDERS_BAR_HEIGHT_DP);
+        } else {
         view.setBlurredBackground(getBaseSimpleGlass().factory.create(view)
             .setColorProvider(BlurredBackgroundProviderImpl.topPanelTabs(resourceProvider))
             .setRadius(dp(18))
             .setPadding(dp(6.666f)));
         view.setPadding(0, dp(7), 0, dp(7));
+        }
         view.setDelegate(new FilterTabsView.FilterTabsViewDelegate() {
             @Override public void onPageSelected(FilterTabsView.Tab tab, boolean forward) {
                 if (pager != null) pager.scrollToPosition(tab.id);
@@ -2972,7 +3054,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         view.addTab(0, 0, getString(R.string.NewsForYou), false, false, false);
         view.addTab(1, 1, getString(R.string.Added), false, false, false);
         view.finishAddingTabs(false);
-        view.selectTabWithId(0, 1f);
+        view.selectTabWithId(desu.inugram.InuConfig.NEWS_FEED_PAGE.getValue(), 1f);
         return view;
     }
 
@@ -3041,9 +3123,11 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                 if (!cache.users.isEmpty()) getMessagesController().putUsers(cache.users, true);
                 if (!cache.chats.isEmpty()) getMessagesController().putChats(cache.chats, true);
                 if (state.items.isEmpty() && !cache.messages.isEmpty()) {
+                    inu_prebuilt = cache.inu_messageObjects;
                     for (TLRPC.Message message : cache.messages) {
                         addMessage(state, message);
                     }
+                    inu_prebuilt = null;
                     state.offset = cache.offset;
                     state.readPosition = cache.readPosition;
                     state.loaded = true;
@@ -3116,7 +3200,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             req.offset_position = null;
             request = req;
         }
-        int requestId = getConnectionsManager().sendRequest(request, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+        int requestId = getConnectionsManager().sendRequest(request, (response, error) -> inu_runWithMessageObjects(response, () -> {
             if (destroyed) return;
             state.openRefreshInFlight = false;
             if (state.loading && state.refreshing) return;

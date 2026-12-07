@@ -904,6 +904,14 @@ public class ThemeColors {
         defaultColors[key_code_number] = 0xFF327FE5;
         defaultColors[key_code_comment] = 0x80000000;
         defaultColors[key_code_function] = 0xFFF28C39;
+        defaultColors[key_inu_code_out_keyword] = defaultColors[key_code_keyword];
+        defaultColors[key_inu_code_out_operator] = defaultColors[key_code_operator];
+        defaultColors[key_inu_code_out_constant] = defaultColors[key_code_constant];
+        defaultColors[key_inu_code_out_string] = defaultColors[key_code_string];
+        defaultColors[key_inu_code_out_number] = defaultColors[key_code_number];
+        defaultColors[key_inu_code_out_comment] = defaultColors[key_code_comment];
+        defaultColors[key_inu_code_out_function] = defaultColors[key_code_function];
+        defaultColors[key_inu_dialogsBackground] = defaultColors[key_windowBackgroundWhite];
 
         defaultColors[key_iv_background] = 0xFFFFFFFF;
         defaultColors[key_iv_backgroundGray] = 0xfff0f0f0;
@@ -1777,6 +1785,14 @@ public class ThemeColors {
         colorKeysMap.put(key_code_number, "code_number");
         colorKeysMap.put(key_code_comment, "code_comment");
         colorKeysMap.put(key_code_function, "code_function");
+        colorKeysMap.put(key_inu_code_out_keyword, "inu_code_out_keyword");
+        colorKeysMap.put(key_inu_code_out_operator, "inu_code_out_operator");
+        colorKeysMap.put(key_inu_code_out_constant, "inu_code_out_constant");
+        colorKeysMap.put(key_inu_code_out_string, "inu_code_out_string");
+        colorKeysMap.put(key_inu_code_out_number, "inu_code_out_number");
+        colorKeysMap.put(key_inu_code_out_comment, "inu_code_out_comment");
+        colorKeysMap.put(key_inu_code_out_function, "inu_code_out_function");
+        colorKeysMap.put(key_inu_dialogsBackground, "inu_dialogsBackground");
         colorKeysMap.put(key_iv_background, "iv_background");
         colorKeysMap.put(key_iv_backgroundGray, "iv_backgroundGray");
         colorKeysMap.put(key_iv_navigationBackground, "iv_navigationBackground");

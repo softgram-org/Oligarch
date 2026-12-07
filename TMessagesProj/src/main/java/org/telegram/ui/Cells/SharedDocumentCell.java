@@ -268,7 +268,9 @@ public class SharedDocumentCell extends FrameLayout implements Theme.Colorable, 
         }
         needDivider = divider;
         if (resId == 0) {
-            placeholderImageView.setImageResource(AndroidUtilities.getThumbForNameOrMime(text, type, false));
+            int thumbResId = AndroidUtilities.getThumbForNameOrMime(text, type, false);
+            placeholderImageView.setImageResource(thumbResId);
+            extTextView.setTextColor(desu.inugram.helpers.theme.MonetHelper.getFileThumbTextColor(getThemedColor(Theme.key_files_iconText), thumbResId));
             placeholderImageView.setVisibility(VISIBLE);
         } else {
             placeholderImageView.setVisibility(INVISIBLE);
@@ -299,7 +301,7 @@ public class SharedDocumentCell extends FrameLayout implements Theme.Colorable, 
                     iconKey = Theme.key_files_folderIcon;
                 }
                 Theme.setCombinedDrawableColor(drawable, getThemedColor(backKey), false);
-                Theme.setCombinedDrawableColor(drawable, getThemedColor(iconKey), true);
+                Theme.setCombinedDrawableColor(drawable, desu.inugram.helpers.theme.MonetHelper.getFileIconColor(getThemedColor(iconKey), getThemedColor(backKey)), true);
                 thumbImageView.setImageDrawable(drawable);
             }
             thumbImageView.setVisibility(VISIBLE);
@@ -386,6 +388,11 @@ public class SharedDocumentCell extends FrameLayout implements Theme.Colorable, 
     }
 
     public void setDocument(MessageObject messageObject, boolean divider) {
+        if (messageObject != null && currentAccount != messageObject.currentAccount) {
+            DownloadController.getInstance(currentAccount).removeLoadingFileObserver(this);
+            currentAccount = messageObject.currentAccount;
+            TAG = DownloadController.getInstance(currentAccount).generateObserverTag();
+        }
         boolean animated = message != null && messageObject != null && message.getId() != messageObject.getId();
         needDivider = divider;
         message = messageObject;
@@ -444,7 +451,9 @@ public class SharedDocumentCell extends FrameLayout implements Theme.Colorable, 
 
             placeholderImageView.setVisibility(VISIBLE);
             extTextView.setVisibility(VISIBLE);
-            placeholderImageView.setImageResource(AndroidUtilities.getThumbForNameOrMime(fileName, document.mime_type, false));
+            int thumbResId = AndroidUtilities.getThumbForNameOrMime(fileName, document.mime_type, false);
+            placeholderImageView.setImageResource(thumbResId);
+            extTextView.setTextColor(desu.inugram.helpers.theme.MonetHelper.getFileThumbTextColor(getThemedColor(Theme.key_files_iconText), thumbResId));
             extTextView.setText((idx = fileName.lastIndexOf('.')) == -1 ? "" : fileName.substring(idx + 1).toLowerCase());
             TLRPC.PhotoSize bigthumb = FileLoader.getClosestPhotoSizeWithSize(document.thumbs, 320);
             TLRPC.PhotoSize thumb = FileLoader.getClosestPhotoSizeWithSize(document.thumbs, 40);

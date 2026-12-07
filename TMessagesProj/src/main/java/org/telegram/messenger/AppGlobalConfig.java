@@ -198,7 +198,28 @@ public class AppGlobalConfig {
     public final ConfigStringSet botAllowedSuffixes = ConfigStringSet.builder().name("bot_allowed_suffixes").defaultValue(Collections.singleton("bot")).build(registry);
 
     /** The built-in wallet: switched off by leaving the key out, so an absent key is the default. */
-    public final ConfigBoolean walletAvailable = ConfigBoolean.builder().name("wallet_available").defaultValue(BuildVars.DEBUG_VERSION).ifAbsent(AbsentPolicy.RESET_TO_DEFAULT).build(registry);
+    public final ConfigBoolean inu_walletAvailableUnfiltered = ConfigBoolean.builder().name("wallet_available").defaultValue(BuildVars.DEBUG_VERSION).ifAbsent(AbsentPolicy.RESET_TO_DEFAULT).build(registry);
+    public final ConfigBoolean walletAvailable = new ConfigBoolean() {
+        @Override
+        public boolean get() {
+            return !desu.inugram.helpers.security.ParanoiaHelper.shouldHideWallet();
+        }
+
+        @Override
+        public String key() {
+            return inu_walletAvailableUnfiltered.key();
+        }
+
+        @Override
+        public void addListener(Runnable listener) {
+            inu_walletAvailableUnfiltered.addListener(listener);
+        }
+
+        @Override
+        public void removeListener(Runnable listener) {
+            inu_walletAvailableUnfiltered.removeListener(listener);
+        }
+    };
     public final ConfigBoolean walletPaidMessageRecipientMessageAmountCheck = ConfigBoolean.builder().name("wallet_paid_message_recipient_message_amount_check").defaultValue(true).build(registry);
     public final ConfigLong walletTransferMinNanos = ConfigLong.builder().name("wallet_transfer_min_nanos").defaultValue(100_000_000).range(0, Long.MAX_VALUE).build(registry);
     public final ConfigLong walletGaslessMinNanos = ConfigLong.builder().name("wallet_gasless_min_nanos").defaultValue(100_000_000).range(0, Long.MAX_VALUE).build(registry);

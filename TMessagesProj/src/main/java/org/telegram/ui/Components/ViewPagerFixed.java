@@ -1636,6 +1636,25 @@ public class ViewPagerFixed extends FrameLayout {
         ValueAnimator tabsAnimator;
         private float animationValue;
 
+        public boolean inu_md3Tabs;
+        public desu.inugram.ui.TabsPillDrawer inu_pill;
+
+        @Override
+        protected void dispatchDraw(Canvas canvas) {
+            if (inu_pill == null) {
+                super.dispatchDraw(canvas);
+                return;
+            }
+            inu_pill.drawBackgroundAndClip(canvas, Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
+            super.dispatchDraw(canvas);
+            canvas.restore();
+        }
+
+        public void inu_applyMd3Style() {
+            inu_md3Tabs = true;
+            desu.inugram.helpers.theme.NonIslandHelper.applyMd3TabsStyle(selectorDrawable, listView, Theme.getColor(selectorColorKey, resourcesProvider));
+        }
+
         public TabsView(Context context, boolean hasStableIds, int tabsSelectorType, Theme.ResourcesProvider resourcesProvider) {
             super(context);
             this.resourcesProvider = resourcesProvider;
@@ -2086,7 +2105,15 @@ public class ViewPagerFixed extends FrameLayout {
                             indicatorX = (int) AndroidUtilities.lerp(lastDrawnIndicatorX, indicatorX, indicatorProgress2);
                             indicatorWidth = (int) AndroidUtilities.lerp(lastDrawnIndicatorW, indicatorWidth, indicatorProgress2);
                         }
-                        if (selectorType == SELECTOR_TYPE_BUBBLE_STYLE) {
+                        if (inu_pill != null) {
+                            inu_pill.updateSelector(selectorDrawable, indicatorX + indicatorWidth / 2f, indicatorWidth / 2f + dp(tabMarginDp) - dp(4), Math.max(dp(24), indicatorWidth) / 2f,
+                                Theme.multAlpha(Theme.getColor(activeTextColorKey, resourcesProvider), .15f),
+                                Theme.getColor(tabLineColorKey, resourcesProvider));
+                            selectorDrawable.draw(canvas);
+                        } else if (inu_md3Tabs) {
+                            desu.inugram.helpers.theme.NonIslandHelper.setMd3TabIndicatorBounds(selectorDrawable, indicatorX, indicatorWidth, height, hideProgress);
+                            selectorDrawable.draw(canvas);
+                        } else if (selectorType == SELECTOR_TYPE_BUBBLE_STYLE) {
                             final float TAB_INTERNAL_PADDING = 12.5f;
                             final float add = additionalTabWidth / 2f;
                             final int y = height / 2 - dp(14);
@@ -2112,7 +2139,7 @@ public class ViewPagerFixed extends FrameLayout {
             if (!tabs.isEmpty()) {
                 int width = MeasureSpec.getSize(widthMeasureSpec) - dp(7) - dp(7);
                 int prevWidth = additionalTabWidth;
-                if (tabs.size() == 1 || selectorType == 9 || selectorType == 10) {
+                if (tabs.size() == 1 || selectorType == 9 || selectorType == 10 || inu_pill != null) {
                     additionalTabWidth = 0;
                 } else {
                     additionalTabWidth = allTabsWidth < width ? (width - allTabsWidth) / tabs.size() : 0;
@@ -2293,7 +2320,9 @@ public class ViewPagerFixed extends FrameLayout {
                 TLRPC.TL_messages_updateDialogFiltersOrder req = new TLRPC.TL_messages_updateDialogFiltersOrder();
                 ArrayList<MessagesController.DialogFilter> filters = MessagesController.getInstance(UserConfig.selectedAccount).dialogFilters;
                 for (int a = 0, N = filters.size(); a < N; a++) {
-                    MessagesController.DialogFilter filter = filters.get(a);
+                    if (desu.inugram.helpers.dialogs.LocalFoldersHelper.isLocal(filters.get(a).id)) {
+                        continue;
+                    }
                     req.order.add(filters.get(a).id);
                 }
                 ConnectionsManager.getInstance(UserConfig.selectedAccount).sendRequest(req, (response, error) -> {

@@ -14,17 +14,27 @@ import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.Theme;
+import desu.inugram.helpers.theme.NonIslandHelper;
 import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundProvider;
 import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundProviderBuilder;
 
 public class BlurredBackgroundProviderImpl {
     public static BlurredBackgroundProvider mainTabs(Theme.ResourcesProvider resourcesProvider) {
+        return inu_mainTabs(resourcesProvider, false);
+    }
+
+    public static BlurredBackgroundProvider inu_mainTabs(Theme.ResourcesProvider resourcesProvider, boolean adjustTransparency) {
         return new BlurredBackgroundProviderBuilder(resourcesProvider)
             .setBackgroundColor((r, isDark) -> {
                 final float alpha = LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.85f : 0.76f;
                 final int colorBg = Theme.getColor(Theme.key_windowBackgroundWhite, r);
                 final int colorTarget = Theme.getColor(Theme.key_glass_targetMainTabs, r);
-                return solveSrcColor(colorBg, colorTarget, alpha);
+                final int color = solveSrcColor(colorBg, colorTarget, alpha);
+                if (!adjustTransparency) return color;
+                final int transparency = Utilities.clamp(
+                        desu.inugram.InuConfig.IOS_BOTTOM_BAR_TRANSPARENCY.getValue(),
+                        desu.inugram.InuConfig.IOS_BOTTOM_BAR_MAX_TRANSPARENCY, 0);
+                return Theme.multAlpha(color, 1f - transparency / 100f);
             })
             .setStrokeColorTop(0x11000000, 0x06FFFFFF)
             .setStrokeColorBottom(0x20000000, 0x11FFFFFF)
@@ -80,6 +90,10 @@ public class BlurredBackgroundProviderImpl {
     public static BlurredBackgroundProvider emojiViewButton(Theme.ResourcesProvider resourcesProvider) {
         return new BlurredBackgroundProviderBuilder(resourcesProvider)
                 .setBackgroundColor((r, isDark) -> {
+                    if (!LiteMode.isEnabled(LiteMode.FLAG_CHAT_BLUR)) {
+                        return ColorUtils.setAlphaComponent(Theme.getColor(Theme.key_windowBackgroundWhite, r), 255);
+                    }
+
                     final float alpha = LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.85f : 0.76f;
                     final int colorBg = Theme.getColor(Theme.key_windowBackgroundWhite, r);
                     return Theme.multAlpha(colorBg, alpha);
@@ -112,8 +126,15 @@ public class BlurredBackgroundProviderImpl {
     }
 
     public static BlurredBackgroundProvider messageMenuBackground(Theme.ResourcesProvider resourcesProvider) {
+        return inu_messageMenuBackground(resourcesProvider, false);
+    }
+
+    public static BlurredBackgroundProvider inu_messageMenuBackground(Theme.ResourcesProvider resourcesProvider, boolean dense) {
         return new BlurredBackgroundProviderBuilder(resourcesProvider)
                 .setBackgroundColor((r, isDark) -> {
+                    if (dense && LiteMode.isEnabled(LiteMode.FLAG_CHAT_BLUR)) {
+                        return Theme.multAlpha(Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground, r), isDark ? 0.94f : 0.92f);
+                    }
                     if (!LiteMode.isEnabled(LiteMode.FLAG_CHAT_BLUR)) {
                         return Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground);
                     }
@@ -185,7 +206,7 @@ public class BlurredBackgroundProviderImpl {
 
     public static BlurredBackgroundProvider topPanelChatActivity(Theme.ResourcesProvider resourcesProvider) {
         // compact mode's glass follows the design: no white outline, a soft shadow and a tight one as its outline
-        return new BlurredBackgroundProviderBuilder(resourcesProvider) {
+        BlurredBackgroundProviderBuilder b = new BlurredBackgroundProviderBuilder(resourcesProvider) {
                 @Override
                 public int getStrokeColorTop() {
                     return compactGlassStroke(super.getStrokeColorTop(), resourcesProvider);
@@ -235,13 +256,15 @@ public class BlurredBackgroundProviderImpl {
                     final float alpha = LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.85f : 0.76f;
                     final int colorBg = Theme.getColor(Theme.key_chat_topPanelBackground, r);
                     return Theme.multAlpha(colorBg, alpha);
-                })
-                .setStrokeColorTop(0xFFFFFFFF, 0x20FFFFFF)
+                });
+        if (!NonIslandHelper.chatElements()) {
+            b.setStrokeColorTop(0xFFFFFFFF, 0x20FFFFFF)
                 .setStrokeColorBottom(0xFFFFFFFF, 0x14FFFFFF)
                 .setShadowColor(0x20000000, 0)
                 //.setShadowLayer(dpf2(10 / 3f), 0, dpf2(2 / 3f))
-                .setStrokeWidth(dpf2(0.55f), dpf2(0.55f))
-                .build();
+                .setStrokeWidth(dpf2(0.55f), dpf2(0.55f));
+        }
+        return b.build();
     }
 
     // with the design's outline there is no white highlight on the glass
@@ -301,6 +324,10 @@ public class BlurredBackgroundProviderImpl {
     public static BlurredBackgroundProvider topPanelChatActivitySearchListBg(Theme.ResourcesProvider resourcesProvider) {
         return new BlurredBackgroundProviderBuilder(resourcesProvider)
                 .setBackgroundColor((r, isDark) -> {
+                    if (!checkBlurEnabled(resourcesProvider)) {
+                        return ColorUtils.setAlphaComponent(Theme.getColor(Theme.key_windowBackgroundWhite, r), 255);
+                    }
+
                     final float alpha = 0.7f;
                     final int colorBg = Theme.getColor(Theme.key_windowBackgroundWhite, r);
                     return Theme.multAlpha(colorBg, alpha);

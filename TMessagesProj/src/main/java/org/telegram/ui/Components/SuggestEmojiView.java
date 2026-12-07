@@ -15,7 +15,7 @@ import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextWatcher;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -587,6 +587,9 @@ public class SuggestEmojiView extends FrameLayout implements NotificationCenter.
                         keywordResults = null;
                         clear = true;
                         forceClose();
+                        if (adapter != null) {
+                            adapter.notifyDataSetChanged();
+                        }
                     }
                 }, SharedConfig.suggestAnimatedEmoji && UserConfig.getInstance(currentAccount).isPremium());
 //            };
@@ -825,7 +828,9 @@ public class SuggestEmojiView extends FrameLayout implements NotificationCenter.
         if (listView.getPaddingLeft() != listViewPaddingLeft) {
             int dx = listView.getPaddingLeft() - listViewPaddingLeft;
             listView.setPadding(listViewPaddingLeft, 0, 0, 0);
-            listView.scrollBy(dx, 0);
+            if (!listView.hasPendingAdapterUpdates()) {
+                listView.scrollBy(dx, 0);
+            }
         }
         int listViewPaddingLeftI = (int) Math.max(arrowX - Math.max(width / 4f, Math.min(width / 2f, AndroidUtilities.dp(66))) - listView.getLeft(), 0);
         listView.setTranslationX(listViewPaddingLeftI - listViewPaddingLeft);

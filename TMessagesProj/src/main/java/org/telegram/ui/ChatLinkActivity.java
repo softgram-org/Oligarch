@@ -993,6 +993,7 @@ public class ChatLinkActivity extends BaseFragment implements NotificationCenter
                             return true;
                         }
                     };
+                    desu.inugram.helpers.theme.M3SectionsHelper.setupOwnSections(joinToSendSettings, joinToSendSettings);
                     break;
                 case 3:
                 default:

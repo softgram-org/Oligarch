@@ -1881,8 +1881,10 @@ public class VoIPFragment implements
                         }, false);
                     }
 
-                    rateCallLayout.setVisibility(View.VISIBLE);
-                    rateCallLayout.show(count -> selectedRating = count);
+                    if (!desu.inugram.InuConfig.DISABLE_CALL_RATING.getValue()) {
+                        rateCallLayout.setVisibility(View.VISIBLE);
+                        rateCallLayout.show(count -> selectedRating = count);
+                    }
                     if (emojiExpanded) {
                         emojiExpanded = false;
                         hideEmojiLayout.animate().alpha(0f).scaleY(0.3f).scaleX(0.3f).setDuration(250).setInterpolator(CubicBezierInterpolator.DEFAULT).setListener(new HideViewAfterAnimation(hideEmojiLayout)).start();
@@ -2752,7 +2754,7 @@ public class VoIPFragment implements
         final int icon;
         if (service.isBluetoothOn()) {
             icon = R.drawable.calls_bluetooth;
-        } else if (VoipAudioManager.get().isSpeakerphoneOn()) {
+        } else if (desu.inugram.helpers.CallAudioHelper.isActive() ? service.isSpeakerphoneOn() : VoipAudioManager.get().isSpeakerphoneOn()) {
             icon = R.drawable.calls_speaker;
         } else {
             if (service.isHeadsetPlugged()) {
@@ -2776,7 +2778,7 @@ public class VoIPFragment implements
         if (service.isBluetoothOn()) {
             selectedSpeaker = 2;
             bottomButton.setType(VoIpSwitchLayout.Type.BLUETOOTH, false);
-        } else if (vam.isSpeakerphoneOn()) {
+        } else if (desu.inugram.helpers.CallAudioHelper.isActive() ? service.isSpeakerphoneOn() : vam.isSpeakerphoneOn()) {
             selectedSpeaker = 0;
             bottomButton.setType(VoIpSwitchLayout.Type.SPEAKER, true);
         } else {

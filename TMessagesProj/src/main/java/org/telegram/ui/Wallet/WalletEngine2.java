@@ -1,5 +1,6 @@
 package org.telegram.ui.Wallet;
 
+import desu.inugram.helpers.wallet.WalletKeyHelper;
 import androidx.annotation.Keep;
 import androidx.annotation.Nullable;
 import android.util.Base64;
@@ -26,6 +27,7 @@ import org.telegram.ui.Wallet.GramWallet.SecretPhrase;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.BuildVars;
+import org.telegram.messenger.DispatchQueue;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.Utilities;
@@ -100,6 +102,11 @@ public class WalletEngine2 implements AutoCloseable {
         if (secretPhrase == null || secretPhrase.isEmpty()) {
             throw new IllegalArgumentException("Recovery phrase is required");
         }
+        if (WalletKeyHelper.isPrivateKey(secretPhrase)) {
+            try (SecretPhrase anchor = secretPhrase.firstWords(1)) {
+                return secretPhraseToPublicKey(anchor);
+            }
+        }
         int count = secretPhrase.wordCount();
         if (count != 12 && count != 24) {
             throw new IllegalArgumentException("Recovery phrase must contain 12 or 24 words");
@@ -107,6 +114,59 @@ public class WalletEngine2 implements AutoCloseable {
         try (SecretPhrase anchor = secretPhrase.firstWords(12)) {
             return secretPhraseToPublicKey(anchor);
         }
+    }
+
+    private static class InuRecovery {
+        static final DispatchQueue queue = new DispatchQueue("InuWalletRecovery");
+    }
+
+    public static Runnable inu_recoverWalletSecret(int currentAccount, String address, SecretPhrase words, Utilities.Callback2<SecretPhrase, String> onResult) {
+        final byte[] publicKey;
+        try {
+            publicKey = secretPhraseToPublicKey(words);
+        } catch (RuntimeException e) {
+            AndroidUtilities.runOnUIThread(() -> onResult.run(null, "INU_RECOVER_INVALID"));
+            return null;
+        }
+        final byte[] phrase = words.copyBytes();
+        final AtomicBoolean cancelled = new AtomicBoolean();
+        InuRecovery.queue.postRunnable(() -> {
+            if (cancelled.get()) {
+                Arrays.fill(phrase, (byte) 0);
+                return;
+            }
+            final HttpTransport transport = new HttpTransport(currentAccount);
+            long handle = 0;
+            SecretPhrase secret = null;
+            String error = null;
+            try {
+                handle = nativeCreate(currentAccount, address, publicKey, transport,
+                    ApplicationLoader.applicationContext.getCacheDir().getAbsolutePath() + "/inu-wallet-recovery");
+                final byte[] bytes = nativeInuRecoverWalletSecret(handle, phrase);
+                if (bytes == null) throw new IllegalStateException("INU_RECOVER_NOT_FOUND");
+                try {
+                    secret = new SecretPhrase(bytes);
+                } finally {
+                    Arrays.fill(bytes, (byte) 0);
+                }
+            } catch (RuntimeException e) {
+                error = errorMessage(e);
+            } finally {
+                Arrays.fill(phrase, (byte) 0);
+                if (handle != 0) nativeClose(handle);
+                transport.close();
+            }
+            final SecretPhrase result = secret;
+            final String failure = error;
+            AndroidUtilities.runOnUIThread(() -> {
+                try {
+                    onResult.run(result, failure);
+                } finally {
+                    if (result != null) result.close();
+                }
+            });
+        });
+        return () -> cancelled.set(true);
     }
 
     /**
@@ -1377,6 +1437,7 @@ public class WalletEngine2 implements AutoCloseable {
         });
     }
 
+    private static native byte[] nativeInuRecoverWalletSecret(long handle, byte[] phrase);
     private static native long nativeCreate(int currentAccount, String address, byte[] publicKey, HttpTransport transport, String journalDirectory);
     private static native TL_wallet.walletTransaction nativeEmulateSend(long handle, String address, long amount, byte[] comment, boolean comment_encrypted);
     private static native byte[] nativeDecryptComment(long handle, byte[] phrase, String sender, String body);

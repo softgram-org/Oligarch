@@ -132,7 +132,12 @@ public class ChatMessagesMetadataController {
             MessageObject messageObject = visibleObjects.get(i);
             req.id.add(messageObject.getId());
         }
+        final long inu_pollStart = System.currentTimeMillis();
+        final int[] inu_reqId = new int[1];
         int reqId = chatActivity.getConnectionsManager().sendRequest(req, (response, error) -> {
+            if (desu.inugram.helpers.chat.ReactionDebugHelper.isEnabled()) {
+                FileLog.d("InuRx poll result req=" + inu_reqId[0] + " did=" + dialogId + " error=" + (error == null ? null : error.text) + " took=" + (System.currentTimeMillis() - inu_pollStart));
+            }
             if (error == null) {
                 TLRPC.Updates updates = (TLRPC.Updates) response;
                 for (int i = 0; i < updates.updates.size(); i++) {
@@ -143,6 +148,10 @@ public class ChatMessagesMetadataController {
                 chatActivity.getMessagesController().processUpdates(updates, false);
             }
         });
+        inu_reqId[0] = reqId;
+        if (desu.inugram.helpers.chat.ReactionDebugHelper.isEnabled()) {
+            FileLog.d("InuRx poll request req=" + reqId + " did=" + dialogId + " mids=" + req.id);
+        }
         reactionsRequests.add(reqId);
         if (reactionsRequests.size() > 5) {
             chatActivity.getConnectionsManager().cancelRequest(reactionsRequests.remove(0), true);
@@ -168,6 +177,16 @@ public class ChatMessagesMetadataController {
         if (extendedMediaRequests.size() > 10) {
             chatActivity.getConnectionsManager().cancelRequest(extendedMediaRequests.remove(0), false);
         }
+    }
+
+    public void cancelReactionsRequests() {
+        if (desu.inugram.helpers.chat.ReactionDebugHelper.isEnabled()) {
+            FileLog.d("InuRx poll cancel reqs=" + reactionsRequests);
+        }
+        for (int i = 0; i < reactionsRequests.size(); i++) {
+            chatActivity.getConnectionsManager().cancelRequest(reactionsRequests.get(i), true);
+        }
+        reactionsRequests.clear();
     }
 
     public void onFragmentDestroy() {

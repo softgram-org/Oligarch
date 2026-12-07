@@ -74,6 +74,9 @@ public class VideoEditedInfo {
     public MediaController.CropState cropState;
     public boolean isPhoto;
     public boolean isStory;
+    public boolean inu_originalQuality;
+    public boolean inu_originalQualityNeedsConvert;
+    public boolean inu_preferHevc;
     public StoryEntry.HDRInfo hdrInfo;
 
     public CollageLayout collage;
@@ -444,7 +447,7 @@ public class VideoEditedInfo {
 
     public String getString() {
         String filters;
-        if (avatarStartTime != -1 || filterState != null || paintPath != null || blurPath != null || mediaEntities != null && !mediaEntities.isEmpty() || cropState != null) {
+        if (avatarStartTime != -1 || filterState != null || paintPath != null || blurPath != null || mediaEntities != null && !mediaEntities.isEmpty() || cropState != null || inu_originalQuality) {
             int len = 10;
             if (filterState != null) {
                 len += 160;
@@ -566,6 +569,10 @@ public class VideoEditedInfo {
             } else {
                 serializedData.writeInt32(TLRPC.TL_null.constructor);
             }
+            // fork flags go past the stock v11 fields without claiming a new version: stock parsers ignore trailing bytes
+            serializedData.writeBool(inu_originalQuality);
+            serializedData.writeBool(inu_originalQualityNeedsConvert);
+            serializedData.writeBool(inu_preferHevc);
             filters = Utilities.bytesToHex(serializedData.toByteArray());
             serializedData.cleanup();
         } else {
@@ -715,6 +722,10 @@ public class VideoEditedInfo {
                                 }
                             }
                         }
+                        // absent in stock-written blobs — readBool(false) silently yields false at EOF
+                        inu_originalQuality = serializedData.readBool(false);
+                        inu_originalQualityNeedsConvert = serializedData.readBool(false);
+                        inu_preferHevc = serializedData.readBool(false);
                         serializedData.cleanup();
                     }
                 } else {
@@ -742,6 +753,9 @@ public class VideoEditedInfo {
                 return true;
             }
             return !mixedSoundInfos.isEmpty() || mediaEntities != null || paintPath != null || blurPath != null || filterState != null || (cropState != null && !cropState.isEmpty()) || startTime > 0 || endTime != -1 && endTime != estimatedDuration || originalHeight != resultHeight || originalWidth != resultWidth;
+        }
+        if (inu_originalQuality && !inu_originalQualityNeedsConvert && !roundVideo && !isPhoto && !isSticker && !muted) {
+            return !mixedSoundInfos.isEmpty() || mediaEntities != null || paintPath != null || blurPath != null || filterState != null || cropState != null || startTime > 0 || endTime != -1 && endTime != originalDuration;
         }
         return !mixedSoundInfos.isEmpty() || mediaEntities != null || paintPath != null || blurPath != null || filterState != null || cropState != null || !roundVideo || startTime > 0 || endTime != -1 && endTime != estimatedDuration;
     }

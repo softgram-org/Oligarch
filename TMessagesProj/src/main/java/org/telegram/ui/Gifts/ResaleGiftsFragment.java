@@ -293,7 +293,9 @@ public class ResaleGiftsFragment extends BaseFragment implements FactorAnimator.
         fragmentView.addView(listTopOverlay, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 0, Gravity.TOP));
 
         glass.setViews(fragmentView, listView, simpleActionBar, resourceProvider);
+        if (!desu.inugram.helpers.theme.NonIslandHelper.applyClassicHeaderBackground(listTopOverlay, null, resourceProvider, glass)) {
         listTopOverlay.setBackground(glass.createActionBarFadeDrawable(listTopOverlay));
+        }
         simpleActionBar.setBackground(null);
 
         final BalancePill balanceView = new BalancePill(context, currentAccount, resourceProvider);

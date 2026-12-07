@@ -31,8 +31,8 @@ public class ForwardBackground {
     private int rippleDrawableColor;
     private Drawable rippleDrawable;
 
-    public void set(StaticLayout[] layout, boolean topLeftRad) {
-        final int h = dp(4) + (int) Theme.chat_forwardNamePaint.getTextSize() * 2;
+    public void set(StaticLayout[] layout, boolean topLeftRad, boolean singleLine) {
+        final int h = dp(4) + (int) Theme.chat_forwardNamePaint.getTextSize() * (singleLine ? 1 : 2);
 
         float pinnedR = Math.max(0, Math.min(6, SharedConfig.bubbleRadius) - 1);
         float R = Math.min(9, SharedConfig.bubbleRadius);
@@ -41,10 +41,10 @@ public class ForwardBackground {
         float pad = 4 + R / 9f * 2.66f;
         float l = -dp(pad);
         float t = -dp(3);
-        float b = h + dp(5);
+        float b = h + dp(singleLine ? 2 : 5);
 
         float w1 = layout[0].getLineWidth(0) + dp(pad);
-        float w2 = layout[1].getLineWidth(0) + dp(pad);
+        float w2 = singleLine ? w1 : layout[1].getLineWidth(0) + dp(pad);
 
         float D;
 

@@ -54,6 +54,7 @@ public final class RichWidgetBlock extends RichMessageLayout.RichBlock
     /** Newer layouts of a message get larger serials: the newest attached block runs the widget. */
     public final int serial = serials.incrementAndGet();
     private WidgetSandboxPlayer player;
+    private desu.inugram.ui.WidgetPlaceholder inu_placeholder;
     // UI: this block runs the widget (WidgetMedia#attach); otherwise it only shows its frames.
     private boolean running;
     /**
@@ -263,12 +264,22 @@ public final class RichWidgetBlock extends RichMessageLayout.RichBlock
     @Override
     protected void onAttachedToWindow() {
         if (message == null) message = WidgetMedia.find(embed.url);
+        if (message == null && inu_placeholder == null && WidgetMedia.inu_isBlocked(embed.url)) {
+            inu_placeholder = new desu.inugram.ui.WidgetPlaceholder(() -> { if (view != null) view.invalidate(); });
+        }
         if (message == null) return;
         if (player == null) player = new WidgetSandboxPlayer(this, AndroidUtilities.density);
         // A cell animating to a new layout of this message attaches the old one too: only the newest
         // runs the widget (its width, visibility, frame callbacks), the other shows the frame it has.
         if (WidgetMedia.attach(embed.url, this)) run();
         else player.preview(message);
+    }
+
+    private void inu_load() {
+        WidgetMedia.inu_allow(embed.url);
+        if (view != null) view.performHapticFeedback(desu.inugram.helpers.vibration.HapticFeedbackConstants.KEYBOARD_TAP);
+        onAttachedToWindow();
+        if (view != null) view.invalidate();
     }
 
     /** UI: this block now runs the widget. */
@@ -332,8 +343,8 @@ public final class RichWidgetBlock extends RichMessageLayout.RichBlock
 
     @Override
     protected void onDraw(Canvas canvas) {
-        if (player == null) return;
-        if (themeSignature != WidgetSandboxTheme.signature(resourcesProvider(), root.isOut())) updateTheme();
+        if (player == null && inu_placeholder == null) return;
+        if (player != null && themeSignature != WidgetSandboxTheme.signature(resourcesProvider(), root.isOut())) updateTheme();
         // The paddings are known when drawn; the widget was laid out for bleed() on both sides.
         bleedLeft = isInQuote() ? 0 : Math.max(0, Math.min(bleed(), root.padLeft - dp(2)));
         int width = widthPx();
@@ -362,7 +373,10 @@ public final class RichWidgetBlock extends RichMessageLayout.RichBlock
         clip.addRoundRect(AndroidUtilities.rectTmp, radii, Path.Direction.CW);
         canvas.clipPath(clip);
         canvas.translate(0, shift);
-        if (player.draw(canvas, width) && view != null) view.postInvalidateOnAnimation();
+        boolean animating = player != null && player.draw(canvas, width);
+        if (inu_placeholder != null && player != null && message.frame() != null) inu_placeholder = null;
+        if (inu_placeholder != null) animating |= inu_placeholder.draw(canvas, width, laidOutHeight, root.isOut(), resourcesProvider(), player != null, true);
+        if (animating && view != null) view.postInvalidateOnAnimation();
         canvas.restore();
     }
 
@@ -526,6 +540,14 @@ public final class RichWidgetBlock extends RichMessageLayout.RichBlock
 
     @Override
     protected boolean onTouchEvent(MotionEvent event) {
+        if (player == null && inu_placeholder != null) {
+            event.offsetLocation(bleedLeft, 0);
+            try {
+                return inu_placeholder.onTouchEvent(event, widthPx(), laidOutHeight, this::inu_load);
+            } finally {
+                event.offsetLocation(-bleedLeft, 0);
+            }
+        }
         if (player == null || !running) return false;
         if (WidgetMedia.isPreview(embed.url)) return false;
         event.offsetLocation(bleedLeft, 0);
@@ -574,7 +596,7 @@ public final class RichWidgetBlock extends RichMessageLayout.RichBlock
         if (view != null && cell != null && delegate != null) {
             // Only a cell the chat's list shows has a top to keep (a preview's has none); one laid out off screen
             // changes height as any message does, and what is on screen stays.
-            boolean keepTop = changed && !anchorBottom() && shownInList(cell);
+            boolean keepTop = changed && !anchorBottom() && shownInList(cell) && ((View) cell.getParent()).canScrollVertically(1);
             if (animated) delegate.forceUpdate(cell, keepTop, keepTop);
             else delegate.forceUpdateNoAnimation(cell, keepTop, keepTop);
         } else if (view != null) view.requestLayout();

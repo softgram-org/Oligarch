@@ -145,6 +145,8 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     private static final int VIEW_TYPE_AVATAR_CONSTRUCTOR = 4;
     private static final int SHOW_FAST_SCROLL_MIN_COUNT = 30;
     private final boolean needCamera;
+    public final boolean inu_cameraOutsideGrid;
+    private final desu.inugram.helpers.chat.AttachCameraParker inu_cameraParker = new desu.inugram.helpers.chat.AttachCameraParker(parentAlert, this);
 
     private RecyclerListView cameraPhotoRecyclerView;
     private LinearLayoutManager cameraPhotoLayoutManager;
@@ -197,8 +199,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     private TextView tooltipTextView;
     private ImageView switchCameraButton;
     private boolean takingPhoto;
-    private static boolean mediaFromExternalCamera;
-    private static ArrayList<Object> cameraPhotos = new ArrayList<>();
+    public static boolean mediaFromExternalCamera;
+    public static ArrayList<Object> cameraPhotos = new ArrayList<>();
+    public static int inu_openIndex = -1;
     public static HashMap<Object, Object> selectedPhotos = new HashMap<>();
     public static ArrayList<Object> selectedPhotosOrder = new ArrayList<>();
     public static int lastImageId = -1;
@@ -229,7 +232,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     private int itemsPerRow = 3;
 
     private boolean deviceHasGoodCamera;
-    private boolean noCameraPermissions;
+    public boolean noCameraPermissions;
     private boolean noGalleryPermissions;
     private boolean requestingPermissions;
 
@@ -259,6 +262,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     public final static int preview = 7;
     public final static int caption = 8;
     public final static int stars = 9;
+    public final static int inu_spoiler_toggle = 30;
 
     private ActionBarMenuSubItem spoilerItem;
     private ActionBarMenuSubItem compressItem;
@@ -276,6 +280,11 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     }
 
     private class BasePhotoProvider extends PhotoViewer.EmptyPhotoViewerProvider {
+        @Override
+        public void inu_spoilerToggled() {
+            onMenuItemClick(inu_spoiler_toggle);
+        }
+
         @Override
         public boolean isPhotoChecked(int index) {
             MediaController.PhotoEntry photoEntry = getPhotoEntryAtPosition(index);
@@ -429,9 +438,11 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         @Override
         public void onClose() {
             restoreAfterViewer();
+            desu.inugram.helpers.chat.AttachFabHelper.setPhotoTransitionAnchor(null);
             resumeCameraPreview();
             AndroidUtilities.runOnUIThread(()-> setCurrentSpoilerVisible(-1, true), 150);
             onSelectedItemsCountChanged(getSelectedCount());
+            desu.inugram.helpers.media.AttachmentAnimationHelper.prepareAttachmentBackdrop(parentAlert);
         }
 
         @Override
@@ -460,9 +471,11 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 object.scale = cell.getScale();
                 object.clipBottomAddition = (int) parentAlert.getClipLayoutBottom();
                 cell.showCheck(false);
+                desu.inugram.helpers.chat.AttachFabHelper.setPhotoTransitionAnchor(cell.getImageView());
                 return object;
             }
 
+            desu.inugram.helpers.chat.AttachFabHelper.setPhotoTransitionAnchor(null);
             return null;
         }
 
@@ -557,7 +570,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         @Override
         public void sendButtonPressed(int index, VideoEditedInfo videoEditedInfo, boolean notify, int scheduleDate, int scheduleRepeatPeriod, boolean forceDocument) {
             parentAlert.sent = true;
-            MediaController.PhotoEntry photoEntry = getPhotoEntryAtPosition(index);
+            MediaController.PhotoEntry photoEntry = desu.inugram.helpers.media.GalleryHelper.reconcileSendEntry(index, getPhotoEntryAtPosition(index));
             if (photoEntry != null) {
                 photoEntry.editedInfo = videoEditedInfo;
             }
@@ -761,6 +774,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         super(alert, context, resourcesProvider);
         this.forceDarkTheme = forceDarkTheme;
         this.needCamera = needCamera;
+        this.inu_cameraOutsideGrid = needCamera && desu.inugram.helpers.chat.AttachCameraHelper.hasCameraOutsideGrid(alert);
         GalleryStore.getInstance().addListener(galleryListener);
         NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.cameraInitied);
         FrameLayout container = alert.getContainer();
@@ -849,7 +863,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         gridView.getFastScroll().setOutlineProvider(ViewOutlineProvider.BOUNDS);
         gridView.getFastScroll().setClipToOutline(true);
         gridView.getFastScroll().topOffset = parentAlert.getHeaderRowHeight(); // + parentAlert.getSafeInsetTop();
-        gridView.setAdapter(adapter = new PhotoAttachAdapter(context, needCamera));
+        gridView.setAdapter(adapter = new PhotoAttachAdapter(context, needCamera && !inu_cameraOutsideGrid && !desu.inugram.helpers.chat.AttachHideHelper.isHidden("preview")));
         // a fast-scroll jump replaces every visible cell in one layout: the pool has to hold a screenful,
         // otherwise the default 5 make the rest be created anew on each frame of the drag
         gridView.getRecycledViewPool().setMaxRecycledViews(0, 64);
@@ -939,10 +953,11 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         layoutManager.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
             @Override
             public int getSpanSize(int position) {
-                if (position == adapter.itemsCount - 1 || (noGalleryPermissions || noCameraPermissions) && position == 0) {
+                final boolean inu_cameraPermissionCell = noCameraPermissions && adapter.needCamera && selectedAlbumEntry == galleryAlbumEntry;
+                if (position == adapter.itemsCount - 1 || (noGalleryPermissions || inu_cameraPermissionCell) && position == 0) {
                     return layoutManager.getSpanCount();
                 }
-                if (noCameraPermissions) {
+                if (inu_cameraPermissionCell) {
                     position--;
                 }
                 return itemSize + (position % itemsPerRow != itemsPerRow - 1 ? dp(GAP) : 0);
@@ -990,11 +1005,11 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 return;
             }
 
-            if (position != 0 || !needCamera || selectedAlbumEntry != galleryAlbumEntry) {
+            if (position != 0 || !adapter.needCamera || selectedAlbumEntry != galleryAlbumEntry) {
                 if (adapter.hasCameraSpaceRow && position > itemsPerRow) {
                     position--;
                 }
-                if (selectedAlbumEntry == galleryAlbumEntry && needCamera) {
+                if (selectedAlbumEntry == galleryAlbumEntry && adapter.needCamera) {
                     position--;
                 }
                 if (showAvatarConstructor) {
@@ -1119,6 +1134,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                     if (parentAlert.isPollAttach) {
                         avatarType = PhotoViewer.SELECT_TYPE_POLL_MEDIA;
                     }
+                    desu.inugram.helpers.media.AttachmentAnimationHelper.captureAttachmentBackdrop(PhotoViewer.getInstance(), parentAlert, object, avatarType, view);
                     PhotoViewer.getInstance().openPhotoForSelect(arrayList, finalPosition, avatarType, false, photoViewerProvider, parentAlert.isPollAttach ? null : chatActivity);
                     PhotoViewer.getInstance().setAvatarFor(parentAlert.getAvatarFor());
                     if (parentAlert.isPhotoPicker && !parentAlert.isStickerMode) {
@@ -1142,7 +1158,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             if (parentAlert.storyMediaPicker) {
                 return false;
             }
-            if (position == 0 && selectedAlbumEntry == galleryAlbumEntry) {
+            if (position == 0 && adapter.needCamera && selectedAlbumEntry == galleryAlbumEntry) {
                 if (parentAlert.delegate != null) {
                     parentAlert.delegate.didPressedButton(0, false, true, 0, 0, 0, parentAlert.isCaptionAbove(), false, 0);
                 }
@@ -1285,6 +1301,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
         counterTextView = new TextView(context);
         counterTextView.setBackgroundResource(R.drawable.photos_rounded);
+        counterTextView.getBackground().mutate().setColorFilter(getThemedColor(Theme.key_chat_attachCheckBoxBackground), PorterDuff.Mode.SRC_IN);
         counterTextView.setVisibility(View.GONE);
         counterTextView.setTextColor(0xffffffff);
         counterTextView.setGravity(Gravity.CENTER);
@@ -1316,6 +1333,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
         shutterButton = new ShutterButton(context);
         cameraPanel.addView(shutterButton, LayoutHelper.createFrame(84, 84, Gravity.CENTER));
+        if (desu.inugram.helpers.chat.AttachHideHelper.isHidden("record")) shutterButton.setVisibility(View.GONE);
         shutterButton.setDelegate(new ShutterButton.ShutterButtonDelegate() {
 
             private File outputFile;
@@ -1365,6 +1383,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                     AndroidUtilities.runOnUIThread(videoRecordRunnable, 1000);
                 };
                 AndroidUtilities.lockOrientation(baseFragment.getParentActivity());
+                desu.inugram.helpers.chat.AttachCameraHelper.markAttachRecorder(cameraView.getCameraSessionObject());
                 CameraController.getInstance().recordVideo(cameraView.getCameraSessionObject(), outputFile, parentAlert.avatarPicker != 0, (thumbPath, duration) -> {
                     if (outputFile == null || parentAlert.destroyed || cameraView == null) {
                         return;
@@ -1421,11 +1440,15 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 }
                 final File cameraFile = AndroidUtilities.generatePicturePath(parentAlert.baseFragment instanceof ChatActivity && ((ChatActivity) parentAlert.baseFragment).isSecretChat(), null);
                 final boolean sameTakePictureOrientation = cameraView.getCameraSession().isSameTakePictureOrientation();
-                cameraView.getCameraSession().setFlipFront(parentAlert.baseFragment instanceof ChatActivity || parentAlert.avatarPicker == 2);
+                final boolean inu_mirrorPhoto = desu.inugram.helpers.chat.AttachCameraHelper.shouldMirrorFront(cameraView.isFrontface());
+                cameraView.getCameraSession().setFlipFront(parentAlert.baseFragment instanceof ChatActivity || parentAlert.avatarPicker == 2 || inu_mirrorPhoto);
                 takingPhoto = CameraController.getInstance().takePicture(cameraFile, false, cameraView.getCameraSessionObject(), (orientation) -> {
                     takingPhoto = false;
                     if (cameraFile == null || parentAlert.destroyed) {
                         return;
+                    }
+                    if (inu_mirrorPhoto) {
+                        desu.inugram.helpers.chat.AttachCameraHelper.mirrorPhotoFile(cameraFile);
                     }
 //                    Pair<Integer, Integer> orientation = AndroidUtilities.getImageOrientation(cameraFile);
                     mediaFromExternalCamera = false;
@@ -1600,9 +1623,18 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         openCameraByClick();
     }
 
-    private void openCameraByClick() {
+    public void openCameraByClick() {
         if (SharedConfig.inappCamera) {
-            openCamera(true);
+            if (!desu.inugram.helpers.chat.AttachCameraHelper.isInstant()) {
+                if (!CameraController.getInstance().isCameraInitied()) {
+                    CameraController.getInstance().initCamera(() -> {
+                        if (!cameraOpened && !parentAlert.isDismissed() && parentAlert.currentAttachLayout == this) openCameraByClick();
+                    });
+                    return;
+                }
+                showCamera();
+            }
+            openCamera(!inu_cameraOutsideGrid);
         } else {
             if (parentAlert.delegate != null) {
                 parentAlert.delegate.didPressedButton(0, false, true, 0, 0, 0, parentAlert.isCaptionAbove(), false, 0);
@@ -1963,6 +1995,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 } else if (o1.bucketId != 0 && o2.bucketId == 0) {
                     return 1;
                 }
+                if (desu.inugram.InuConfig.SORT_ALBUMS_BY_SIZE.getValue()) {
+                    return Integer.compare(o2.size(), o1.size());
+                }
                 int index1 = albums.indexOf(o1);
                 int index2 = albums.indexOf(o2);
                 if (index1 > index2) {
@@ -1995,7 +2030,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         updateHeaderTitle(false);
     }
 
-    private final Runnable openAlbums = () -> parentAlert.simpleActionBar.openTitleMenu(dropDownContainer.getPopupLayout());
+    private final Runnable openAlbums = () -> parentAlert.simpleActionBar.inu_openTitleMenu(dropDownContainer);
 
     /** The album shown is the header's title; a tap on it lists the albums, growing out of it (see getHeaderSpec). */
     private void updateHeaderTitle(boolean animated) {
@@ -2167,7 +2202,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         AndroidUtilities.unlockOrientation(AndroidUtilities.findActivity(getContext()));
     }
 
-    protected void openPhotoViewer(MediaController.PhotoEntry entry, final boolean sameTakePictureOrientation, boolean external) {
+    public void openPhotoViewer(MediaController.PhotoEntry entry, final boolean sameTakePictureOrientation, boolean external) {
+        final int inuOpenIndex = inu_openIndex;
+        inu_openIndex = -1;
         if (entry != null) {
             cameraPhotos.add(entry);
             selectedPhotos.put(entry.imageId, entry);
@@ -2231,6 +2268,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         } else {
             arrayList = getAllPhotosArray();
             index = cameraPhotos.size() - 1;
+        }
+        if (inuOpenIndex >= 0) {
+            index = inuOpenIndex;
         }
         if (parentAlert.getAvatarFor() != null && entry != null) {
             parentAlert.getAvatarFor().isVideo = entry.isVideo;
@@ -2549,7 +2589,11 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         if ((old != deviceHasGoodCamera || old2 != noCameraPermissions) && adapter != null) {
             adapter.notifyDataSetChanged();
         }
-        if (!parentAlert.destroyed && parentAlert.isShowing() && deviceHasGoodCamera && parentAlert.getBackDrawable().getAlpha() != 0 && !cameraOpened) {
+        if (deviceHasGoodCamera && !desu.inugram.helpers.chat.AttachCameraHelper.isInstant()) {
+            File file = new File(ApplicationLoader.getFilesDirFixed(), "cthumb.jpg");
+            if (file.exists()) file.delete();
+        }
+        if (!parentAlert.destroyed && parentAlert.isShowing() && deviceHasGoodCamera && parentAlert.getBackDrawable().getAlpha() != 0 && !cameraOpened && desu.inugram.helpers.chat.AttachCameraHelper.isInstant()) {
             showCamera();
         }
     }
@@ -2581,7 +2625,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         cameraPanel.setTag(null);
         animateCameraValues[0] = 0;
         animateCameraValues[1] = itemSize;
-        animateCameraValues[2] = itemSize * 2 + dp(GAP);
+        animateCameraValues[2] = desu.inugram.helpers.chat.AttachCameraHelper.cameraTileHeight(itemSize, dp(GAP));
         additionCloseCameraY = 0;
         cameraExpanded = true;
         if (cameraView != null) {
@@ -2706,7 +2750,8 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         if (pendingGallery == null) {
             return;
         }
-        if (PhotoViewer.getInstance().isVisible() && !MediaController.forceBroadcastNewPhotos) {
+        if (PhotoViewer.getInstance().isVisible() && (!MediaController.forceBroadcastNewPhotos || desu.inugram.helpers.media.GalleryHelper.isPhotoViewerEditing())) {
+            desu.inugram.helpers.media.GalleryHelper.syncPhotoViewer(photoPool, pendingGallery);
             // the open viewer indexes the photo list it was given: the grid follows once it closes
             AndroidUtilities.runOnUIThread(pendingGalleryRunnable, 500);
             return;
@@ -2832,6 +2877,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         if (parentAlert.paused || !mediaEnabled || !CameraView.isCameraAllowed()) {
             return;
         }
+        if (inu_cameraParker.isParked()) return;
         if (cameraView == null) {
             final boolean lazy = !LiteMode.isEnabled(LiteMode.FLAGS_CHAT);
             cameraView = new CameraViewInternal(getContext(), isCameraFrontfaceBeforeEnteringEditMode != null ? isCameraFrontfaceBeforeEnteringEditMode : parentAlert.openWithFrontFaceCamera, lazy);
@@ -2862,6 +2908,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 }
             });
             cameraView.setClipToOutline(true);
+            if (inu_cameraOutsideGrid) cameraView.setBackgroundColor(0xFF000000);
             cameraView.setContentDescription(LocaleController.getString(R.string.AccDescrInstantCamera));
             // right above the sheet
             final ViewGroup root = parentAlert.getContainer();
@@ -2968,7 +3015,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     }
 
     private void saveLastCameraBitmap() {
-        if (!canSaveCameraPreview) {
+        if (!canSaveCameraPreview || !desu.inugram.helpers.chat.AttachCameraHelper.isInstant()) {
             return;
         }
         try {
@@ -3115,8 +3162,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         if (takingPhoto || cameraView == null) {
             return;
         }
+        if (inu_cameraOutsideGrid) animated = false;
         animateCameraValues[1] = itemSize;
-        animateCameraValues[2] = itemSize * 2 + dp(GAP);
+        animateCameraValues[2] = desu.inugram.helpers.chat.AttachCameraHelper.cameraTileHeight(itemSize, dp(GAP));
         if (zoomControlHideRunnable != null) {
             AndroidUtilities.cancelRunOnUIThread(zoomControlHideRunnable);
             zoomControlHideRunnable = null;
@@ -3209,6 +3257,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             if (gridView != null) {
                 gridView.invalidate();
             }
+            if (inu_cameraOutsideGrid) { cameraView.setVisibility(GONE); hideCamera(true); }
         }
         if (cameraView != null) {
             cameraView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
@@ -3425,7 +3474,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 // cameraView.setTranslationY(cameraViewLocation[1]);
             }
             int finalWidth = itemSize;
-            int finalHeight = itemSize * 2 + dp(GAP);
+            int finalHeight = desu.inugram.helpers.chat.AttachCameraHelper.cameraTileHeight(itemSize, dp(GAP));
 
             LayoutParams layoutParams;
             if (!cameraOpened) {
@@ -3456,10 +3505,25 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     }
 
     public void updateSelected(HashMap<Object, Object> newSelectedPhotos, ArrayList<Object> newPhotosOrder, boolean updateLayout) {
+        Object previousFirstKey = selectedPhotosOrder.isEmpty() ? null : selectedPhotosOrder.get(0);
+        boolean firstPhotoChanged = !newPhotosOrder.isEmpty() && (previousFirstKey == null || !previousFirstKey.equals(newPhotosOrder.get(0)));
+        boolean hasMultipleCaptions = !captionForAllMedia();
+        if (firstPhotoChanged && hasMultipleCaptions) {
+            applyCaption(parentAlert.getCommentView().getText());
+            if (newSelectedPhotos.containsKey(previousFirstKey)) {
+                newSelectedPhotos.put(previousFirstKey, selectedPhotos.get(previousFirstKey));
+            }
+        }
         selectedPhotos.clear();
         selectedPhotos.putAll(newSelectedPhotos);
         selectedPhotosOrder.clear();
         selectedPhotosOrder.addAll(newPhotosOrder);
+        updatePhotosCounter(false);
+        updateCheckedPhotoIndices();
+        parentAlert.updateCountButton(0);
+        if (firstPhotoChanged && hasMultipleCaptions) {
+            photoViewerProvider.onApplyCaption(null);
+        }
         if (updateLayout) {
             updatePhotosCounter(false);
             updateCheckedPhotoIndices();
@@ -3593,7 +3657,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                     parentAlert.delegate.didPressedButton(4, true, true, 0, 0, 0, parentAlert.isCaptionAbove(), false, payStars);
                 });
             }
-        } else if (id == spoiler) {
+        } else if (id == spoiler || id == inu_spoiler_toggle) {
             if (parentAlert.getPhotoPreviewLayout() != null) {
                 parentAlert.getPhotoPreviewLayout().startMediaCrossfade();
             }
@@ -3606,7 +3670,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                     break;
                 }
             }
-            spoilersEnabled = !spoilersEnabled;
+            if (id == spoiler) spoilersEnabled = !spoilersEnabled;
             boolean finalSpoilersEnabled = spoilersEnabled;
             AndroidUtilities.runOnUIThread(()-> {
                 spoilerItem.setText(LocaleController.getString(finalSpoilersEnabled ? R.string.DisablePhotoSpoiler : R.string.EnablePhotoSpoiler));
@@ -3632,7 +3696,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             for (HashMap.Entry<Object, Object> entry : selectedPhotos.entrySet()) {
                 if (entry.getValue() instanceof MediaController.PhotoEntry) {
                     MediaController.PhotoEntry photoEntry = (MediaController.PhotoEntry) entry.getValue();
-                    photoEntry.hasSpoiler = spoilersEnabled;
+                    if (id == spoiler) photoEntry.hasSpoiler = spoilersEnabled;
                     photoEntry.isChatPreviewSpoilerRevealed = false;
                     photoEntry.isAttachSpoilerRevealed = false;
                     selectedIds.add(photoEntry.imageId);
@@ -3642,7 +3706,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             gridView.forAllChild(view -> {
                 if (view instanceof PhotoAttachPhotoCell) {
                     MediaController.PhotoEntry entry = ((PhotoAttachPhotoCell) view).getPhotoEntry();
-                    ((PhotoAttachPhotoCell) view).setHasSpoiler(entry != null && selectedIds.contains(entry.imageId) && finalSpoilersEnabled);
+                    ((PhotoAttachPhotoCell) view).setHasSpoiler(entry != null && selectedIds.contains(entry.imageId) && entry.hasSpoiler);
                 }
             });
             if (parentAlert.getCurrentAttachLayout() != this) {
@@ -3701,6 +3765,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 parentAlert.getPhotoPreviewLayout().invalidateGroupsView();
             }
         } else if (id == open_in) {
+            if (parentAlert.avatarPicker == 0 && desu.inugram.helpers.media.MediaPickerHelper.launchPicker(parentAlert)) {
+                return;
+            }
             try {
                 if (shouldLoadAllMedia()) {
                     Intent videoPickerIntent = new Intent();
@@ -3892,23 +3959,34 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
     @Override
     public void applyCaption(CharSequence text) {
+        boolean hasCaptionForAllMedia = PhotoViewer.getInstance().hasCaptionForAllMedia;
         for (int a = 0; a < selectedPhotosOrder.size(); a++) {
-            if (a == 0) {
+            if (a == 0 || hasCaptionForAllMedia) {
                 final Object key = selectedPhotosOrder.get(a);
                 Object o = selectedPhotos.get(key);
                 if (o instanceof MediaController.PhotoEntry) {
                     MediaController.PhotoEntry photoEntry1 = (MediaController.PhotoEntry) o;
                     photoEntry1 = photoEntry1.clone();
-                    CharSequence[] caption = new CharSequence[] { text };
-                    photoEntry1.entities = MediaDataController.getInstance(UserConfig.selectedAccount).getEntities(caption, false);
-                    photoEntry1.caption = caption[0];
+                    if (a == 0) {
+                        CharSequence[] caption = new CharSequence[] { text };
+                        photoEntry1.entities = MediaDataController.getInstance(UserConfig.selectedAccount).getEntities(caption, false);
+                        photoEntry1.caption = caption[0];
+                    } else {
+                        photoEntry1.caption = null;
+                        photoEntry1.entities = null;
+                    }
                     o = photoEntry1;
                 } else if (o instanceof MediaController.SearchImage) {
                     MediaController.SearchImage photoEntry1 = (MediaController.SearchImage) o;
                     photoEntry1 = photoEntry1.clone();
-                    CharSequence[] caption = new CharSequence[] { text };
-                    photoEntry1.entities = MediaDataController.getInstance(UserConfig.selectedAccount).getEntities(caption, false);
-                    photoEntry1.caption = caption[0];
+                    if (a == 0) {
+                        CharSequence[] caption = new CharSequence[] { text };
+                        photoEntry1.entities = MediaDataController.getInstance(UserConfig.selectedAccount).getEntities(caption, false);
+                        photoEntry1.caption = caption[0];
+                    } else {
+                        photoEntry1.caption = null;
+                        photoEntry1.entities = null;
+                    }
                     o = photoEntry1;
                 }
                 selectedPhotos.put(key, o);
@@ -3942,6 +4020,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         // a gallery waiting for the viewer to close must not reach the shared pool from a closed layout
         AndroidUtilities.cancelRunOnUIThread(pendingGalleryRunnable);
         pendingGallery = null;
+        desu.inugram.helpers.media.AttachmentAnimationHelper.clearAttachmentBackdrop(parentAlert);
     }
 
     @Override
@@ -4181,10 +4260,12 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             checkCameraWhenShown = false;
             checkCamera(true);
         }
+        desu.inugram.helpers.chat.AttachCameraHelper.onLayoutShown(this);
+        desu.inugram.helpers.media.AttachmentAnimationHelper.prepareAttachmentBackdrop(parentAlert);
     }
 
     public void setCheckCameraWhenShown(boolean checkCameraWhenShown) {
-        this.checkCameraWhenShown = checkCameraWhenShown;
+        this.checkCameraWhenShown = checkCameraWhenShown && desu.inugram.helpers.chat.AttachCameraHelper.isInstant();
     }
 
     @Override
@@ -4287,7 +4368,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 //                    afterCameraInitRunnable = null;
 //                    isCameraFrontfaceBeforeEnteringEditMode = null;
 //                };
-                showCamera();
+                if (desu.inugram.helpers.chat.AttachCameraHelper.isInstant()) showCamera();
             }
         }
     }
@@ -4409,7 +4490,8 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
     @Override
     public void onOpenAnimationEnd() {
-        checkCamera(parentAlert != null && parentAlert.baseFragment instanceof ChatActivity);
+        checkCamera(parentAlert != null && parentAlert.baseFragment instanceof ChatActivity && desu.inugram.helpers.chat.AttachCameraHelper.isInstant());
+        desu.inugram.helpers.media.AttachmentAnimationHelper.prepareAttachmentBackdrop(parentAlert);
     }
 
     @Override
@@ -4952,7 +5034,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             }
             photosEndRow = count;
 
-            if (hasCamera && count > itemsPerRow && !noCameraPermissions) {
+            if (hasCamera && count > itemsPerRow && !noCameraPermissions && !desu.inugram.helpers.chat.AttachCameraHelper.isSquareTile()) {
                 hasCameraSpaceRow = true;
                 count++;
             }
@@ -5320,20 +5402,22 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             if (viewHolder != null) {
                 top = viewHolder.itemView.getTop();
             } else {
-                viewHolder = parent.findViewHolderForAdapterPosition(itemsPerRow);
+                viewHolder = desu.inugram.helpers.chat.AttachCameraHelper.isSquareTile() ? null : parent.findViewHolderForAdapterPosition(itemsPerRow);
                 if (viewHolder != null) {
                     top = viewHolder.itemView.getTop() - dp(GAP) - itemSize;
                 } else {
                     if (builder != null) {
                         builder.unsupported();
                     }
+                    if (c != null && position == null) inu_cameraParker.onTileBottom(0);
                     return;
                 }
             }
 
             final int left = viewHolder.itemView.getLeft();
             final int right = left + itemSize;
-            final int bottom = top + itemSize * 2 + dp(GAP);
+            final int bottom = top + desu.inugram.helpers.chat.AttachCameraHelper.cameraTileHeight(itemSize, dp(GAP));
+            if (c != null && position == null) inu_cameraParker.onTileBottom(bottom + parent.getY() + getY());
 
             if (builder != null) {
                 builder.add(left);
@@ -5465,16 +5549,18 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
         public void updateBitmap() {
             Bitmap bitmap = null;
+            if (desu.inugram.helpers.chat.AttachCameraHelper.isInstant()) {
             try {
                 File file = new File(ApplicationLoader.getFilesDirFixed(), "cthumb.jpg");
                 bitmap = BitmapFactory.decodeFile(file.getAbsolutePath());
             } catch (Throwable ignore) {
 
             }
+            }
             if (bitmap != null) {
                 placeholderDrawable = new BitmapDrawable(getContext().getResources(), bitmap);
             } else {
-                placeholderDrawable = getContext().getResources().getDrawable(R.drawable.icplaceholder).mutate();
+                placeholderDrawable = desu.inugram.helpers.chat.AttachCameraHelper.isSquareTile() ? new android.graphics.drawable.ColorDrawable(0xFF000000) : getContext().getResources().getDrawable(R.drawable.icplaceholder).mutate();
             }
 
             if (gridView != null) {

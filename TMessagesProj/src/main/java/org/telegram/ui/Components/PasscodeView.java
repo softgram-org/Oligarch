@@ -38,7 +38,7 @@ import android.text.method.PasswordTransformationMethod;
 import android.util.TypedValue;
 import android.view.ActionMode;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
@@ -1111,7 +1111,7 @@ public class PasscodeView extends FrameLayout implements NotificationCenter.Noti
                 onPasscodeError();
                 return;
             }
-            if (!SharedConfig.checkPasscode(password)) {
+            if (!desu.inugram.helpers.security.PasscodeHelper.check(getContext(), password)) {
                 SharedConfig.increaseBadPasscodeTries();
                 if (SharedConfig.passcodeRetryInMs > 0) {
                     checkRetryTextView();
@@ -1384,7 +1384,7 @@ public class PasscodeView extends FrameLayout implements NotificationCenter.Noti
 
     protected void checkFingerprint() {
         if (dismissing) return;
-        if (Build.VERSION.SDK_INT < 23) {
+        if (Build.VERSION.SDK_INT < 23 || !SharedConfig.appLocked) {
             return;
         }
         Activity parentActivity = AndroidUtilities.findActivity(getContext());
@@ -1414,6 +1414,7 @@ public class PasscodeView extends FrameLayout implements NotificationCenter.Noti
                     final BiometricPrompt.PromptInfo promptInfo = new BiometricPrompt.PromptInfo.Builder()
                             .setTitle(LocaleController.getString(R.string.UnlockToUse))
                             .setNegativeButtonText(LocaleController.getString(R.string.UsePIN))
+                            .setConfirmationRequired(desu.inugram.InuConfig.BIOMETRIC_REQUIRE_CONFIRMATION_PASSCODE.getValue())
                             .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
                             .build();
                     prompt.authenticate(promptInfo);

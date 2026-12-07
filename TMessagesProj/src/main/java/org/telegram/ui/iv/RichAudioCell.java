@@ -98,6 +98,7 @@ public class RichAudioCell extends RichBlockCell
         setWillNotDraw(false);
 
         observerTag = DownloadController.getInstance(currentAccount).generateObserverTag();
+        desu.inugram.helpers.font.FontHelper.applyDefaultFont(audioTimePaint);
 
         radialProgress = new RadialProgress2(this, resourcesProvider);
         radialProgress.setCircleRadius(dp(24));

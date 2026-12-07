@@ -986,7 +986,9 @@ public class StatisticActivity extends BaseFragment implements NotificationCente
         getBaseSimpleGlass().setClipView(null);
 
         simpleActionBar.setBackground(null);
+        if (!desu.inugram.helpers.theme.NonIslandHelper.applyClassicHeaderBackground(listTopOverlay, null, resourceProvider, getBaseSimpleGlass(), desu.inugram.helpers.theme.NonIslandHelper.headers(), this::inu_isCurrentPageOnTop)) {
         listTopOverlay.setBackground(getBaseSimpleGlass().createActionBarFadeDrawable(listTopOverlay));
+        }
 
         AndroidUtilities.removeFromParent(avatarContainer.avatarImageView);
         contentLayout.addView(avatarContainer.avatarImageView, LayoutHelper.createFrame(42, 42, 53));
@@ -1221,6 +1223,7 @@ public class StatisticActivity extends BaseFragment implements NotificationCente
                 };
                 headerCell.setWillNotDraw(false);
                 headerCell.setPadding(headerCell.getPaddingLeft(), dp(16), headerCell.getRight(), dp(16));
+                desu.inugram.helpers.theme.M3SectionsHelper.markMerged(headerCell, false, true);
                 v = headerCell;
             } else if (viewType == 14) {
                 v = new OverviewCell(parent.getContext(), isMegagroup ? 2 : 4);
@@ -3484,6 +3487,21 @@ public class StatisticActivity extends BaseFragment implements NotificationCente
     @Override
     public void onInsets(int left, int top, int right, int bottom) {
         checkUi_listPaddings();
+    }
+
+    private boolean inu_isCurrentPageOnTop() {
+        final View[] pages = viewPagerFixed.getViewPages();
+        final boolean next = pages[1] != null && pages[1].getVisibility() == View.VISIBLE && (viewPagerFixed.isManualScrolling() || viewPagerFixed.getNextPositionAlpha() > 0.5f);
+        final View page = pages[next ? 1 : 0];
+        final RecyclerListView list;
+        if (boostLayout != null && page == boostLayout) {
+            list = boostLayout.listView;
+        } else if (monetizationLayout != null && page == monetizationLayout) {
+            list = monetizationLayout.listView;
+        } else {
+            list = recyclerListView;
+        }
+        return list == null || !list.canScrollVertically(-1);
     }
 
     private void updateHeaderOverlayHeight() {

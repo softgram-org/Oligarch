@@ -28,7 +28,7 @@ import android.util.SparseIntArray;
 import android.util.TypedValue;
 import android.view.ActionMode;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.MotionEvent;
@@ -316,6 +316,7 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
         touchSlop = ViewConfiguration.get(ApplicationLoader.applicationContext).getScaledTouchSlop();
         selectionPaint.setPathEffect(new CornerPathEffect(cornerRadius = dp(6)));
         selectionPath.setRectsUnionDiffDelta(1f);
+        desu.inugram.helpers.translate.TranslateHelper.installSelectionTranslate(this);
     }
 
     public void setInvalidateParent() {
@@ -1588,6 +1589,7 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
                 menu.add(Menu.NONE, android.R.id.cut, 3, android.R.string.cut);
                 menu.add(Menu.NONE, android.R.id.paste, 4, android.R.string.paste);
                 menu.add(Menu.NONE, android.R.id.selectAll, 5, android.R.string.selectAll);
+                desu.inugram.helpers.ProcessTextHelper.addItems(menu);
                 return true;
             }
 
@@ -1622,6 +1624,7 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
                 if (pasteItem != null) {
                     pasteItem.setVisible(canPaste() && clipboardHasContent());
                 }
+                menu.setGroupVisible(R.id.inu_process_text, canCopy());
                 if (onTranslateListener != null && LanguageDetector.hasSupport() && getSelectedText() != null) {
                     LanguageDetector.detectLanguage(getSelectedText().toString(), lng -> {
                         translateFromLanguage = lng;
@@ -1700,6 +1703,7 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
                     hideActions();
                     return true;
                 } else {
+                    desu.inugram.helpers.ProcessTextHelper.launch(textSelectionOverlay.getContext(), item, getSelectedText());
                     clear();
                 }
                 return true;
@@ -3869,11 +3873,15 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
                 } else {
                     int n = childCountByPosition.get(i);
                     for (int k = startViewChildPosition; k < n; k++) {
+                        CharSequence text = textByPosition.get(i + (k << 16));
+                        if (text == null) {
+                            continue;
+                        }
                         CharSequence prefix = prefixTextByPosition.get(i + (k << 16));
                         if (prefix != null) {
                             stringBuilder.append(prefix).append(' ');
                         }
-                        stringBuilder.append(textByPosition.get(i + (k << 16)));
+                        stringBuilder.append(text);
                         stringBuilder.append('\n');
                     }
                 }

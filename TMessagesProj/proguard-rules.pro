@@ -1,4 +1,4 @@
--keep public class com.google.android.gms.* { public *; }
+# Google Play Services: keep only annotated classes (KeepName) instead of wildcard keeping all gms classes
 -keepnames @com.google.android.gms.common.annotation.KeepName class *
 -keepclassmembernames class * {
     @com.google.android.gms.common.annotation.KeepName *;
@@ -21,6 +21,11 @@
 }
 
 # org.webrtc and org.jni_zero: TMessagesProj_Modules/webrtc/consumer-rules.pro
+# NagramX R8 UI allowshrinking rules
+-keepclassmembernames,allowshrinking class org.telegram.ui.* { <fields>; }
+-keepclassmembernames,allowshrinking class org.telegram.ui.Cells.* { <fields>; }
+-keepclassmembernames,allowshrinking class org.telegram.ui.Components.* { <fields>; }
+-keep class org.telegram.messenger.GcmPushListenerService { *; }
 # org.telegram.messenger: only the names that native code and reflection resolve at runtime.
 # Before changing these rules see TMessagesProj/proguard-checklist.md and run Tools/r8_keep_check.py.
 # Static JNI exports Java_org_telegram_messenger_<Class>_<method> (Utilities, Intro, MediaController, MrzRecognizer).
@@ -41,7 +46,6 @@
 }
 -keep class org.telegram.messenger.camera.* { *; }
 -keep class org.telegram.messenger.secretmedia.* { *; }
--keep class org.telegram.messenger.support.* { *; }
 -keep class org.telegram.messenger.support.* { *; }
 -keep class org.telegram.messenger.time.* { *; }
 -keep class org.telegram.messenger.video.* { *; }
@@ -93,6 +97,31 @@
 -keep class org.scilab.forge.jlatexmath.** { *; }
 -keep class ru.noties.jlatexmath.** { *; }
 -dontwarn org.scilab.forge.jlatexmath.**
+
+# inu
+# fixes for some libs
+-dontwarn java.awt.**
+-dontwarn javax.imageio.**
+-dontwarn com.googlecode.mp4parser.authoring.tracks.mjpeg.**
+-dontwarn javax.naming.**
+-dontwarn org.bouncycastle.cert.**
+-dontwarn org.bouncycastle.openssl.**
+-dontwarn org.bouncycastle.**
+-dontwarn org.objectweb.asm.**
+-dontwarn com.google.crypto.tink.**
+-dontwarn com.google.j2objc.annotations.**
+-dontwarn a.a.a.a.**
+-dontwarn com.stripe.android.stripe3ds2.**
+-dontwarn com.stripe.**
+-keep class desu.inugram.** { *; }
+-keep class org.telegram.ui.Wallet.WalletEngine2 { *; }
+-keep class org.telegram.ui.Wallet.WalletEngine2$** { *; }
+# entiny: plugins reach app classes by name, so keep their public members and inlined constants (TextStyleSpan.FLAG_STYLE_SPOILER)
+-keep class org.telegram.ui.** { public *; protected *; }
+-keepclassmembers class org.telegram.** { public static final <fields>; }
+-dontobfuscate
+-dontoptimize
+# /inu
 
 # Use -keep to explicitly keep any other classes shrinking would remove
 #-dontoptimize

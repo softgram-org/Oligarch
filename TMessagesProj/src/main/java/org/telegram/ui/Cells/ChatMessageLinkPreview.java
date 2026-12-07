@@ -170,11 +170,13 @@ class ChatMessageLinkPreview {
             restore = true;
 
             AndroidUtilities.rectTmp.set(linkX, linkPreviewY - dp(6), linkX + width, linkPreviewY + linkPreviewHeight + (drawInstantButtonInside && cell.drawInstantView ? dp(42) : 0));
-            cell.linkLine.setLoading(loading);
+            cell.linkLine.setLoading(loading || desu.inugram.helpers.translate.TranslateHelper.isWebPageTranslating(cell.currentMessageObject));
             float rad = (float) Math.floor(SharedConfig.bubbleRadius / (cell.currentMessageObject.isSponsored() ? 2f : 3f));
             cell.linkLine
                 .offsetEmoji(0, drawPhotoImageBefore ? (1f - cell.isSmallImage()) * (dp(18) + cell.photoImage.getImageHeight() + (cell.siteNameLayout != null ? cell.siteNameLayout.getLineBottom(cell.siteNameLayout.getLineCount() - 1) : 0)) : 0)
                 .drawBackground(canvas, AndroidUtilities.rectTmp, rad, rad, rad, alpha);
+
+            desu.inugram.helpers.chat.LinkPreviewSpoilerHelper.setCardBounds(cell, AndroidUtilities.rectTmp.left, AndroidUtilities.rectTmp.top, AndroidUtilities.rectTmp.right, AndroidUtilities.rectTmp.bottom, AndroidUtilities.dp(rad));
 
             int rippleColor = cell.linkLine.getBackgroundColor();
             if (selector == null) {
@@ -203,7 +205,7 @@ class ChatMessageLinkPreview {
                 cell.photoImage.setImageY(smallImageStartY);
             } else {
                 cell.photoImage.setImageX(linkX + (cell.hasInvoicePreview ? -dp(6.3f) : dp(10)));
-                cell.photoImage.setImageY(linkPreviewY);
+                cell.photoImage.setImageY(cell.inu_applyPhotoYReflow(linkPreviewY));
             }
             if (cell.transitionParams != null && cell.transitionParams.animateSmallImage) {
                 if (!cell.isSmallImage && cell.documentAttachType != cell.DOCUMENT_ATTACH_TYPE_DOCUMENT) {
@@ -809,6 +811,8 @@ class ChatMessageLinkPreview {
             }
         }
 
+        desu.inugram.helpers.chat.LinkPreviewSpoilerHelper.drawOverlay(canvas, cell);
+
         canvas.restoreToCount(restoreCount);
     }
 
@@ -821,7 +825,8 @@ class ChatMessageLinkPreview {
 
         if (x >= cell.unmovedTextX && x <= cell.unmovedTextX + cell.backgroundWidth - dp(14) && y >= cell.linkPreviewY && y <= cell.linkPreviewY + cell.linkPreviewHeight + dp(8 + (cell.drawInstantView ? 46 : 0))) {
             if (event.getAction() == MotionEvent.ACTION_DOWN) {
-                if (cell.descriptionLayout != null && y >= cell.descriptionY && !cell.currentMessageObject.preview) {
+                final boolean inu_covered = desu.inugram.helpers.chat.LinkPreviewSpoilerHelper.isCardCovered(cell);
+                if (!inu_covered && cell.descriptionLayout != null && y >= cell.descriptionY && !cell.currentMessageObject.preview) {
                     try {
                         int checkX = x - (cell.unmovedTextX + dp(10) + cell.descriptionX);
                         int checkY = y - cell.descriptionY;
@@ -867,7 +872,7 @@ class ChatMessageLinkPreview {
                 if (cell.pressedLink == null) {
                     int side = dp(48);
                     boolean area2 = false;
-                    if (cell.miniButtonState >= 0) {
+                    if (!inu_covered && cell.miniButtonState >= 0) {
                         int offset = dp(27);
                         area2 = x >= cell.buttonX + offset && x <= cell.buttonX + offset + side && y >= cell.buttonY + offset && y <= cell.buttonY + offset + side;
                     }
@@ -875,11 +880,11 @@ class ChatMessageLinkPreview {
                         cell.miniButtonPressed = 1;
                         cell.invalidate();
                         return true;
-                    } else if (cell.drawVideoImageButton && cell.buttonState != -1 && x >= cell.videoButtonX && x <= cell.videoButtonX + dp(26 + 8) + Math.max(cell.infoWidth, cell.docTitleWidth) && y >= cell.videoButtonY && y <= cell.videoButtonY + dp(30)) {
+                    } else if (!inu_covered && cell.drawVideoImageButton && cell.buttonState != -1 && x >= cell.videoButtonX && x <= cell.videoButtonX + dp(26 + 8) + Math.max(cell.infoWidth, cell.docTitleWidth) && y >= cell.videoButtonY && y <= cell.videoButtonY + dp(30)) {
                         cell.videoButtonPressed = 1;
                         cell.invalidate();
                         return true;
-                    } else if (cell.drawPhotoImage && cell.currentMessageObject.sponsoredMedia != null && cell.photoImage.isInsideImage(x, y) || cell.drawPhotoImage && cell.drawImageButton && (cell.buttonState != -1 || cell.documentAttachType == cell.DOCUMENT_ATTACH_TYPE_VIDEO) && (!cell.checkOnlyButtonPressed && cell.photoImage.isInsideImage(x, y) || x >= cell.buttonX && x <= cell.buttonX + dp(48) && y >= cell.buttonY && y <= cell.buttonY + dp(48) && cell.radialProgress.getIcon() != MediaActionDrawable.ICON_NONE)) {
+                    } else if (!inu_covered && (cell.drawPhotoImage && cell.currentMessageObject.sponsoredMedia != null && cell.photoImage.isInsideImage(x, y) || cell.drawPhotoImage && cell.drawImageButton && (cell.buttonState != -1 || cell.documentAttachType == cell.DOCUMENT_ATTACH_TYPE_VIDEO) && (!cell.checkOnlyButtonPressed && cell.photoImage.isInsideImage(x, y) || x >= cell.buttonX && x <= cell.buttonX + dp(48) && y >= cell.buttonY && y <= cell.buttonY + dp(48) && cell.radialProgress.getIcon() != MediaActionDrawable.ICON_NONE))) {
                         cell.buttonPressed = 1;
                         cell.invalidate();
                         if (cell.currentMessageObject.sponsoredMedia != null && (MessageObject.isGifDocument(cell.currentMessageObject.sponsoredMedia.document) || cell.currentMessageObject.sponsoredMedia.photo != null)) {
@@ -927,11 +932,16 @@ class ChatMessageLinkPreview {
                 }
             } else if (event.getAction() == MotionEvent.ACTION_UP) {
                 if (cell.instantPressed) {
+                    if (desu.inugram.helpers.chat.LinkPreviewSpoilerHelper.revealFromCardTap(cell, cell.lastTouchX, cell.lastTouchY)) {} else
                     if (cell.documentAttachType == cell.DOCUMENT_ATTACH_TYPE_ROUND) {
                         if (!MediaController.getInstance().isPlayingMessage(cell.currentMessageObject) || MediaController.getInstance().isMessagePaused()) {
                             cell.delegate.needPlayMessage(cell, cell.currentMessageObject, false);
                         } else {
                             MediaController.getInstance().pauseMessage(cell.currentMessageObject);
+                        }
+                    } else if (cell.drawPhotoImage && (cell.documentAttachType == cell.DOCUMENT_ATTACH_TYPE_NONE || cell.documentAttachType == cell.DOCUMENT_ATTACH_TYPE_GIF || cell.currentMessageObject != null && cell.currentMessageObject.canPreviewDocument()) && cell.photoImage.isInsideImage(cell.lastTouchX, cell.lastTouchY) && cell.currentMessageObject != null && !cell.currentMessageObject.preview && MessageObject.getMedia(cell.currentMessageObject.messageOwner).webpage != null && TextUtils.isEmpty(MessageObject.getMedia(cell.currentMessageObject.messageOwner).webpage.embed_url)) {
+                        if (cell.delegate != null) {
+                            cell.delegate.didPressImage(cell, cell.lastTouchX, cell.lastTouchY, false);
                         }
                     } else if (cell.drawInstantView || cell.currentMessageObject != null && cell.currentMessageObject.currentEvent != null && cell.currentMessageObject.currentEvent.action instanceof TLRPC.TL_channelAdminLogEventActionEditMessage) {
                         if (cell.delegate != null) {

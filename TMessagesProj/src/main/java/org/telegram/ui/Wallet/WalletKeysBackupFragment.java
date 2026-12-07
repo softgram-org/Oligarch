@@ -1,5 +1,6 @@
 package org.telegram.ui.Wallet;
 
+import desu.inugram.helpers.wallet.WalletKeyHelper;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.getAccountInProduction;
 import static org.telegram.messenger.LocaleController.getString;
@@ -118,6 +119,7 @@ public class WalletKeysBackupFragment extends UniversalFragment implements Notif
     private final int BTN_ENABLE_BACKUP = 2;
     private final int BTN_DISABLE_BACKUP = 3;
     private final int BTN_DELETE = 4;
+    private final int BTN_INU_REPLACE_KEY = 5;
 
     @Override
     protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
@@ -126,10 +128,11 @@ public class WalletKeysBackupFragment extends UniversalFragment implements Notif
         if (wallet.canExportPhrase() || wallet.cantAccessWallet()) {
             items.add(UItem.asHeader(LocaleController.getString(R.string.WalletRecoveryPhraseLearnTitle)));
             items.add(UItem.asButton(BTN_RECOVERY_PHRASE, LocaleController.getString(R.string.WalletRecoveryPhraseLearnButton)).accent());
+            if (WalletKeyHelper.isUnrotatedKeyWallet(wallet)) items.add(UItem.asButton(BTN_INU_REPLACE_KEY, LocaleController.getString(R.string.InuWalletReplaceKey)).accent());
             items.add(UItem.asShadow(LocaleController.getString(R.string.WalletRecoveryPhraseTransferInfo)));
         }
 
-        if (wallet.isBackupEnabled() || wallet.canEnableBackup()) {
+        if (wallet.isBackupEnabled() || wallet.canEnableBackup() && !WalletKeyHelper.isKeyWallet(wallet)) {
             items.add(UItem.asHeader(LocaleController.getString(R.string.WalletEncryptedBackup)));
             if (wallet.isBackupEnabled()) {
                 items.add(UItem.asButton(BTN_DISABLE_BACKUP, LocaleController.getString(R.string.WalletDisableBackup)).red());
@@ -222,6 +225,8 @@ public class WalletKeysBackupFragment extends UniversalFragment implements Notif
 
     public static void showRecoveryPhraseAlert(Context context, ArrayList<String> words, Theme.ResourcesProvider resourcesProvider, Utilities.Callback<Utilities.Callback<String>> onImport, Runnable onDelete) {
         if (words == null) return;
+        final String inu_key = WalletKeyHelper.extractKey(words);
+        if (inu_key != null) words = new ArrayList<>(words.subList(1, words.size()));
 
         BottomSheet.Builder b = new BottomSheet.Builder(context, false, resourcesProvider);
 
@@ -273,6 +278,7 @@ public class WalletKeysBackupFragment extends UniversalFragment implements Notif
         columns.addView(gap, LayoutHelper.createLinear(10, 0));
         columns.addView(rightColumn, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1.0f, Gravity.TOP));
 
+        if (inu_key != null) listWrap.addView(WalletKeyHelper.createKeyView(context, resourcesProvider, inu_key), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, words.isEmpty() ? 0 : 20));
         listWrap.addView(columns, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL));
         contentLayout.addView(listWrap, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 40, 32, 40, 28));
 
@@ -390,6 +396,10 @@ public class WalletKeysBackupFragment extends UniversalFragment implements Notif
 
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
+        if (item.id == BTN_INU_REPLACE_KEY) {
+            WalletKeyHelper.startKeyReplacement(this);
+            return;
+        }
         if (item.id == BTN_RECOVERY_PHRASE) {
             final GramWallet wallet = GramWallet.getInstance(currentAccount);
             if (wallet.cantAccessWallet()) {
@@ -563,6 +573,11 @@ public class WalletKeysBackupFragment extends UniversalFragment implements Notif
         } else if (item.id == BTN_ENABLE_BACKUP) {
             final GramWallet wallet = GramWallet.getInstance(currentAccount);
             wallet.enableBackup(error -> {
+                if (WalletKeyHelper.BACKUP_UNAVAILABLE.equals(error)) {
+                    BulletinFactory.of(this).createErrorBulletin(LocaleController.getString(R.string.InuWalletPrivateKeyBackupUnavailable)).show();
+                    listView.adapter.update(true);
+                    return;
+                }
                 if (error != null) {
                     BulletinFactory.of(this).showForError(error);
                     return;
@@ -587,7 +602,7 @@ public class WalletKeysBackupFragment extends UniversalFragment implements Notif
                         new AlertDialog.Builder(getContext(), getResourceProvider())
                             .setTitle(LocaleController.getString(R.string.WalletReplaceWalletTitle))
                             .setPositiveButton(LocaleController.getString(R.string.WalletCreateNew), (di2, w2) -> {
-                                if (!saveLocally) {
+                                if (!saveLocally && wallet.storage != null) {
                                     wallet.storage.wipe();
                                 }
                                 BaseFragment previousFragment = getParentLayout() != null && getParentLayout().getFragmentStack().size() > 1

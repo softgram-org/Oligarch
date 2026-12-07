@@ -27,7 +27,11 @@ abstract class TelegramStringsTask : DefaultTask() {
     companion object {
         private val GENERATED_EXCLUSIONS = setOf(
             "AppName",
-            "AppNameBeta"
+            "AppNameBeta",
+            "EditWidgetChatsInfo",
+            "EditWidgetContactsInfo",
+            "Settings",
+            "AccountSettings"
         )
 
         private val STABLE_IDS_EXCLUSIONS = setOf(

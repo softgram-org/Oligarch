@@ -17,21 +17,34 @@ public class ChatActivityEnterViewAnimatedIconView extends RLottieImageView {
     private State currentState;
     private TransitState animatingState;
     private final int sizeDp;
+    public boolean inu_legacy = desu.inugram.helpers.theme.NonIslandHelper.chatElements();
+
+    private int inu_resource(TransitState state) {
+        if (inu_legacy) {
+            if (state == TransitState.VOICE_TO_VIDEO) return R.raw.inu_voice_to_video;
+            if (state == TransitState.VIDEO_TO_VOICE) return R.raw.inu_video_to_voice;
+        }
+        return state.resource;
+    }
 
     private boolean formatMode;
     private Drawable formatDrawable;
     private final AnimatedFloat formatProgress = new AnimatedFloat(this, 0, 320, CubicBezierInterpolator.EASE_OUT_QUINT);
 
-    private final Map<TransitState, RLottieDrawable> stateMap = new HashMap<TransitState, RLottieDrawable>() {
+    private final Map<Object, RLottieDrawable> stateMap = new HashMap<Object, RLottieDrawable>() {
         @Nullable
         @Override
         public RLottieDrawable get(@Nullable Object key) {
-            RLottieDrawable obj = super.get(key);
+            TransitState state = (TransitState) key;
+            if (state == null) {
+                return null;
+            }
+            int res = inu_resource(state);
+            Object mapKey = inu_legacy || !desu.inugram.helpers.chat.IosInputHelper.isAppearance() ? state : res;
+            RLottieDrawable obj = super.get(mapKey);
             if (obj == null) {
-                TransitState state = (TransitState) key;
-                int res = state.resource;
                 RLottieDrawable rLottieDrawable = new RLottieDrawable(res, AndroidUtilities.dp(sizeDp), AndroidUtilities.dp(sizeDp));
-                put(state, rLottieDrawable);
+                put(mapKey, rLottieDrawable);
                 return rLottieDrawable;
             }
             return obj;
@@ -47,18 +60,36 @@ public class ChatActivityEnterViewAnimatedIconView extends RLottieImageView {
         this.sizeDp = sizeDp;
     }
 
+    @Override
+    public void setAnimation(RLottieDrawable lottieDrawable) {
+        super.setAnimation(lottieDrawable);
+        setScaleType(lottieDrawable.inu_isStaticIcon() ? ScaleType.CENTER : ScaleType.FIT_CENTER);
+    }
+
     public void setState(State state, boolean animate) {
-        if (animate && state == currentState) {
+        final boolean ios = desu.inugram.helpers.chat.IosInputHelper.isAppearance();
+        if (state == currentState && (animate || ios && getDrawable() != null)) {
             return;
         }
         State fromState = currentState;
         currentState = state;
-        if (!animate || fromState == null || fromState == State.SMILE || currentState == State.SMILE || getState(fromState, currentState) == null) {
+        if (!animate || fromState == null || getState(fromState, currentState) == null) {
+            if (ios) {
+                animatingState = null;
+            }
             RLottieDrawable drawable = stateMap.get(getAnyState(currentState));
             drawable.stop();
+            if (ios) {
+                drawable.setAutoRepeat(0);
+            }
 
-            drawable.setProgress(state == State.VOICE ? 0.5f : 0, false);
+            drawable.setProgress(!inu_legacy && state == State.VOICE ? 0.5f : 0, false);
             setAnimation(drawable);
+            if (ios) {
+                drawable.setAllowDecodeSingleFrame(true);
+                setImageDrawable(drawable);
+                invalidate();
+            }
         } else {
             TransitState transitState = getState(fromState, currentState);
             if (transitState == animatingState) {
@@ -68,10 +99,10 @@ public class ChatActivityEnterViewAnimatedIconView extends RLottieImageView {
             animatingState = transitState;
             RLottieDrawable drawable = stateMap.get(transitState);
             drawable.stop();
-            if (transitState == TransitState.VIDEO_TO_VOICE) {
+            if (!inu_legacy && transitState == TransitState.VIDEO_TO_VOICE) {
                 drawable.setCustomEndFrame(30);
                 drawable.setProgress(0, false);
-            } else if (transitState == TransitState.VOICE_TO_VIDEO) {
+            } else if (!inu_legacy && transitState == TransitState.VOICE_TO_VIDEO) {
                 drawable.setCustomEndFrame(60);
                 drawable.setProgress(0.5f, false);
             } else {
@@ -121,11 +152,7 @@ public class ChatActivityEnterViewAnimatedIconView extends RLottieImageView {
             }
             final float s = 0.4f + 0.6f * (1f - p);
             canvas.scale(s, s, cx, cy);
-            if (currentState == State.SMILE) {
-                drawOligarchMask(canvas);
-            } else {
-                super.onDraw(canvas);
-            }
+            super.onDraw(canvas);
             canvas.restore();
         }
         if (p > 0) {
@@ -142,19 +169,6 @@ public class ChatActivityEnterViewAnimatedIconView extends RLottieImageView {
             formatDrawable.draw(canvas);
             canvas.restore();
         }
-    }
-
-    private Drawable oligarchMask;
-
-    private void drawOligarchMask(Canvas canvas) {
-        if (oligarchMask == null) {
-            oligarchMask = getContext().getResources().getDrawable(R.drawable.oligarch_mask).mutate();
-        }
-        final int w = oligarchMask.getIntrinsicWidth(), h = oligarchMask.getIntrinsicHeight();
-        final float cx = getWidth() / 2f, cy = getHeight() / 2f;
-        oligarchMask.setBounds((int) (cx - w / 2f), (int) (cy - h / 2f), (int) (cx + w / 2f), (int) (cy + h / 2f));
-        oligarchMask.setAlpha(255);
-        oligarchMask.draw(canvas);
     }
 
     public State getCurrentState() {

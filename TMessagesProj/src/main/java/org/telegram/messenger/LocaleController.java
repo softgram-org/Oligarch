@@ -82,6 +82,9 @@ public class LocaleController {
 
     private volatile FastDateFormat formatterDay;
     public FastDateFormat getFormatterDay() {
+        if (desu.inugram.InuConfig.SHOW_SECONDS.getValue()) {
+            return getFormatterDayWithSeconds();
+        }
         if (formatterDay == null) {
             synchronized (this) {
                 if (formatterDay == null) {
@@ -728,7 +731,7 @@ public class LocaleController {
         }
 
         systemDefaultLocale = Locale.getDefault();
-        is24HourFormat = DateFormat.is24HourFormat(ApplicationLoader.applicationContext);
+        is24HourFormat = desu.inugram.InuHooks.resolveClockFormat();
         LocaleInfo currentInfo = null;
         boolean override = false;
 
@@ -1217,17 +1220,23 @@ public class LocaleController {
     // on a parse error returns the strings read so far, or null with nullOnError, so a partial file
     // is never merged or saved over a good one; setReloadFlag is false off the UI thread
     private HashMap<String, String> getLocaleFileStrings(File file, boolean preserveEscapes, boolean nullOnError, boolean setReloadFlag) {
+        if (!preserveEscapes) {
+            HashMap<String, String> cached = desu.inugram.helpers.translate.LocaleCacheHelper.readCache(file);
+            if (cached != null) {
+                return cached;
+            }
+        }
         FileInputStream stream = null;
         HashMap<String, String> stringMap = null;
         try {
             if (!file.exists()) {
                 return new HashMap<>();
             }
-            stringMap = new HashMap<>(10_000);
+            stringMap = new HashMap<>(16384);
             XmlPullParser parser = Xml.newPullParser();
             //AndroidUtilities.copyFile(file, new File(ApplicationLoader.applicationContext.getExternalFilesDir(null), "locale10.xml"));
             stream = new FileInputStream(file);
-            parser.setInput(stream, "UTF-8");
+            parser.setInput(new java.io.BufferedInputStream(stream, 32768), "UTF-8");
             int eventType = parser.getEventType();
             String name = null;
             String value = null;
@@ -1264,24 +1273,15 @@ public class LocaleController {
                     name = null;
                 }
                 if (name != null && name.equals("string") && value != null && attrName != null && value.length() != 0 && attrName.length() != 0) {
-                    if (!preserveEscapes && value.contains("Oligarch")) {
-                        value = value.replaceAll("(?<![@/.#=A-Za-z0-9])Telegram(?![A-Za-z0-9])", "Oligarch");
-                    }
-                    if (!preserveEscapes && value.contains("TELEGRAM")) {
-                        value = value.replaceAll("(?<![@/.#=A-Za-z0-9])TELEGRAM(?![A-Za-z0-9])", "OLIGARCH");
-                    }
-                    if (!preserveEscapes && value.contains("Telegram")) {
-                        value = value.replaceAll("(?<![@/.#=A-Za-z0-9])Telegram(?![A-Za-z0-9])", "Oligarch");
-                    }
-                    if (!preserveEscapes && value.contains("TELEGRAM")) {
-                        value = value.replaceAll("(?<![@/.#=A-Za-z0-9])TELEGRAM(?![A-Za-z0-9])", "OLIGARCH");
-                    }
                     stringMap.put(attrName, value);
                     name = null;
                     value = null;
                     attrName = null;
                 }
                 eventType = parser.next();
+            }
+            if (!preserveEscapes && !reloadLastFile) {
+                desu.inugram.helpers.translate.LocaleCacheHelper.writeCache(file, stringMap);
             }
             return stringMap;
         } catch (Exception e) {
@@ -1490,7 +1490,8 @@ public class LocaleController {
     }
 
     public static String getServerString(String key) {
-        String value = getInstance().localizationExternal.getByResName(key);
+        String value = desu.inugram.helpers.LocaleHelper.getLocalString(key);
+        if (value == null) value = getInstance().localizationExternal.getByResName(key);
         if (value == null) {
             value = getInstance().getLocalizedString(key);
         }
@@ -2086,12 +2087,16 @@ public class LocaleController {
         if (changingConfiguration) {
             return;
         }
-        is24HourFormat = DateFormat.is24HourFormat(ApplicationLoader.applicationContext);
+        is24HourFormat = desu.inugram.InuHooks.resolveClockFormat();
         systemDefaultLocale = newConfig.locale;
         if (languageOverride != null) {
-            LocaleInfo toSet = currentLocaleInfo;
-            currentLocaleInfo = null;
-            applyLanguage(toSet, false, false, UserConfig.selectedAccount);
+            if (currentLocaleInfo != null && localizationExternalSize > 0) {
+                applyLanguage(currentLocaleInfo, false, false, true, false, UserConfig.selectedAccount, null);
+            } else {
+                LocaleInfo toSet = currentLocaleInfo;
+                currentLocaleInfo = null;
+                applyLanguage(toSet, false, false, UserConfig.selectedAccount);
+            }
         } else {
             Locale newLocale = newConfig.locale;
             if (newLocale != null) {
@@ -2902,6 +2907,10 @@ public class LocaleController {
     }
 
     public static String formatShortNumber(int number, int[] rounded) {
+        if (desu.inugram.InuConfig.DISABLE_ROUNDING.getValue()) {
+            if (rounded != null) rounded[0] = number;
+            return String.format(Locale.getDefault(), "%,d", number);
+        }
         StringBuilder K = new StringBuilder();
         int lastDec = 0;
         int KCount = 0;
@@ -2967,6 +2976,12 @@ public class LocaleController {
     }
 
     public static String formatUserStatus(int currentAccount, TLRPC.User user, boolean[] isOnline, boolean[] madeShorter) {
+        if (user != null && user.self && desu.inugram.helpers.security.GhostHelper.isGhostActive() && desu.inugram.InuConfig.GHOST_PRESENCE_MODE.getValue() == desu.inugram.InuConfig.GhostPresenceModeItem.HIDDEN) {
+            if (isOnline != null) {
+                isOnline[0] = false;
+            }
+            return getString("Invisible", R.string.Invisible);
+        }
         if (user != null && user.status != null && user.status.expires == 0) {
             if (user.status instanceof TLRPC.TL_userStatusRecently) {
                 user.status.expires = user.status.by_me ? -1000 : -100;
@@ -3609,9 +3624,7 @@ public class LocaleController {
                     }), ConnectionsManager.RequestFlagWithoutLogin);
                     request.token = requestId;
                 } else {
-                    for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
-                        ConnectionsManager.setLangCode(localeInfo.getLangCode());
-                    }
+                    ConnectionsManager.setLangCode(localeInfo.getLangCode());
                     FileLog.d("applyRemoteLanguage getLangPack");
                     TLRPC.TL_langpack_getLangPack req = new TLRPC.TL_langpack_getLangPack();
                     req.lang_code = localeInfo.getLangCode();
@@ -4794,7 +4807,10 @@ public class LocaleController {
     @Nullable
     private String getStringV2(String key, @StringRes int stringRes, String fallback) {
         final Context context = ApplicationLoader.applicationContext;
-        String value;
+        String value = desu.inugram.helpers.LocaleHelper.getLocalString(key, stringRes);
+        if (value != null) {
+            return value;
+        }
 
         if (BuildVars.USE_CLOUD_STRINGS) {
             value = localizationExternal.getByResNameOrResId(context, key, stringRes);
@@ -4814,7 +4830,12 @@ public class LocaleController {
             return value;
         }
 
-        return localizationInternal.getByResName(fallback);
+        value = localizationInternal.getByResName(fallback);
+        if (value != null) {
+            return value;
+        }
+
+        return desu.inugram.helpers.LocaleHelper.getResourceString(stringRes, fallback);
     }
 
 

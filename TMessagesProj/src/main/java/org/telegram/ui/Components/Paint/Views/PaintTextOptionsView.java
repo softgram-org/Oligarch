@@ -50,6 +50,7 @@ public class PaintTextOptionsView extends FrameLayout implements NotificationCen
     private ChatActivityEnterViewAnimatedIconView emojiButton;
     private RLottieImageView alignView;
     private ImageView outlineView;
+    private ImageView inu_noWrapView;
     private ImageView plusView;
     private View colorClickableView;
 
@@ -80,6 +81,13 @@ public class PaintTextOptionsView extends FrameLayout implements NotificationCen
         alignView.setPadding(AndroidUtilities.dp(2), AndroidUtilities.dp(2), AndroidUtilities.dp(2), AndroidUtilities.dp(2));
         addView(alignView, LayoutHelper.createFrame(28, 28, Gravity.CENTER_VERTICAL, 0, 0, 16, 0));
 
+        inu_noWrapView = new ImageView(context);
+        inu_noWrapView.setImageResource(R.drawable.entiny_text_wrap);
+        inu_noWrapView.setColorFilter(new PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN));
+        inu_noWrapView.setPadding(AndroidUtilities.dp(2), AndroidUtilities.dp(2), AndroidUtilities.dp(2), AndroidUtilities.dp(2));
+        inu_noWrapView.setOnClickListener(v -> delegate.inu_onTextNoWrapSelected(v));
+        addView(inu_noWrapView, LayoutHelper.createFrame(28, 28, Gravity.CENTER_VERTICAL, 0, 0, 16, 0));
+
         outlineView = new ImageView(context);
         outlineView.setImageResource(R.drawable.msg_text_outlined);
         outlineView.setPadding(AndroidUtilities.dp(1), AndroidUtilities.dp(1), AndroidUtilities.dp(1), AndroidUtilities.dp(1));
@@ -109,6 +117,7 @@ public class PaintTextOptionsView extends FrameLayout implements NotificationCen
         x = getPaddingLeft();
         layoutChild(colorClickableView);
         layoutChild(alignView);
+        layoutChild(inu_noWrapView);
         layoutChild(outlineView);
         layoutChild(plusView);
         typefaceCell.layout(getMeasuredWidth() - getPaddingRight() - typefaceCell.getMeasuredWidth(), (getMeasuredHeight() - typefaceCell.getMeasuredHeight()) / 2, getMeasuredWidth() - getPaddingRight(), (getMeasuredHeight() + typefaceCell.getMeasuredHeight()) / 2);
@@ -176,6 +185,10 @@ public class PaintTextOptionsView extends FrameLayout implements NotificationCen
         return emojiButton;
     }
 
+    public void inu_setNoWrap(boolean noWrap) {
+        inu_noWrapView.setImageResource(noWrap ? R.drawable.entiny_text_wrap_off : R.drawable.entiny_text_wrap);
+    }
+
     public void setOutlineType(int type) {
         setOutlineType(type, false);
     }
@@ -201,6 +214,9 @@ public class PaintTextOptionsView extends FrameLayout implements NotificationCen
             case 3:
                 res = R.drawable.msg_photo_text_regular;
                 break;
+            case 4:
+                res = R.drawable.msg_text_outlined;
+                break;
         }
         if (animate) {
             AndroidUtilities.updateImageViewImageAnimated(outlineView, res);
@@ -218,8 +234,11 @@ public class PaintTextOptionsView extends FrameLayout implements NotificationCen
         for (PaintTypeface typeface : PaintTypeface.get()) {
             if (typeface.getKey().equals(key)) {
                 typefaceCell.bind(typeface);
-                break;
+                return;
             }
+        }
+        if (PaintTypeface.typefaces != null && !PaintTypeface.get().isEmpty()) {
+            typefaceCell.bind(PaintTypeface.get().get(0));
         }
     }
 
@@ -332,6 +351,7 @@ public class PaintTextOptionsView extends FrameLayout implements NotificationCen
         void onTypefaceSelected(PaintTypeface typeface);
         void onTypefaceButtonClicked();
         void onTextAlignmentSelected(int align);
+        default void inu_onTextNoWrapSelected(View v) {}
     }
 
     private final static class AlignFramePair {

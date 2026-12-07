@@ -250,6 +250,7 @@ public class HintView extends FrameLayout {
                 top += (cell.getMeasuredHeight() - Math.max(0, cell.getBottom() - parentView.getMeasuredHeight()) - AndroidUtilities.dp(50));
             } else {
                 top += AndroidUtilities.dp(22);
+                top -= desu.inugram.helpers.chat.ChatHelper.getCompactForwardHintShift(messageObject);
                 if (!messageObject.isOutOwner() && cell.isDrawNameLayout()) {
                     top += AndroidUtilities.dp(20);
                 }

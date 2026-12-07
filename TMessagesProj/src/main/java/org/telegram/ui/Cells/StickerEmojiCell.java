@@ -251,7 +251,10 @@ public class StickerEmojiCell extends FrameLayout implements NotificationCenter.
                     imageView.setImage(ImageLocation.getForDocument(document), imageFilter, null, null, parentObject, 1);
                 }
             } else {
-                if (svgThumb != null) {
+                boolean inu_fullQuality = org.telegram.messenger.ApplicationLoader.getAutodownloadNetworkType() == org.telegram.messenger.StatsController.TYPE_WIFI || FileLoader.getInstance(currentAccount).getPathToAttach(document, true).exists();
+                if (inu_fullQuality) {
+                    imageView.setImage(ImageLocation.getForDocument(document), imageFilter, ImageLocation.getForDocument(thumb, document), null, svgThumb, document.size, "webp", parentObject, 1);
+                } else if (svgThumb != null) {
                     if (thumb != null) {
                         imageView.setImage(ImageLocation.getForDocument(thumb, document), imageFilter, svgThumb, "webp", parentObject, 1);
                     } else {

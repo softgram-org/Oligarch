@@ -149,6 +149,7 @@ public class DownscaleScrollableNoiseSuppressor {
         }
 
         public void setPrimaryEffectBlur(float radius) {
+            radius *= desu.inugram.InuConfig.LIQUID_GLASS_BLUR.getValue() / 100f;
             final float downsampledRadiusX = downscaleRadius(radius, scaleX);
             final float downsampledRadiusY = downscaleRadius(radius, scaleY);
             setPrimaryEffect(RenderEffect.createBlurEffect(
@@ -159,6 +160,7 @@ public class DownscaleScrollableNoiseSuppressor {
         }
 
         public void setPrimaryEffectBlur(float radius, RenderEffect secondEffect) {
+            radius *= desu.inugram.InuConfig.LIQUID_GLASS_BLUR.getValue() / 100f;
             final float downsampledRadiusX = downscaleRadius(radius, scaleX);
             final float downsampledRadiusY = downscaleRadius(radius, scaleY);
 

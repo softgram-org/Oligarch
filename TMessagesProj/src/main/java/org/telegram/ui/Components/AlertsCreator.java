@@ -55,7 +55,7 @@ import android.util.Base64;
 import android.util.SparseArray;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
@@ -1507,7 +1507,7 @@ public class AlertsCreator {
             }
             reportText = LocaleController.getString(R.string.ReportChat);
         }
-        builder.setPositiveButton(reportText, (dialogInterface, i) -> {
+        builder.setPositiveButton(reportText, (dialogInterface, i) -> desu.inugram.helpers.security.BiometricHelper.gate(fragment.getParentActivity(), (cells == null || cells[1].isChecked()) && desu.inugram.InuConfig.BIOMETRIC_CONFIRM_DELETE_CHAT.getValue(), () -> {
             if (currentUser != null) {
                 accountInstance.getMessagesController().blockPeer(currentUser.id);
             }
@@ -1528,7 +1528,7 @@ public class AlertsCreator {
             } else {
                 callback.run(0);
             }
-        });
+        }));
         builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
         AlertDialog dialog = builder.create();
         fragment.showDialog(dialog);
@@ -1786,7 +1786,7 @@ public class AlertsCreator {
     public static void showOpenUrlAlert(Context context, String url, boolean punycode, boolean tryTelegraph, boolean ask, boolean forceNotInternalForApps, long inlineReturn, Browser.Progress progress, @Nullable TLRPC.WebPage webPage, Theme.ResourcesProvider resourcesProvider) {
         if (!AndroidUtilities.isContextSafe(context)) return;
         final String scheme = url == null ? null : Uri.parse(url).getScheme();
-        if (Browser.isInternalUrl(url, null) || !ask || "mailto".equalsIgnoreCase(scheme)) {
+        if ((Browser.isInternalUrl(url, null) && !desu.inugram.InuConfig.CONFIRM_INTERNAL_LINKS.getValue()) || (!Browser.isInternalUrl(url, null) && desu.inugram.InuConfig.SKIP_LINK_CONFIRM.getValue()) || !ask || "mailto".equalsIgnoreCase(scheme)) {
             Browser.openUrl(context, Uri.parse(url), inlineReturn == 0, tryTelegraph, forceNotInternalForApps && checkInternalBotApp(url), progress, null, false, true, false);
             return;
         }
@@ -2786,6 +2786,9 @@ public class AlertsCreator {
             });
 
             if (forceDeleteForAll) {
+                cell[0].setChecked(deleteForAll[0] = true, false);
+                updateText.run();
+            } else if (deleteChatForAll ? desu.inugram.InuConfig.DELETE_FOR_BOTH_GROUPS.getValue() : desu.inugram.InuConfig.DELETE_FOR_BOTH_DMS.getValue()) {
                 cell[0].setChecked(deleteForAll[0] = true, false);
                 updateText.run();
             }
@@ -6490,6 +6493,15 @@ public class AlertsCreator {
         titleLayout.addView(titleView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 0, 12, 0, 0));
         titleView.setOnTouchListener((v, event) -> true);
 
+        ActionBarMenuItem inu_goUpButton = new ActionBarMenuItem(context, null, 0, Theme.getColor(Theme.key_dialogTextBlack, resourcesProvider));
+        inu_goUpButton.setIcon(R.drawable.msg_go_up);
+        inu_goUpButton.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_player_actionBarSelector, resourcesProvider), 1));
+        inu_goUpButton.setOnClickListener(v -> {
+            desu.inugram.helpers.chat.ChatHelper.handleCalendarJumpToBeginning(callback, builder.getDismissRunnable());
+        });
+        inu_goUpButton.setContentDescription(LocaleController.getString(R.string.InuJumpToBeginning));
+        titleLayout.addView(inu_goUpButton, LayoutHelper.createFrame(40, 40, Gravity.TOP | Gravity.RIGHT, 0, 8, 5, 0));
+
         LinearLayout linearLayout = new LinearLayout(context);
         linearLayout.setOrientation(LinearLayout.HORIZONTAL);
         linearLayout.setWeightSum(1.0f);
@@ -7638,9 +7650,14 @@ public class AlertsCreator {
 
         final LinearLayout linearLayout = new LinearLayout(parentActivity);
         linearLayout.setOrientation(LinearLayout.VERTICAL);
+        final ArrayList<Integer> inu_accountNumbers = new ArrayList<>();
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+            inu_accountNumbers.add(a);
+        }
+        desu.inugram.helpers.dialogs.AccountOrderHelper.sort(inu_accountNumbers);
+        for (int a : inu_accountNumbers) {
             TLRPC.User u = UserConfig.getInstance(a).getCurrentUser();
-            if (u != null) {
+            if (u != null && !desu.inugram.helpers.security.PasscodeHelper.isAccountHidden(a)) {
                 AccountSelectCell cell = new AccountSelectCell(parentActivity, false);
                 cell.setAccount(a, false);
                 cell.setPadding(dp(14), 0, dp(14), 0);
@@ -7763,7 +7780,7 @@ public class AlertsCreator {
                             if (mergeDialogId != 0 && selectedMessage.messageOwner.peer_id != null && selectedMessage.messageOwner.peer_id.chat_id == -mergeDialogId) {
                                 thisDialogId = mergeDialogId;
                             }
-                            MessagesController.getInstance(currentAccount).deleteMessages(ids, random_ids, encryptedChat, thisDialogId, topicId, true, mode);
+                            MessagesController.getInstance(currentAccount).deleteMessagesFromUser(ids, random_ids, encryptedChat, thisDialogId, topicId, true, mode);
                         } else {
                             for (int a = 1; a >= 0; a--) {
                                 ids = new ArrayList<>();
@@ -7780,7 +7797,7 @@ public class AlertsCreator {
                                         }
                                     }
                                 }
-                                MessagesController.getInstance(currentAccount).deleteMessages(ids, random_ids, encryptedChat, (a == 1 && mergeDialogId != 0) ? mergeDialogId : thisDialogId, topicId, true, mode);
+                                MessagesController.getInstance(currentAccount).deleteMessagesFromUser(ids, random_ids, encryptedChat, (a == 1 && mergeDialogId != 0) ? mergeDialogId : thisDialogId, topicId, true, mode);
                                 selectedMessages[a].clear();
                             }
                         }
@@ -7987,6 +8004,9 @@ public class AlertsCreator {
                     deleteForAll[0] = !deleteForAll[0];
                     cell12.setChecked(deleteForAll[0], true);
                 });
+                if (desu.inugram.InuConfig.DELETE_FOR_BOTH_MESSAGES.getValue()) {
+                    cell.setChecked(deleteForAll[0] = true, false);
+                }
                 builder.setView(frameLayout);
                 builder.setCustomViewOffset(9);
             }
@@ -8046,6 +8066,9 @@ public class AlertsCreator {
                     deleteForAll[0] = !deleteForAll[0];
                     cell1.setChecked(deleteForAll[0], true);
                 });
+                if (desu.inugram.InuConfig.DELETE_FOR_BOTH_MESSAGES.getValue()) {
+                    cell.setChecked(deleteForAll[0] = true, false);
+                }
                 builder.setView(frameLayout);
                 builder.setCustomViewOffset(9);
             }
@@ -8092,7 +8115,7 @@ public class AlertsCreator {
                     thisDialogId = mergeDialogId;
                 }
                 if (!ids.isEmpty()) {
-                    MessagesController.getInstance(currentAccount).deleteMessages(ids, random_ids, encryptedChat, thisDialogId, topicId, deleteForAll[0], mode);
+                    MessagesController.getInstance(currentAccount).deleteMessagesFromUser(ids, random_ids, encryptedChat, thisDialogId, topicId, deleteForAll[0], mode);
                 }
                 for (MessageObject msg: ephemeralMessages) {
                     MessagesController.getInstance(currentAccount).deleteEphemeralMessage(thisDialogId, topicId, msg);
@@ -8113,7 +8136,7 @@ public class AlertsCreator {
                             }
                         }
                     }
-                    MessagesController.getInstance(currentAccount).deleteMessages(ids, random_ids, encryptedChat, (a == 1 && mergeDialogId != 0) ? mergeDialogId : thisDialogId, topicId, deleteForAll[0], mode);
+                    MessagesController.getInstance(currentAccount).deleteMessagesFromUser(ids, random_ids, encryptedChat, (a == 1 && mergeDialogId != 0) ? mergeDialogId : thisDialogId, topicId, deleteForAll[0], mode);
                     selectedMessages[a].clear();
                 }
             }

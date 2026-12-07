@@ -113,6 +113,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import desu.inugram.InuConfig;
 
 @SuppressWarnings("unchecked")
 public class MediaDataController extends BaseController {
@@ -917,8 +918,9 @@ public class MediaDataController extends BaseController {
         if (type == TYPE_PREMIUM_STICKERS) {
             return new ArrayList<>(recentStickers[type]);
         }
-        ArrayList<TLRPC.Document> result = new ArrayList<>(arrayList.subList(0, Math.min(arrayList.size(), 20)));
-        if (firstEmpty && !result.isEmpty() && !StickersAlert.DISABLE_STICKER_EDITOR) {
+        int limit = desu.inugram.InuConfig.SHOW_ALL_RECENT_STICKERS.getValue() ? arrayList.size() : 20;
+        ArrayList<TLRPC.Document> result = new ArrayList<>(arrayList.subList(0, Math.min(arrayList.size(), limit)));
+        if (firstEmpty && !result.isEmpty() && !StickersAlert.DISABLE_STICKER_EDITOR && !InuConfig.MINIMIZE_STICKERS_CREATOR.getValue()) {
             result.add(0, new TLRPC.TL_documentEmpty());
         }
         return result;
@@ -960,7 +962,7 @@ public class MediaDataController extends BaseController {
     }
 
     public void addRecentSticker(int type, Object parentObject, TLRPC.Document document, int date, boolean remove) {
-        if (type == TYPE_GREETINGS || !MessageObject.isStickerDocument(document) && !MessageObject.isAnimatedStickerDocument(document, true)) {
+        if (type == TYPE_GREETINGS || !MessageObject.isStickerDocument(document) && !MessageObject.isAnimatedStickerDocument(document, true) || document.id == 0 || desu.inugram.helpers.StickerSendHelper.isPacklessSticker(currentAccount, document.id)) {
             return;
         }
         boolean found = false;
@@ -1002,7 +1004,7 @@ public class MediaDataController extends BaseController {
                     AndroidUtilities.runOnUIThread(() -> getMediaDataController().loadRecents(MediaDataController.TYPE_FAVE, false, false, true));
                 }
             });
-            maxCount = getMessagesController().maxFaveStickersCount;
+            maxCount = desu.inugram.InuConfig.UNLIMITED_FAVORITE_STICKERS.getValue() ? Integer.MAX_VALUE : getMessagesController().maxFaveStickersCount;
         } else {
             if (type == TYPE_IMAGE && remove) {
                 NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_STICKER, document, StickerSetBulletinLayout.TYPE_REMOVED_FROM_RECENT);
@@ -1116,7 +1118,7 @@ public class MediaDataController extends BaseController {
         if (!found) {
             recentGifs.add(0, document);
         }
-        if ((recentGifs.size() > getMessagesController().config.savedGifsLimitDefault.get() && !UserConfig.getInstance(currentAccount).isPremium()) || recentGifs.size() > getMessagesController().config.savedGifsLimitPremium.get()) {
+        if (!desu.inugram.InuConfig.UNLIMITED_FAVORITE_STICKERS.getValue() && ((recentGifs.size() > getMessagesController().config.savedGifsLimitDefault.get() && !UserConfig.getInstance(currentAccount).isPremium()) || recentGifs.size() > getMessagesController().config.savedGifsLimitPremium.get())) {
             TLRPC.Document old = recentGifs.remove(recentGifs.size() - 1);
             getMessagesStorage().getStorageQueue().postRunnable(() -> {
                 try {
@@ -1765,10 +1767,12 @@ public class MediaDataController extends BaseController {
     }
 
     public ArrayList<TLRPC.StickerSetCovered> getFeaturedStickerSets() {
+        if (InuConfig.HIDE_TRENDING_STICKERS.getValue()) return new ArrayList<>();
         return featuredStickerSets[0];
     }
 
     public ArrayList<TLRPC.StickerSetCovered> getFeaturedEmojiSets() {
+        if (InuConfig.HIDE_TRENDING_STICKERS.getValue()) return new ArrayList<>();
         return featuredStickerSets[1];
     }
 
@@ -2018,7 +2022,7 @@ public class MediaDataController extends BaseController {
                     ArrayList<TLRPC.Document> arrayList = null;
                     if (response instanceof TLRPC.TL_messages_savedGifs) {
                         TLRPC.TL_messages_savedGifs res = (TLRPC.TL_messages_savedGifs) response;
-                        arrayList = res.gifs;
+                        arrayList = desu.inugram.helpers.FaveStickersHelper.mergeWithLocal(res.gifs, recentGifs);
                     }
                     processLoadedRecentDocuments(type, arrayList, true, 0, true);
                 });
@@ -2062,6 +2066,9 @@ public class MediaDataController extends BaseController {
                             arrayList = res.stickers;
                         }
                     }
+                    if (type == TYPE_FAVE) {
+                        arrayList = desu.inugram.helpers.FaveStickersHelper.mergeWithLocal(arrayList, recentStickers[type]);
+                    }
                     processLoadedRecentDocuments(type, arrayList, false, 0, true);
                 });
             }
@@ -2089,12 +2096,12 @@ public class MediaDataController extends BaseController {
                     SQLiteDatabase database = getMessagesStorage().getDatabase();
                     int maxCount;
                     if (gif) {
-                        maxCount = getMessagesController().maxRecentGifsCount;
+                        maxCount = desu.inugram.InuConfig.UNLIMITED_FAVORITE_STICKERS.getValue() ? Integer.MAX_VALUE : getMessagesController().maxRecentGifsCount;
                     } else {
                         if (type == TYPE_GREETINGS || type == TYPE_PREMIUM_STICKERS) {
                             maxCount = 200;
                         } else if (type == TYPE_FAVE) {
-                            maxCount = getMessagesController().maxFaveStickersCount;
+                            maxCount = desu.inugram.InuConfig.UNLIMITED_FAVORITE_STICKERS.getValue() ? Integer.MAX_VALUE : getMessagesController().maxFaveStickersCount;
                         } else {
                             maxCount = getMessagesController().maxRecentStickersCount;
                         }
@@ -2271,6 +2278,7 @@ public class MediaDataController extends BaseController {
     }
 
     public void loadFeaturedStickers(boolean emoji, boolean cache) {
+        if (InuConfig.HIDE_TRENDING_STICKERS.getValue()) return;
         if (loadingFeaturedStickers[emoji ? 1 : 0]) {
             return;
         }
@@ -3686,6 +3694,34 @@ public class MediaDataController extends BaseController {
     private boolean loadingSearchLocal;
     private boolean loadedPredirectedSearchLocal;
 
+    public desu.inugram.helpers.search.SearchMediaScan inu_searchScan;
+
+    public void inu_cancelSearchScan(int guid) {
+        desu.inugram.helpers.search.SearchFilterHelper.cancelRepliesForGuid(guid);
+        if (inu_searchScan != null && inu_searchScan.guid == guid) {
+            inu_searchScan.cancel();
+            inu_searchScan = null;
+            lastReqId++;
+        }
+    }
+
+    public void inu_publishSearchScan(desu.inugram.helpers.search.SearchMediaScan scan, ArrayList<MessageObject> added, boolean jump) {
+        if (inu_searchScan != scan) return;
+        for (MessageObject message : added) {
+            int index = message.getDialogId() == scan.dialogId ? 0 : 1;
+            if (searchServerResultMessagesMap[index].indexOfKey(message.getId()) >= 0) continue;
+            searchServerResultMessagesMap[index].put(message.getId(), message);
+            searchServerResultMessages.add(message);
+            searchResultMessages.add(message);
+        }
+        messagesSearchCount[0] = searchResultMessages.size();
+        MessageObject selected = searchResultMessages.isEmpty() ? null : searchResultMessages.get(Math.min(lastReturnedNum, searchResultMessages.size() - 1));
+        boolean inu_loadingStateOnly = added.isEmpty() && !searchResultMessages.isEmpty();
+        getNotificationCenter().postNotificationName(NotificationCenter.chatSearchResultsAvailable, scan.guid,
+            selected == null ? 0 : selected.getId(), getMask(), selected == null ? scan.dialogId : selected.getDialogId(),
+            lastReturnedNum, getSearchCount(), jump, inu_loadingStateOnly);
+    }
+
     public void removeMessageFromResults(int id) {
         for (int i = 0; i < searchResultMessages.size(); ++i) {
             MessageObject m = searchResultMessages.get(i);
@@ -3775,6 +3811,7 @@ public class MediaDataController extends BaseController {
 
     public int getMask() {
         int mask = 0;
+        if (inu_searchScan != null && inu_searchScan.getHasMore()) mask |= 1;
         if (lastReturnedNum < searchResultMessages.size() - 1 || !messagesSearchEndReached[0] || !messagesSearchEndReached[1]) {
             mask |= 1;
         }
@@ -3830,10 +3867,15 @@ public class MediaDataController extends BaseController {
     }
 
     public boolean searchEndReached() {
+        if (inu_searchScan != null) return !inu_searchScan.getHasMore();
         return messagesSearchEndReached[0] && lastMergeDialogId == 0 && messagesSearchEndReached[1] || (loadingSearchLocal || loadedPredirectedSearchLocal);
     }
 
     public void loadMoreSearchMessages(boolean fromList) {
+        if (inu_searchScan != null) {
+            inu_searchScan.loadMore();
+            return;
+        }
         if (loadingMoreSearchMessages || reqId != 0 || messagesSearchEndReached[0] && lastMergeDialogId == 0 && messagesSearchEndReached[1]) {
             return;
         }
@@ -3845,6 +3887,7 @@ public class MediaDataController extends BaseController {
     }
 
     public boolean isSearchLoading() {
+        if (inu_searchScan != null) return inu_searchScan.getLoading();
         return reqId != 0;
     }
 
@@ -3860,6 +3903,29 @@ public class MediaDataController extends BaseController {
         if (mergeReqId != 0) {
             getConnectionsManager().cancelRequest(mergeReqId, true);
             mergeReqId = 0;
+        }
+        if (query != null && !internal) {
+            inu_cancelSearchScan(lastGuid);
+            inu_searchScan = desu.inugram.helpers.search.SearchFilterHelper.createScan(query, dialogId, mergeDialogId, guid, replyMessageId, user, chat, reaction, jumpToMessage);
+            if (inu_searchScan != null) {
+                lastReqId++;
+                lastGuid = guid;
+                lastSearchQuery = query;
+                lastReturnedNum = 0;
+                loadingMoreSearchMessages = loadingSearchLocal = loadedPredirectedSearchLocal = false;
+                clearFoundMessageObjects();
+                searchServerResultMessagesMap[0].clear();
+                searchServerResultMessagesMap[1].clear();
+                messagesSearchCount[0] = messagesSearchCount[1] = messagesLocalSearchCount = 0;
+                // The scan owns pagination and exposes whether more matches can be requested.
+                messagesSearchEndReached[0] = messagesSearchEndReached[1] = true;
+                inu_searchScan.start();
+                return;
+            }
+        }
+        if (inu_searchScan != null) {
+            if (query == null) inu_searchScan.navigate(direction);
+            return;
         }
         if (query == null) {
             if (searchResultMessages.isEmpty()) {
@@ -3954,7 +4020,7 @@ public class MediaDataController extends BaseController {
                     req.saved_reaction.add(reaction.toTLReaction());
                     req.flags |= 8;
                 }
-                req.filter = new TLRPC.TL_inputMessagesFilterEmpty();
+                req.filter = desu.inugram.helpers.search.SearchFilterHelper.filterForGuid(guid);
                 mergeReqId = getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                     if (lastMergeDialogId == mergeDialogId) {
                         mergeReqId = 0;
@@ -3989,7 +4055,7 @@ public class MediaDataController extends BaseController {
         lastSearchChat = chat;
         lastReplyMessageId = replyMessageId;
         lastReaction = reaction;
-        req.limit = 21;
+        req.limit = desu.inugram.helpers.search.SearchFilterHelper.isOnlyMatchesForGuid(guid) ? 100 : 21;
         req.q = query != null ? query : "";
         req.offset_id = max_id;
         if (user != null) {
@@ -4039,7 +4105,7 @@ public class MediaDataController extends BaseController {
             req.saved_reaction.add(reaction.toTLReaction());
             req.flags |= 8;
         }
-        req.filter = new TLRPC.TL_inputMessagesFilterEmpty();
+        req.filter = desu.inugram.helpers.search.SearchFilterHelper.filterForGuid(guid);
         lastSearchQuery = query;
         long queryWithDialogFinal = queryWithDialog;
         String finalQuery = query;
@@ -4051,7 +4117,7 @@ public class MediaDataController extends BaseController {
                 int N = Math.min(res.messages.size(), req.limit - 1);
                 for (int a = 0; a < N; a++) {
                     TLRPC.Message message = res.messages.get(a);
-                    MessageObject messageObject = new MessageObject(currentAccount, message, null, null, null, null, null, true, true, 0, false, false, isSaved);
+                    MessageObject messageObject = new MessageObject(currentAccount, message, null, null, null, null, null, false, true, 0, false, false, isSaved);
                     if (messageObject.hasValidGroupId()) {
                         messageObject.isPrimaryGroupMessage = true;
                     }
@@ -4078,6 +4144,7 @@ public class MediaDataController extends BaseController {
                         getMessagesController().putUsers(res.users, false);
                         getMessagesController().putChats(res.chats, false);
                         Runnable done = () -> {
+                            if (currentReqId != lastReqId) return;
                             if (req.offset_id == 0 && queryWithDialogFinal == dialogId) {
                                 lastReturnedNum = 0;
                                 searchServerResultMessages.clear();
@@ -4114,8 +4181,8 @@ public class MediaDataController extends BaseController {
                                 searchMessagesInChat(lastSearchQuery, dialogId, mergeDialogId, guid, 0, replyMessageId, true, user, chat, jumpToMessage, lastReaction);
                             }
                         };
-                        if (isSaved) {
-                            loadReplyMessagesForMessages(messageObjects, dialogId, 0, lastReplyMessageId, done, guid, null);
+                        if (isSaved || desu.inugram.helpers.search.SearchFilterHelper.isOnlyMatchesForGuid(guid)) {
+                            desu.inugram.helpers.search.SearchFilterHelper.loadRepliesForGuid(currentAccount, messageObjects, dialogId, lastReplyMessageId, done, guid);
                         } else {
                             done.run();
                         }
@@ -4229,7 +4296,7 @@ public class MediaDataController extends BaseController {
                         topReached = res.messages.size() == 0;
                     }
 
-                    processLoadedMedia(res, dialogId, count, max_id, min_id, type, topicId, 0, classGuid, isChannel, topReached, requestIndex);
+                    processLoadedMedia(res, dialogId, count, max_id, min_id, type, topicId, 0, classGuid, isChannel, topReached, requestIndex, tag == null && TextUtils.isEmpty(query));
                 }
             });
             getConnectionsManager().bindRequestToGuid(reqId, classGuid);
@@ -4271,6 +4338,7 @@ public class MediaDataController extends BaseController {
                     }
                     AndroidUtilities.runOnUIThread(() -> getNotificationCenter().postNotificationName(NotificationCenter.mediaCountsDidLoad, dialogId, topicId, counts));
                 } else {
+                    final int[] inuTimedCounts = desu.inugram.helpers.security.TimedProfileMedia.counts(currentAccount, dialogId, topicId);
                     boolean missing = false;
                     TLRPC.TL_messages_getSearchCounters req = new TLRPC.TL_messages_getSearchCounters();
                     req.peer = getMessagesController().getInputPeer(dialogId);
@@ -4352,12 +4420,12 @@ public class MediaDataController extends BaseController {
                                     putMediaCountDatabase(dialogId, topicId, type, counts[type]);
                                 }
                             }
-                            AndroidUtilities.runOnUIThread(() -> getNotificationCenter().postNotificationName(NotificationCenter.mediaCountsDidLoad, dialogId, topicId, counts));
+                            AndroidUtilities.runOnUIThread(() -> getNotificationCenter().postNotificationName(NotificationCenter.mediaCountsDidLoad, dialogId, topicId, desu.inugram.helpers.security.TimedProfileMedia.addCounts(counts, inuTimedCounts)));
                         });
                         getConnectionsManager().bindRequestToGuid(reqId, classGuid);
                     }
                     if (!missing || getConnectionsManager().getConnectionState() != ConnectionsManager.ConnectionStateConnected) {
-                        AndroidUtilities.runOnUIThread(() -> getNotificationCenter().postNotificationName(NotificationCenter.mediaCountsDidLoad, dialogId, topicId, countsFinal));
+                        AndroidUtilities.runOnUIThread(() -> getNotificationCenter().postNotificationName(NotificationCenter.mediaCountsDidLoad, dialogId, topicId, desu.inugram.helpers.security.TimedProfileMedia.addCounts(countsFinal, inuTimedCounts)));
                     }
                 }
             } catch (Exception e) {
@@ -4482,7 +4550,7 @@ public class MediaDataController extends BaseController {
         }
     }
 
-    private void processLoadedMedia(TLRPC.messages_Messages res, long dialogId, int count, int max_id, int min_id, int type, long topicId, int fromCache, int classGuid, boolean isChannel, boolean topReached, int requestIndex) {
+    private void processLoadedMedia(TLRPC.messages_Messages res, long dialogId, int count, int max_id, int min_id, int type, long topicId, int fromCache, int classGuid, boolean isChannel, boolean topReached, int requestIndex, boolean includeTimed) {
         if (BuildVars.LOGS_ENABLED) {
             int messagesCount = 0;
             if (res != null && res.messages != null) {
@@ -4502,7 +4570,7 @@ public class MediaDataController extends BaseController {
                 putMediaDatabase(dialogId, topicId, type, res.messages, max_id, min_id, topReached);
             }
 
-            Utilities.searchQueue.postRunnable(() -> {
+            Runnable dispatch = () -> Utilities.searchQueue.postRunnable(() -> {
                 LongSparseArray<TLRPC.User> usersDict = new LongSparseArray<>();
                 for (int a = 0; a < res.users.size(); a++) {
                     TLRPC.User u = res.users.get(a);
@@ -4541,6 +4609,14 @@ public class MediaDataController extends BaseController {
                     notify.run();
                 }
             });
+            if (includeTimed && (type == MEDIA_PHOTOVIDEO || type == MEDIA_PHOTOS_ONLY || type == MEDIA_VIDEOS_ONLY) && desu.inugram.helpers.security.TimedProfileMedia.enabled(dialogId, topicId)) {
+                getMessagesStorage().getStorageQueue().postRunnable(() -> {
+                    desu.inugram.helpers.security.TimedProfileMedia.merge(currentAccount, dialogId, type, max_id, min_id, topReached, res.messages);
+                    dispatch.run();
+                });
+            } else {
+                dispatch.run();
+            }
         }
     }
 
@@ -4877,7 +4953,7 @@ public class MediaDataController extends BaseController {
                 } finally {
                     Runnable task = this;
                     AndroidUtilities.runOnUIThread(() -> getMessagesStorage().completeTaskForGuid(task, classGuid));
-                    processLoadedMedia(res, uid, count, max_id, min_id, type, topicId, fromCache, classGuid, isChannel, topReached, requestIndex);
+                    processLoadedMedia(res, uid, count, max_id, min_id, type, topicId, fromCache, classGuid, isChannel, topReached, requestIndex, tag == null);
                 }
             }
         };
@@ -5007,7 +5083,7 @@ public class MediaDataController extends BaseController {
             maxShortcuts = 5;
         }
         ArrayList<TLRPC.TL_topPeer> hintsFinal = new ArrayList<>();
-        if (SharedConfig.passcodeHash.length() <= 0) {
+        if (SharedConfig.passcodeHash.length() <= 0 && !desu.inugram.InuConfig.HIDE_RECENT_CHATS_SHORTCUTS.getValue()) {
             for (int a = 0; a < hints.size(); a++) {
                 hintsFinal.add(hints.get(a));
                 if (hintsFinal.size() == maxShortcuts - 2) {
@@ -5060,7 +5136,7 @@ public class MediaDataController extends BaseController {
                 ShortcutInfoCompat shortcut = new ShortcutInfoCompat.Builder(ApplicationLoader.applicationContext, "compose")
                         .setShortLabel(LocaleController.getString(R.string.NewConversationShortcut))
                         .setLongLabel(LocaleController.getString(R.string.NewConversationShortcut))
-                        .setIcon(IconCompat.createWithResource(ApplicationLoader.applicationContext, R.drawable.shortcut_compose))
+                        .setIcon(IconCompat.createWithResource(ApplicationLoader.applicationContext, R.drawable.inu_shortcut_compose))
                         .setRank(0)
                         .setIntent(intent)
                         .build();
@@ -5124,29 +5200,6 @@ public class MediaDataController extends BaseController {
                         try {
                             File path = getFileLoader().getPathToAttach(photo, true);
                             bitmap = BitmapFactory.decodeFile(path.toString());
-                            if (bitmap != null) {
-                                int size = AndroidUtilities.dp(48);
-                                Bitmap result = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
-                                Canvas canvas = new Canvas(result);
-                                if (roundPaint == null) {
-                                    roundPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-                                    bitmapRect = new RectF();
-                                    erasePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                                    erasePaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR));
-                                    roundPath = new Path();
-                                    roundPath.addCircle(size / 2, size / 2, size / 2 - AndroidUtilities.dp(2), Path.Direction.CW);
-                                    roundPath.toggleInverseFillType();
-                                }
-                                bitmapRect.set(AndroidUtilities.dp(2), AndroidUtilities.dp(2), AndroidUtilities.dp(46), AndroidUtilities.dp(46));
-                                canvas.drawBitmap(bitmap, null, bitmapRect, roundPaint);
-                                canvas.drawPath(roundPath, erasePaint);
-                                try {
-                                    canvas.setBitmap(null);
-                                } catch (Exception ignore) {
-
-                                }
-                                bitmap = result;
-                            }
                         } catch (Throwable e) {
                             FileLog.e(e);
                         }
@@ -5164,11 +5217,7 @@ public class MediaDataController extends BaseController {
                     if (SharedConfig.directShare) {
                         builder.setCategories(category);
                     }
-                    if (bitmap != null) {
-                        builder.setIcon(IconCompat.createWithBitmap(bitmap));
-                    } else {
-                        builder.setIcon(IconCompat.createWithResource(ApplicationLoader.applicationContext, R.drawable.shortcut_user));
-                    }
+                    builder.setIcon(desu.inugram.helpers.ShortcutHelper.createAvatarIcon(bitmap, user, chat));
 
                     if (recreateShortcuts) {
                         ShortcutManagerCompat.pushDynamicShortcut(ApplicationLoader.applicationContext, builder.build());
@@ -5182,6 +5231,7 @@ public class MediaDataController extends BaseController {
                         arrayList.clear();
                     }
                 }
+                desu.inugram.helpers.ShortcutHelper.sync(ApplicationLoader.applicationContext);
             } catch (Throwable ignore) {
 
             }
@@ -5256,6 +5306,7 @@ public class MediaDataController extends BaseController {
                         inlineBots = inlineBotsNew;
                         guestBots = guestsBotsNew;
                         webapps = webappsNew;
+                        desu.inugram.helpers.security.ParanoiaHelper.filterTopPeers(currentAccount, hints);
                         buildShortcuts();
                         getNotificationCenter().postNotificationName(NotificationCenter.reloadHints);
                         getNotificationCenter().postNotificationName(NotificationCenter.reloadInlineHints);
@@ -5315,6 +5366,7 @@ public class MediaDataController extends BaseController {
                         }
                     }
                     getUserConfig().saveConfig(false);
+                    desu.inugram.helpers.security.ParanoiaHelper.filterTopPeers(currentAccount, hints);
                     buildShortcuts();
                     getNotificationCenter().postNotificationName(NotificationCenter.reloadHints);
                     getNotificationCenter().postNotificationName(NotificationCenter.reloadInlineHints);
@@ -5565,7 +5617,7 @@ public class MediaDataController extends BaseController {
             try {
                 int lastTime = 0;
                 int lastMid = 0;
-                SQLiteCursor cursor = getMessagesStorage().getDatabase().queryFinalized(String.format(Locale.US, "SELECT (SELECT mid FROM messages_v2 WHERE uid = %1$d AND out = 1 ORDER BY mid DESC LIMIT 1), (SELECT MAX(+date) FROM messages_v2 WHERE uid = %1$d AND out = 1)", dialogId));
+                SQLiteCursor cursor = getMessagesStorage().getDatabase().queryFinalized(String.format(Locale.US, "SELECT mid, date FROM messages_v2 INDEXED BY uid_mid_read_out_idx_messages_v2 WHERE uid = %d AND out = 1 ORDER BY mid DESC LIMIT 1", dialogId));
                 if (cursor.next()) {
                     lastMid = cursor.intValue(0);
                     lastTime = cursor.intValue(1);
@@ -5760,47 +5812,6 @@ public class MediaDataController extends BaseController {
                         File path = getFileLoader().getPathToAttach(photo, true);
                         bitmap = BitmapFactory.decodeFile(path.toString());
                     }
-                    if (overrideAvatar || bitmap != null) {
-                        int size = AndroidUtilities.dp(58);
-                        Bitmap result = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
-                        result.eraseColor(Color.TRANSPARENT);
-                        Canvas canvas = new Canvas(result);
-                        if (overrideAvatar) {
-                            AvatarDrawable avatarDrawable = new AvatarDrawable(user);
-                            if (UserObject.isReplyUser(user)) {
-                                avatarDrawable.setAvatarType(AvatarDrawable.AVATAR_TYPE_REPLIES);
-                            } else {
-                                avatarDrawable.setAvatarType(AvatarDrawable.AVATAR_TYPE_SAVED);
-                            }
-                            avatarDrawable.setBounds(0, 0, size, size);
-                            avatarDrawable.draw(canvas);
-                        } else {
-                            BitmapShader shader = new BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-                            if (roundPaint == null) {
-                                roundPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                                bitmapRect = new RectF();
-                            }
-                            float scale = size / (float) bitmap.getWidth();
-                            canvas.save();
-                            canvas.scale(scale, scale);
-                            roundPaint.setShader(shader);
-                            bitmapRect.set(0, 0, bitmap.getWidth(), bitmap.getHeight());
-                            canvas.drawRoundRect(bitmapRect, bitmap.getWidth(), bitmap.getHeight(), roundPaint);
-                            canvas.restore();
-                        }
-                        Drawable drawable = ApplicationLoader.applicationContext.getResources().getDrawable(R.drawable.book_logo);
-                        int w = AndroidUtilities.dp(15);
-                        int left = size - w - AndroidUtilities.dp(2);
-                        int top = size - w - AndroidUtilities.dp(2);
-                        drawable.setBounds(left, top, left + w, top + w);
-                        drawable.draw(canvas);
-                        try {
-                            canvas.setBitmap(null);
-                        } catch (Exception e) {
-                            //don't promt, this will crash on 2.x
-                        }
-                        bitmap = result;
-                    }
                 } catch (Throwable e) {
                     FileLog.e(e);
                 }
@@ -5812,23 +5823,7 @@ public class MediaDataController extends BaseController {
                         .setShortLabel(name)
                         .setIntent(shortcutIntent);
 
-                if (bitmap != null) {
-                    pinShortcutInfo.setIcon(IconCompat.createWithBitmap(bitmap));
-                } else {
-                    if (user != null) {
-                        if (user.bot) {
-                            pinShortcutInfo.setIcon(IconCompat.createWithResource(ApplicationLoader.applicationContext, R.drawable.book_bot));
-                        } else {
-                            pinShortcutInfo.setIcon(IconCompat.createWithResource(ApplicationLoader.applicationContext, R.drawable.book_user));
-                        }
-                    } else {
-                        if (ChatObject.isChannel(chat) && !chat.megagroup) {
-                            pinShortcutInfo.setIcon(IconCompat.createWithResource(ApplicationLoader.applicationContext, R.drawable.book_channel));
-                        } else {
-                            pinShortcutInfo.setIcon(IconCompat.createWithResource(ApplicationLoader.applicationContext, R.drawable.book_group));
-                        }
-                    }
-                }
+                pinShortcutInfo.setIcon(desu.inugram.helpers.ShortcutHelper.createAvatarIcon(bitmap, user, chat));
 
                 PendingIntent callbackIntent = null;
                 if (callback != null) {
@@ -6849,6 +6844,7 @@ public class MediaDataController extends BaseController {
                 if (arrayList != null) {
                     for (int b = 0; b < arrayList.size(); b++) {
                         MessageObject m = arrayList.get(b);
+                        if (m.replyMessageObject != null && m.replyMessageObject.isSpoilersRevealed) messageObject.isSpoilersRevealed = true;
                         m.replyMessageObject = messageObject;
                         m.applyTimestampsHighlightForReplyMsg();
                         if (m.messageOwner.action instanceof TLRPC.TL_messageActionPinMessage) {
@@ -7000,7 +6996,7 @@ public class MediaDataController extends BaseController {
     }
 
     public static void addTextStyleRuns(MessageObject msg, Spannable text) {
-        addTextStyleRuns(msg.messageOwner.entities, msg.messageText, text, -1);
+        addTextStyleRuns(desu.inugram.helpers.chat.BlockedMessagesHelper.checkBlockedEntities(msg), msg.messageText, text, -1);
     }
 
     public static void addTextStyleRuns(TLRPC.DraftMessage msg, Spannable text, int allowedFlags) {
@@ -7008,7 +7004,7 @@ public class MediaDataController extends BaseController {
     }
 
     public static void addTextStyleRuns(MessageObject msg, Spannable text, int allowedFlags) {
-        addTextStyleRuns(msg.messageOwner.entities, msg.messageText, text, allowedFlags);
+        addTextStyleRuns(desu.inugram.helpers.chat.BlockedMessagesHelper.checkBlockedEntities(msg), msg.messageText, text, allowedFlags);
     }
 
     public static void addTextStyleRuns(ArrayList<TLRPC.MessageEntity> entities, CharSequence messageText, Spannable text) {
@@ -8153,7 +8149,7 @@ public class MediaDataController extends BaseController {
         saveDraft(dialogId, threadId, draftMessage, replyToMessage, false);
 
         if (threadId == 0 || ChatObject.isForum(chat) || ChatObject.isMonoForum(chat)) {
-            if (!DialogObject.isEncryptedDialog(dialogId)) {
+            if (!DialogObject.isEncryptedDialog(dialogId) && !desu.inugram.InuConfig.DISABLE_DRAFT_UPLOAD.getValue()) {
                 TLRPC.TL_messages_saveDraft req = new TLRPC.TL_messages_saveDraft();
                 req.peer = getMessagesController().getInputPeer(dialogId);
                 if (req.peer == null) {
@@ -8198,7 +8194,7 @@ public class MediaDataController extends BaseController {
         return true;
     }
 
-    private static boolean richMessageEquals(TL_iv.RichMessage a, TL_iv.RichMessage b) {
+    public static boolean richMessageEquals(TL_iv.RichMessage a, TL_iv.RichMessage b) {
         if (a == b) {
             return true;
         }
@@ -9651,7 +9647,11 @@ public class MediaDataController extends BaseController {
                     }
                 }
             }
+            if (desu.inugram.InuConfig.SUGGEST_CUSTOM_EMOJI_AFTER.getValue()) {
+            result.addAll(animatedResult);
+            } else {
             result.addAll(0, animatedResult);
+            }
             if (onDone != null) {
                 onDone.run();
             }

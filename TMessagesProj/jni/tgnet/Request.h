@@ -55,6 +55,7 @@ public:
     int32_t minStartTime = 0;
     int32_t lastResendTime = 0;
     bool isResending = false;
+    bool inu_sent = false;
     int32_t instanceNum = 0;
     uint32_t serverFailureCount = 0;
     // Engine mode: the engine's id of the request while the engine carries it, and the session it went on.

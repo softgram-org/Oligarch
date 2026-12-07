@@ -135,7 +135,8 @@ final class RoundVideoCameraController {
     private static final int MAXIMUM_SOURCE_SHORT_SIDE = 1088;
     private static final int MAXIMUM_SOURCE_LONG_SIDE = 1920;
     private static final int MAXIMUM_CROP_OVERSIZE_PERCENT = 15;
-    private static final float MAXIMUM_UI_ZOOM_RATIO = 4f;
+    private static final float MAXIMUM_UI_ZOOM_RATIO = 20f;
+    private static final float MINIMUM_UI_ZOOM_RATIO = 0.5f;
     private static final long FRAME_METRICS_PERIOD_NS = 5_000_000_000L;
     private static final long FRAME_GAP_WARNING_NS = 50_000_000L;
     private static final long FRAME_GAP_SEVERE_NS = 100_000_000L;
@@ -184,6 +185,9 @@ final class RoundVideoCameraController {
     private long timelineOffsetUs;
     private volatile float zoomProgress;
     private float maximumZoomRatio = 1f;
+    // entiny: zoom-ratio API для слайдера зуму; нижче 1 — ультраширик через CONTROL_ZOOM_RATIO_RANGE
+    private volatile float minimumZoomRatio = 1f;
+    private volatile float requestedZoomRatio = Float.NaN;
     private boolean torchEnabled;
     private boolean torchVerificationPending;
     private int torchVerificationFrames;
@@ -349,11 +353,30 @@ final class RoundVideoCameraController {
 
     boolean setZoom(float progress) {
         zoomProgress = clamp(progress, 0f, 1f);
+        requestedZoomRatio = Float.NaN;
         Handler handler = cameraHandler;
         if (!active || handler == null) return false;
         handler.removeCallbacks(applyZoomRunnable);
         handler.post(applyZoomRunnable);
         return true;
+    }
+
+    boolean setZoomRatio(float ratio) {
+        requestedZoomRatio = clamp(ratio, minimumZoomRatio, maximumZoomRatio);
+        Handler handler = cameraHandler;
+        if (!active || handler == null) return false;
+        handler.removeCallbacks(applyZoomRunnable);
+        handler.post(applyZoomRunnable);
+        return true;
+    }
+
+    float getZoomRatio() {
+        if (!Float.isNaN(requestedZoomRatio)) return requestedZoomRatio;
+        return 1f + zoomProgress * (maximumZoomRatio - 1f);
+    }
+
+    float getMinimumZoomRatio() {
+        return minimumZoomRatio;
     }
 
     boolean setTorchEnabled(boolean enabled) {
@@ -562,7 +585,7 @@ final class RoundVideoCameraController {
      * concurrently, so the first zoom ends dual-active and is applied once the standby closed.
      */
     private void applyZoomRequest() {
-        if (dualActiveMode && zoomProgress > 0f) {
+        if (dualActiveMode && (zoomProgress > 0f || getZoomRatio() != 1f)) {
             if (!active || switchingCamera || captureSession == null
                     || !activeDualSessionConfigured) {
                 return;
@@ -770,6 +793,7 @@ final class RoundVideoCameraController {
         });
         appliedDisplayRotation = displayRotationDegrees();
         glProcessor.setDisplayRotation(appliedDisplayRotation);
+        glProcessor.setMirrorOutput(desu.inugram.helpers.chat.RoundRecorderHelper.shouldMirrorFront(selectedFacing == RoundVideoSession.CameraFacing.FRONT));
         recordingSurface = glProcessor.start();
         if (dualActiveMode) {
             CameraSelection secondarySelection = selectionForFacing(
@@ -822,6 +846,7 @@ final class RoundVideoCameraController {
         torchEnabled = false;
         torchVerificationPending = false;
         zoomProgress = 0f;
+        requestedZoomRatio = Float.NaN;
         callback.onCameraSwitchStarted(facing);
         cameraSwitchStartedNs = SystemClock.elapsedRealtimeNanos();
         diagnostics.log("camera device switch started: from=" + activeFacing + ", to=" + facing);
@@ -1445,7 +1470,10 @@ final class RoundVideoCameraController {
                     try {
                         activeFacing = selectedFacing;
                         repeatingBuilder = createRepeatingRequestBuilder(true);
-                        if (glProcessor != null) glProcessor.onCameraSessionConfigured();
+                        if (glProcessor != null) {
+                            glProcessor.onCameraSessionConfigured();
+                            glProcessor.setMirrorOutput(desu.inugram.helpers.chat.RoundRecorderHelper.shouldMirrorFront(activeFacing == RoundVideoSession.CameraFacing.FRONT));
+                        }
                         boolean pendingDualSwitch = dualActiveMode
                                 && pendingWarmSwitchFacing != null;
                         boolean wasSwitch = notifySwitchCompletion && !pendingDualSwitch;
@@ -1887,7 +1915,7 @@ final class RoundVideoCameraController {
 
     private void applyZoom(@NonNull CaptureRequest.Builder builder) {
         // Zoom is applied only after dual-active ended, see applyZoomRequest().
-        float ratio = dualActiveMode ? 1f : 1f + zoomProgress * (maximumZoomRatio - 1f);
+        float ratio = dualActiveMode ? 1f : getZoomRatio();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             Range<Float> range = characteristics == null
                     ? null
@@ -2039,6 +2067,7 @@ final class RoundVideoCameraController {
         sourceCropSize = pair.cropSize;
         activeCameraResolution = pair.cameraResolution;
         maximumZoomRatio = readMaximumZoomRatio(selectedCharacteristics);
+        minimumZoomRatio = readMinimumZoomRatio(selectedCharacteristics);
         long recordingMinFrameDurationNs = getMinimumFrameDurationNs(
                 selectedCharacteristics,
                 recordingSize
@@ -2104,11 +2133,13 @@ final class RoundVideoCameraController {
         activeFpsRange = selection.fpsRange;
         regularFallbackPair = selection.regularFallbackPair;
         maximumZoomRatio = selection.maximumZoomRatio;
+        minimumZoomRatio = readMinimumZoomRatio(selection.characteristics);
         frameRateFallbackAttempted = false;
         resetCaptureFpsMeasurement();
     }
 
     private void prepareDualActiveSupport() {
+        if (!desu.inugram.InuConfig.ROUND_RECORDER_DUAL_CAMERA.getValue()) dualDisabled = true;
         if (dualDisabled) {
             return;
         }
@@ -2242,6 +2273,14 @@ final class RoundVideoCameraController {
             if (value != null) maximum = value;
         }
         return clamp(maximum, 1f, MAXIMUM_UI_ZOOM_RATIO);
+    }
+
+    private float readMinimumZoomRatio(@NonNull CameraCharacteristics cameraCharacteristics) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Range<Float> range = cameraCharacteristics.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE);
+            if (range != null) return clamp(range.getLower(), MINIMUM_UI_ZOOM_RATIO, 1f);
+        }
+        return 1f;
     }
 
     private boolean isTorchAvailable() {
@@ -2846,6 +2885,14 @@ final class RoundVideoCameraController {
     ) {
         if (cameraResolution == RoundVideoSession.CameraResolution.LOW) {
             return outputResolution.getSize();
+        }
+        if (outputResolution == RoundVideoSession.OutputResolution.P720) return 720;
+        if (outputResolution == RoundVideoSession.OutputResolution.P512) {
+            // entiny: кроп 1024 = 2× суперсемплинг 512p из 1080p-съёмки (лимит короткой стороны 1088 позволяет); 720 для среднего тира цепляется за 1280x720
+            return cameraResolution == RoundVideoSession.CameraResolution.HIGH ? 1024 : 720;
+        }
+        if (outputResolution == RoundVideoSession.OutputResolution.inu_P640) {
+            return cameraResolution == RoundVideoSession.CameraResolution.HIGH ? 1080 : 960;
         }
         if (outputResolution == RoundVideoSession.OutputResolution.P480) {
             return cameraResolution == RoundVideoSession.CameraResolution.HIGH ? 960 : 720;

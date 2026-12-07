@@ -170,6 +170,7 @@ public class TextPaintView extends EntityView {
         setScale(textPaintView.getScale());
         setTypeface(textPaintView.getTypeface());
         setAlign(textPaintView.getAlign());
+        inu_setNoWrap(textPaintView.inu_isNoWrap());
 
         int gravity;
         switch (getAlign()) {
@@ -270,6 +271,10 @@ public class TextPaintView extends EntityView {
                 break;
             }
         }
+        if (!found && PaintTypeface.typefaces != null && !PaintTypeface.get().isEmpty()) {
+            setTypeface(PaintTypeface.get().get(0));
+            found = true;
+        }
         lastTypefaceKey = found ? null : key;
         updateSelectionView();
     }
@@ -288,8 +293,28 @@ public class TextPaintView extends EntityView {
         return editText;
     }
 
+    private int inu_maxWidth;
+    private boolean inu_noWrap;
+
     public void setMaxWidth(int maxWidth) {
-        editText.setMaxWidth(maxWidth);
+        inu_maxWidth = maxWidth;
+        editText.setMaxWidth(inu_noWrap ? Integer.MAX_VALUE : maxWidth);
+    }
+
+    public void inu_setNoWrap(boolean noWrap) {
+        if (inu_noWrap == noWrap) {
+            return;
+        }
+        inu_noWrap = noWrap;
+        if (inu_maxWidth > 0) {
+            editText.setMaxWidth(noWrap ? Integer.MAX_VALUE : inu_maxWidth);
+        }
+        requestLayout();
+        updateSelectionView();
+    }
+
+    public boolean inu_isNoWrap() {
+        return inu_noWrap;
     }
 
     @Override
@@ -300,6 +325,9 @@ public class TextPaintView extends EntityView {
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        if (inu_noWrap) {
+            widthMeasureSpec = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
+        }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec);
         updatePosition();
     }
@@ -364,6 +392,7 @@ public class TextPaintView extends EntityView {
 
     public void updateColor() {
         editText.setShadowLayer(0, 0, 0, 0);
+        editText.setStrokeColor(Color.TRANSPARENT);
         int textColor = swatch.color;
         if (currentType == 0) {
             editText.setFrameColor(swatch.color);
@@ -372,8 +401,11 @@ public class TextPaintView extends EntityView {
             editText.setFrameColor(AndroidUtilities.computePerceivedBrightness(swatch.color) >= .25f ? 0x99000000 : 0x99ffffff);
         } else if (currentType == 2) {
             editText.setFrameColor(AndroidUtilities.computePerceivedBrightness(swatch.color) >= .25f ? Color.BLACK : Color.WHITE);
+        } else if (currentType == 3) {
+            editText.setFrameColor(0);
         } else {
             editText.setFrameColor(0);
+            editText.setStrokeColor(AndroidUtilities.computePerceivedBrightness(swatch.color) >= .25f ? Color.BLACK : Color.WHITE);
         }
         editText.setTextColor(textColor);
         editText.setCursorColor(textColor);

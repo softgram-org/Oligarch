@@ -608,12 +608,15 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
     }
 
     private boolean hasDivider(int position) {
+        if (desu.inugram.InuConfig.HIDE_DIVIDERS.getValue()) return false;
+        if (desu.inugram.helpers.theme.M3SectionsHelper.isEnabled() && listView != null && listView.hasSections()) return false;
         UItem item = getItem(position);
         UItem nextItem = getItem(position + 1);
         return item != null && !item.hideDivider && nextItem != null && isShadow(nextItem.viewType) == isShadow(item.viewType);
     }
 
     public static boolean isShadow(int viewType) {
+        if (desu.inugram.helpers.theme.M3SectionsHelper.isEnabled() && desu.inugram.helpers.theme.M3SectionsHelper.isHeaderViewType(viewType)) return !desu.inugram.helpers.theme.M3SectionsHelper.isHeaderInCard();
         if (viewType >= UItem.factoryViewTypeStartsWith) {
             UItem.UItemFactory<?> factory = UItem.findFactory(viewType);
             return factory != null && factory.isShadow();
@@ -639,6 +642,13 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
         final int viewType = holder.getItemViewType();
         final boolean divider = hasDivider(position);
         updateColors(holder);
+        if (desu.inugram.helpers.theme.M3SectionsHelper.isEnabled()) {
+            desu.inugram.helpers.theme.M3SectionsHelper.markMerged(
+                holder.itemView,
+                item.pad > 0,
+                (nextItem != null && nextItem.pad > 0) || (nextItem != null && desu.inugram.helpers.theme.M3SectionsHelper.isHeaderInCard() && desu.inugram.helpers.theme.M3SectionsHelper.isHeaderViewType(viewType) && !isShadow(nextItem.viewType))
+            );
+        }
         if (viewType >= UItem.factoryViewTypeStartsWith) {
             UItem.UItemFactory<?> factory = UItem.findFactory(viewType);
             if (factory != null) {
@@ -650,6 +660,9 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
             case VIEW_TYPE_LARGE_HEADER:
                 ((HeaderCell) holder.itemView).setText(item.text);
                 ((HeaderCell) holder.itemView).setEnabled(item.enabled, true);
+                if (desu.inugram.helpers.theme.M3SectionsHelper.isEnabled() && listView != null && listView.hasSections()) {
+                    desu.inugram.helpers.theme.M3SectionsHelper.styleHeaderCell((HeaderCell) holder.itemView);
+                }
                 break;
             case VIEW_TYPE_ANIMATED_HEADER:
                 HeaderCell animatedHeaderCell = (HeaderCell) holder.itemView;
@@ -772,7 +785,7 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                 if (viewType == VIEW_TYPE_SHADOW || viewType == VIEW_TYPE_LARGE_SHADOW) {
                     TextInfoPrivacyCell cell2 = (TextInfoPrivacyCell) holder.itemView;
                     if (TextUtils.isEmpty(item.text)) {
-                        cell2.setFixedSize(viewType == VIEW_TYPE_LARGE_SHADOW ? 220 : 12);
+                        cell2.setFixedSize(viewType == VIEW_TYPE_LARGE_SHADOW ? 220 : desu.inugram.helpers.theme.M3SectionsHelper.shadowHeightDp(nextItem, 12));
                         cell2.setText("");
                     } else {
                         cell2.setFixedSize(0);
@@ -1071,7 +1084,7 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
             case VIEW_TYPE_SWITCH:
             case VIEW_TYPE_EXPANDABLE_SWITCH:
                 TextCheckCell2 switchCell = (TextCheckCell2) holder.itemView;
-                switchCell.setTextAndCheck(item.text.toString(), item.checked, divider, switchCell.id == item.id);
+                switchCell.setTextAndCheck(item.text, item.checked, divider, switchCell.id == item.id);
                 switchCell.getCheckBox().setDrawIconType(item.intValue);
                 switchCell.getCheckBox().setColors(item.intValue == 0 ? Theme.key_switchTrack : Theme.key_fill_RedNormal,
                     Theme.key_switchTrackChecked, Theme.key_windowBackgroundWhite, Theme.key_windowBackgroundWhite);
@@ -1161,8 +1174,9 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
         final int viewType = holder.getItemViewType();
         if (viewType >= UItem.factoryViewTypeStartsWith) {
             UItem.UItemFactory<?> factory = UItem.findFactory(viewType);
-            if (factory != null) {
-                factory.attachedView(listView, holder.itemView, getItem(holder.getAdapterPosition()));
+            final UItem item = getItem(holder.getAdapterPosition());
+            if (factory != null && item != null) {
+                factory.attachedView(listView, holder.itemView, item);
             }
         } else {
             switch (viewType) {
@@ -1193,6 +1207,7 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                 viewType == VIEW_TYPE_ICON_TEXT_CHECK ||
                 viewType == VIEW_TYPE_RIGHT_ICON_TEXT ||
                 viewType == VIEW_TYPE_CHECK ||
+                viewType == VIEW_TYPE_CHECKRIPPLE ||
                 viewType == VIEW_TYPE_RADIO ||
                 viewType == VIEW_TYPE_RADIO_2 ||
                 viewType == VIEW_TYPE_FILTER_CHAT ||

@@ -18,11 +18,6 @@ import androidx.annotation.Nullable;
 import androidx.annotation.OptIn;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter;
-import com.google.android.gms.tasks.Task;
-import com.google.android.play.core.integrity.IntegrityManager;
-import com.google.android.play.core.integrity.IntegrityManagerFactory;
-import com.google.android.play.core.integrity.IntegrityTokenRequest;
-import com.google.android.play.core.integrity.IntegrityTokenResponse;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -31,7 +26,6 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.BaseController;
 import org.telegram.messenger.BuildVars;
-import org.telegram.messenger.CaptchaController;
 import org.telegram.messenger.EmuDetector;
 import org.telegram.messenger.FeedReports;
 import org.telegram.messenger.FileLoadOperation;
@@ -178,6 +172,32 @@ public class ConnectionsManager extends BaseController {
         });
     }
 
+    private final ConcurrentHashMap<Integer, Utilities.Callback<Boolean>> inu_replaceCallbacks = new ConcurrentHashMap<>();
+
+    public void inu_replaceNotSentRequest(int requestToken, TLObject object, Utilities.Callback<Boolean> onDone) {
+        Utilities.stageQueue.postRunnable(() -> {
+            NativeByteBuffer buffer;
+            try {
+                buffer = new NativeByteBuffer(object.getObjectSize());
+                object.serializeToStream(buffer);
+            } catch (Exception e) {
+                FileLog.e(e);
+                onDone.run(false);
+                return;
+            }
+            int callbackId = lastRequestToken.getAndIncrement();
+            inu_replaceCallbacks.put(callbackId, onDone);
+            native_inu_replaceNotSentRequest(currentAccount, requestToken, buffer.address, callbackId);
+        });
+    }
+
+    public static void inu_onRequestReplaced(int currentAccount, int callbackId, boolean replaced) {
+        Utilities.Callback<Boolean> onDone = getInstance(currentAccount).inu_replaceCallbacks.remove(callbackId);
+        if (onDone != null) {
+            onDone.run(replaced);
+        }
+    }
+
     private static class ResolvedDomain {
 
         public ArrayList<String> addresses;
@@ -198,10 +218,16 @@ public class ConnectionsManager extends BaseController {
     private static int lastClassGuid = 1;
     
     private static final ConnectionsManager[] Instance = new ConnectionsManager[UserConfig.MAX_ACCOUNT_COUNT];
+    private static final Object[] lockObjects = new Object[UserConfig.MAX_ACCOUNT_COUNT];
+    static {
+        for (int i = 0; i < UserConfig.MAX_ACCOUNT_COUNT; i++) {
+            lockObjects[i] = new Object();
+        }
+    }
     public static ConnectionsManager getInstance(int num) {
         ConnectionsManager localInstance = Instance[num];
         if (localInstance == null) {
-            synchronized (ConnectionsManager.class) {
+            synchronized (lockObjects[num]) {
                 localInstance = Instance[num];
                 if (localInstance == null) {
                     Instance[num] = localInstance = new ConnectionsManager(num);
@@ -421,9 +447,19 @@ public class ConnectionsManager extends BaseController {
     }
 
     private void sendRequestInternal(TLObject object, RequestDelegate onComplete, RequestDelegateTimestamp onCompleteTimestamp, QuickAckDelegate onQuickAck, WriteToSocketDelegate onWriteToSocket, int flags, int datacenterId, int connectionType, boolean immediate, int requestToken) {
+        if (desu.inugram.helpers.translate.TranslationProviderHelper.maybeTranslate(currentAccount, requestToken, object, onComplete, onCompleteTimestamp)) {
+            return;
+        }
         if (BuildVars.LOGS_ENABLED) {
             FileLog.d("send request " + object + " with token = " + requestToken);
         }
+        if (desu.inugram.helpers.ai.AiComposeHelper.maybeCompose(currentAccount, requestToken, object, onComplete, onCompleteTimestamp)) {
+            return;
+        }
+        if (desu.inugram.helpers.security.GhostHelper.processSendRequest(object, currentAccount, onComplete, onCompleteTimestamp)) {
+            return;
+        }
+        desu.inugram.helpers.proxy.CensorshipHelper.onSendRequest(object);
         try {
             NativeByteBuffer buffer = new NativeByteBuffer(object.getObjectSize());
             object.serializeToStream(buffer);
@@ -463,10 +499,7 @@ public class ConnectionsManager extends BaseController {
                         }
                     }
                     if ((connectionType & ConnectionTypeDownload) != 0 && VideoPlayer.activePlayers.isEmpty()) {
-                        long ping_time = native_getCurrentPingTime(currentAccount);
-                        final long size = responseSize;
-                        final long delta = Math.max(0, (System.currentTimeMillis() - finalStartRequestTime) - ping_time);
-                        DefaultBandwidthMeter.getSingletonInstance(ApplicationLoader.applicationContext).onTransfer(size, delta);
+                        DefaultBandwidthMeter.getSingletonInstance(ApplicationLoader.applicationContext).onTransfer(responseSize);
                     }
                     if (BuildVars.DEBUG_PRIVATE_VERSION && !getUserConfig().isClientActivated() && error != null && error.code == 400 && Objects.equals(error.text, "CONNECTION_NOT_INITED")) {
                         if (BuildVars.LOGS_ENABLED) {
@@ -486,6 +519,7 @@ public class ConnectionsManager extends BaseController {
                     final TLObject finalResponse = resp;
                     final TLRPC.TL_error finalError = error;
                     Utilities.stageQueue.postRunnable(() -> {
+                        desu.inugram.helpers.security.GhostHelper.onResponse(object, currentAccount, finalError);
                         if (onComplete != null) {
                             onComplete.run(finalResponse, finalError);
                         } else if (onCompleteTimestamp != null) {
@@ -616,6 +650,18 @@ public class ConnectionsManager extends BaseController {
 
     public void cancelRequest(int token, boolean notifyServer, Runnable onCancelled) {
         Utilities.stageQueue.postRunnable(() -> {
+            if (desu.inugram.helpers.ai.AiComposeHelper.cancelCompose(currentAccount, token)) {
+                if (onCancelled != null) {
+                    onCancelled.run();
+                }
+                return;
+            }
+            if (desu.inugram.helpers.translate.TranslationProviderHelper.cancelRequest(currentAccount, token)) {
+                if (onCancelled != null) {
+                    onCancelled.run();
+                }
+                return;
+            }
             if (onCancelled != null) {
                 listenCancel(token, () -> {
                     Utilities.stageQueue.postRunnable(onCancelled);
@@ -671,6 +717,11 @@ public class ConnectionsManager extends BaseController {
     }
 
     public void init(int version, int layer, int apiId, String deviceModel, String systemVersion, String appVersion, String langCode, String systemLangCode, String configPath, String logPath, String regId, String cFingerprint, int timezoneOffset, long userId, boolean userPremium, boolean enablePushConnection) {
+        desu.inugram.helpers.spoof.DeviceIdentityProvider.begin(currentAccount, userId);
+        deviceModel = desu.inugram.helpers.spoof.DeviceIdentityProvider.deviceModel(deviceModel);
+        systemVersion = desu.inugram.helpers.spoof.DeviceIdentityProvider.systemVersion(systemVersion);
+        appVersion = desu.inugram.helpers.spoof.DeviceIdentityProvider.appVersion(appVersion);
+        timezoneOffset = desu.inugram.helpers.spoof.DeviceIdentityProvider.timezoneOffset(timezoneOffset);
         final SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE);
         final ProxySettings proxySettings = ProxySettings.fromSharedPreferences(preferences);
         if (preferences.getBoolean("proxy_enabled", false) && proxySettings.isValid()) {
@@ -682,6 +733,9 @@ public class ConnectionsManager extends BaseController {
                 native_setProxySettings(currentAccount, proxySettings.getAddress(), proxySettings.getPort(),
                         proxySettings.getUser(), proxySettings.getPassword(), proxySettings.getSecret());
             }
+        }
+        if (desu.inugram.helpers.proxy.CensorshipHelper.isTunnelActive()) {
+            native_setProxySettings(currentAccount, desu.inugram.helpers.proxy.CensorshipHelper.tunnelHost(), desu.inugram.helpers.proxy.CensorshipHelper.tunnelPort(), "", "", desu.inugram.helpers.proxy.CensorshipHelper.tunnelSecret());
         }
         String installer = "";
         try {
@@ -716,7 +770,8 @@ public class ConnectionsManager extends BaseController {
         // Server config: the account's sessions run on the Rust MTProto engine (jni/tgnet/EngineHost.h).
         // Read at each account's first init, so a change takes effect after a restart.
         native_setRustEngine(currentAccount, isMtprotoEngineEnabled(currentAccount));
-        native_init(currentAccount, version, layer, apiId, deviceModel, systemVersion, appVersion, langCode, systemLangCode, configPath, logPath, regId, cFingerprint, installer, packageId, timezoneOffset, userId, userPremium, enablePushConnection, ApplicationLoader.isNetworkOnline(), ApplicationLoader.getCurrentNetworkType(), SharedConfig.measureDevicePerformanceClass());
+        installer = desu.inugram.helpers.spoof.DeviceIdentityProvider.installer(installer);
+        native_init(currentAccount, version, layer, apiId, deviceModel, systemVersion, appVersion, langCode, systemLangCode, configPath, logPath, regId, cFingerprint, installer, packageId, timezoneOffset, userId, userPremium, enablePushConnection, ApplicationLoader.isNetworkOnline(), ApplicationLoader.getCurrentNetworkType(), SharedConfig.getDevicePerformanceClass());
         checkConnection();
     }
 
@@ -992,6 +1047,10 @@ public class ConnectionsManager extends BaseController {
     }
 
     public static void setProxySettings(boolean enabled, ProxySettings settings) {
+        if (desu.inugram.helpers.proxy.CensorshipHelper.isTunnelActive()) {
+            enabled = true;
+            settings = desu.inugram.helpers.proxy.CensorshipHelper.tunnelSettings();
+        }
         String address = "";
         int port = 0;
         String username = "";
@@ -1066,6 +1125,7 @@ public class ConnectionsManager extends BaseController {
     public static native void native_onHostNameResolved(String host, long address, String ip);
     public static native void native_discardConnection(int currentAccount, int datacenterId, int connectionType);
     public static native void native_failNotRunningRequest(int currentAccount, int token);
+    public static native void native_inu_replaceNotSentRequest(int currentAccount, int token, long object, int callbackId);
     public static native void native_receivedIntegrityCheckClassic(int currentAccount, int requestToken, String nonce, String token);
     public static native void native_receivedCaptchaResult(int currentAccount, int requestToken, int generation, String token);
     public static native boolean native_isGoodPrime(byte[] prime, int g);
@@ -1102,7 +1162,7 @@ public class ConnectionsManager extends BaseController {
         if (Build.VERSION.SDK_INT < 19) {
             return USE_IPV4_ONLY;
         }
-        if (BuildVars.LOGS_ENABLED) {
+        if (BuildVars.LOGS_ENABLED && BuildVars.DEBUG_VERSION) {
             try {
                 NetworkInterface networkInterface;
                 Enumeration<NetworkInterface> networkInterfaces = NetworkInterface.getNetworkInterfaces();
@@ -1522,6 +1582,11 @@ public class ConnectionsManager extends BaseController {
         }
     }
 
+    @Keep
+    public static void inu_onSendServerError(int currentAccount, int code, String message) {
+        desu.inugram.helpers.ServerErrorHelper.onSendServerError(currentAccount, code, message);
+    }
+
     public static long lastPremiumFloodWaitShown = 0;
     @Keep
     public static void onPremiumFloodWait(final int currentAccount, final int requestToken, boolean isUpload) {
@@ -1555,45 +1620,14 @@ public class ConnectionsManager extends BaseController {
     @Keep
     public static void onIntegrityCheckClassic(final int currentAccount, final int requestToken, final String project, final String nonce) {
         AndroidUtilities.runOnUIThread(() -> {
-            long start = System.currentTimeMillis();
-            FileLog.d("account"+currentAccount+": server requests integrity classic check with project = "+project+" nonce = " + nonce);
-            IntegrityManager integrityManager = IntegrityManagerFactory.create(ApplicationLoader.applicationContext);
-            final long project_id;
-            try {
-                project_id = Long.parseLong(project);
-            } catch (Exception e) {
-                FileLog.d("account"+currentAccount+": integrity check failes to parse project id");
-                native_receivedIntegrityCheckClassic(currentAccount, requestToken, nonce, "PLAYINTEGRITY_FAILED_EXCEPTION_NOPROJECT");
-                return;
-            }
-            Task<IntegrityTokenResponse> integrityTokenResponse = integrityManager.requestIntegrityToken(IntegrityTokenRequest.builder().setNonce(nonce).setCloudProjectNumber(project_id).build());
-            integrityTokenResponse
-                .addOnSuccessListener(r -> {
-                    final String token = r.token();
-
-                    if (token == null) {
-                        FileLog.e("account"+currentAccount+": integrity check gave null token in " + (System.currentTimeMillis() - start) + "ms");
-                        native_receivedIntegrityCheckClassic(currentAccount, requestToken, nonce, "PLAYINTEGRITY_FAILED_EXCEPTION_NULL");
-                        return;
-                    }
-
-                    FileLog.d("account"+currentAccount+": integrity check successfully gave token: " + token + " in " + (System.currentTimeMillis() - start) + "ms");
-                    try {
-                        native_receivedIntegrityCheckClassic(currentAccount, requestToken, nonce, token);
-                    } catch (Exception e) {
-                        FileLog.e("receivedIntegrityCheckClassic failed", e);
-                    }
-                })
-                .addOnFailureListener(e -> {
-                    FileLog.e("account"+currentAccount+": integrity check failed to give a token in " + (System.currentTimeMillis() - start) + "ms", e);
-                    native_receivedIntegrityCheckClassic(currentAccount, requestToken, nonce, "PLAYINTEGRITY_FAILED_EXCEPTION_" + LoginActivity.errorString(e));
-                });
+            FileLog.d("account" + currentAccount + ": integrity classic check disabled");
+            native_receivedIntegrityCheckClassic(currentAccount, requestToken, nonce, "PLAYINTEGRITY_DISABLED");
         });
     }
 
     @Keep
     public static void onCaptchaCheck(final int currentAccount, final int requestToken, final int generation, final String action, final String key_id) {
-        AndroidUtilities.runOnUIThread(() -> CaptchaController.request(currentAccount, requestToken, generation, action, key_id));
+        native_receivedCaptchaResult(currentAccount, requestToken, generation, "RECAPTCHA_FAILED_TOKEN_NULL");
     }
 
     public static native byte[] nativeTestGenerateClientHello(String domain);

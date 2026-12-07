@@ -38,6 +38,10 @@ public class AlbumButton extends View implements Theme.Colorable {
     private StaticLayout countLayout;
     private float countLayoutWidth, countLayoutLeft;
 
+    private final Paint inu_selectorPaint = new Paint();
+    private final MediaController.PhotoEntry inu_cover;
+    private boolean inu_imageLoaded;
+
     private final Theme.ResourcesProvider resourcesProvider;
 
     @Override
@@ -47,6 +51,7 @@ public class AlbumButton extends View implements Theme.Colorable {
             namePaintLayout.setColor(color);
             countPaintLayout.setColor(color);
             countPaintLayout.setAlpha((int) (.4f * 0xFF));
+            inu_selectorPaint.setColor(Theme.getColor(Theme.key_listSelector, resourcesProvider));
             invalidate();
         } catch (Exception e) {
             FileLog.e(e);
@@ -58,7 +63,7 @@ public class AlbumButton extends View implements Theme.Colorable {
         this.resourcesProvider = resourcesProvider;
 
         setPadding(dp(16), 0, dp(16), 0);
-        setBackground(Theme.getSelectorDrawable(false));
+        inu_selectorPaint.setColor(Theme.getColor(Theme.key_listSelector, resourcesProvider));
         setMinimumWidth(dp(196));
         setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 48));
 
@@ -72,23 +77,7 @@ public class AlbumButton extends View implements Theme.Colorable {
         subtitle = "" + count;
 
         imageReceiver.setRoundRadius(dp(4));
-        final Drawable noPhotosIcon = context.getResources().getDrawable(R.drawable.msg_media_gallery).mutate();
-        noPhotosIcon.setColorFilter(new PorterDuffColorFilter(0x4dFFFFFF, PorterDuff.Mode.MULTIPLY));
-        final CombinedDrawable noGalleryDrawable = new CombinedDrawable(Theme.createRoundRectDrawable(dp(6), 0xFF2E2E2F), noPhotosIcon);
-        noGalleryDrawable.setFullsize(false);
-        noGalleryDrawable.setIconSize(dp(18), dp(18));
-        final String filter = imageSize + "_" + imageSize;
-        if (cover != null && cover.thumbPath != null) {
-            imageReceiver.setImage(ImageLocation.getForPath(cover.thumbPath), filter, null, null, noGalleryDrawable, null, 0);
-        } else if (cover != null && cover.path != null) {
-            if (cover.isVideo) {
-                imageReceiver.setImage(ImageLocation.getForPath("vthumb://" + cover.imageId + ":" + cover.path), filter, null, null, noGalleryDrawable, null, 0);
-            } else {
-                imageReceiver.setImage(ImageLocation.getForPath("thumb://" + cover.imageId + ":" + cover.path), filter, null, null, noGalleryDrawable, null, 0);
-            }
-        } else {
-            imageReceiver.setImageBitmap(noGalleryDrawable);
-        }
+        inu_cover = cover;
 
         setContentDescription(title + (count > 0 ? " " + LocaleController.formatPluralStringComma("Media", count) : ""));
     }
@@ -97,6 +86,27 @@ public class AlbumButton extends View implements Theme.Colorable {
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         imageReceiver.onAttachedToWindow();
+        if (!inu_imageLoaded) {
+            inu_imageLoaded = true;
+            final Drawable noPhotosIcon = getContext().getResources().getDrawable(R.drawable.msg_media_gallery).mutate();
+            noPhotosIcon.setColorFilter(new PorterDuffColorFilter(0x4dFFFFFF, PorterDuff.Mode.MULTIPLY));
+            final CombinedDrawable noGalleryDrawable = new CombinedDrawable(Theme.createRoundRectDrawable(dp(6), 0xFF2E2E2F), noPhotosIcon);
+            noGalleryDrawable.setFullsize(false);
+            noGalleryDrawable.setIconSize(dp(18), dp(18));
+            final String filter = imageSize + "_" + imageSize;
+            final MediaController.PhotoEntry cover = inu_cover;
+            if (cover != null && cover.thumbPath != null) {
+                imageReceiver.setImage(ImageLocation.getForPath(cover.thumbPath), filter, null, null, noGalleryDrawable, null, 0);
+            } else if (cover != null && cover.path != null) {
+                if (cover.isVideo) {
+                    imageReceiver.setImage(ImageLocation.getForPath("vthumb://" + cover.imageId + ":" + cover.path), filter, null, null, noGalleryDrawable, null, 0);
+                } else {
+                    imageReceiver.setImage(ImageLocation.getForPath("thumb://" + cover.imageId + ":" + cover.path), filter, null, null, noGalleryDrawable, null, 0);
+                }
+            } else {
+                imageReceiver.setImageBitmap(noGalleryDrawable);
+            }
+        }
     }
 
     @Override
@@ -133,7 +143,16 @@ public class AlbumButton extends View implements Theme.Colorable {
     }
 
     @Override
+    protected void drawableStateChanged() {
+        super.drawableStateChanged();
+        invalidate();
+    }
+
+    @Override
     protected void dispatchDraw(Canvas canvas) {
+        if (isPressed()) {
+            canvas.drawRect(0, 0, getWidth(), getHeight(), inu_selectorPaint);
+        }
         float x = getPaddingLeft();
         imageReceiver.setImageCoords(x, (getMeasuredHeight() - dp(imageSize)) / 2f, dp(imageSize), dp(imageSize));
         imageReceiver.draw(canvas);

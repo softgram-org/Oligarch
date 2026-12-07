@@ -58,6 +58,7 @@ import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LinkSpanDrawable;
 import org.telegram.ui.Components.QuoteSpan;
+import org.telegram.ui.Components.Reactions.ReactionsLayoutInBubble;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.ForegroundColorSpanThemable;
 import org.telegram.ui.Components.TextStyleSpan;
@@ -73,7 +74,7 @@ import java.util.ArrayList;
  * {@link #setProgress} interpolates every frame between them (0 compact, 1 expanded), so a mode
  * switch morphs the row in place. All dimensions are in the design's logical pixels (dp).
  */
-public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
+public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView, IMessageCell {
     /** Leading of the compact preview: the chat list's 15sp message with its 1dp extra spacing, rounded. */
     private static final int PREVIEW_LINE = 19;
     public static final int HEIGHT = 42 + PREVIEW_LINE * 3;
@@ -96,6 +97,8 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         void onLinkLongPress(LinkSpanDrawable.LinksTextView body, MessageObject message, ArrayList<MessageObject> album, ClickableSpan span);
         /** [NEWS-RICH] A tap on monospace text copies it, unless the channel forbids copying. */
         void copyMono(MessageObject message, URLSpanMono span);
+        default void inu_onReaction(FeedItemCell cell, MessageObject message, TLRPC.ReactionCount reaction, boolean longpress) {}
+        default void inu_onComments(FeedItemCell cell, MessageObject message) {}
     }
 
     private final int currentAccount;
@@ -113,6 +116,7 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
     private final ArrayList<TextView> galleryDurations = new ArrayList<>();
     /** Album messages with a picture, in order; the gallery shows all of them, the compact row the first three. */
     private final ArrayList<MessageObject> media = new ArrayList<>();
+    public final desu.inugram.helpers.news.FeedPostFooter inu_footer;
     private Host host;
     private MessageObject message;
     /** The post's messages (an album's, or the message alone), for what its links act on (a reminder forwards them all). */
@@ -271,6 +275,11 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
             TextView duration = durations[i] = durationLabel(context);
             addView(duration);
         }
+        inu_footer = new desu.inugram.helpers.news.FeedPostFooter(this, resourcesProvider);
+        inu_footer.getComments().setOnClickListener(v -> {
+            if (host != null && progress >= 1f && inu_footer.getMessage() != null) host.inu_onComments(this, inu_footer.getMessage());
+        });
+        addView(inu_footer.getComments());
         swipeTextPaint.setTextSize(dp(12));
         swipeTextPaint.setTypeface(AndroidUtilities.bold());
         swipeTextPaint.setColor(0xffffffff);
@@ -776,6 +785,7 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         }
         bindGallery();
         setContentDescription(name + ", " + date.getText() + ", " + preview.getText());
+        inu_footer.bind(message, album);
         if (host != null) {
             progress = Math.max(0f, Math.min(1f, host.getExpandProgress(message)));
             moreProgress = Math.max(0f, Math.min(1f, host.getShowMoreProgress(message)));
@@ -945,11 +955,13 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         if (galleryLoaded) tickVideos();
+        inu_footer.getReactions().onAttachToWindow();
     }
 
     @Override protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         AndroidUtilities.cancelRunOnUIThread(videoTicker);
+        inu_footer.getReactions().onDetachFromWindow();
     }
 
     /**
@@ -1123,6 +1135,7 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         gallery.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(galleryHeight, MeasureSpec.EXACTLY));
         int contentBottom = expandedBodyTop + (hasBody ? bodyVisible + moreHeight : 0);
         if (galleryHeight > 0) contentBottom = galleryTop(bodyVisible + moreHeight) + galleryHeight;
+        contentBottom += inu_footer.measure(column);
         expandedHeight = Math.max(dp(12 + expandedAvatarDp() + 12), contentBottom + dp(12));
 
         // [NEWS-MORPH] The avatar keeps its expanded box and only scales (compact size at p=0): a size measured in whole
@@ -1223,6 +1236,8 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         int moreHeight = cut ? Math.round((Math.max(dp(20), more.getMeasuredHeight()) + dp(4)) * (1f - moreProgress)) : 0;
         int galleryTop = galleryTop(bodyClip.getMeasuredHeight() + moreHeight);
         gallery.layout(0, galleryTop, width, galleryTop + gallery.getMeasuredHeight());
+        int footerTop = galleryHeight > 0 ? galleryTop + galleryHeight : expandedBodyTop + (hasBody ? bodyClip.getMeasuredHeight() + moreHeight : 0);
+        inu_footer.layout(footerTop, expColumn, width);
         boolean galleryVisible = p > 0 && !media.isEmpty();
         gallery.setVisibility(galleryVisible ? VISIBLE : INVISIBLE);
         // Back in compact the thumbnails keep the gallery's pictures: reloading the small ones would flash a blur.
@@ -1281,6 +1296,7 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         float offset = swipeOffset;
         if (offset == 0) {
             super.dispatchDraw(canvas);
+            inu_footer.draw(canvas);
             drawDivider(canvas);
             return;
         }
@@ -1315,8 +1331,41 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         swipePaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
         canvas.drawRect(0, 0, width, height, swipePaint);
         super.dispatchDraw(canvas);
+        inu_footer.draw(canvas);
         drawDivider(canvas);
         canvas.restore();
+    }
+
+    public boolean inu_isTextActionAt(float x, float y) {
+        if (progress < 1f || bodyClip.getVisibility() != VISIBLE) return false;
+        float bx = x - bodyClip.getLeft() - bodyClip.getTranslationX(), by = y - bodyClip.getTop() - bodyClip.getTranslationY();
+        return by >= 0 && by <= bodyClip.getHeight() && ((FeedPostTextView) body).inu_hasActionAt(bx, by);
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent event) {
+        if (inu_footer.onTouchEvent(event)) return true;
+        return super.onTouchEvent(event);
+    }
+
+    @Override
+    public MessageObject getMessageObject() {
+        return inu_footer.getMessage();
+    }
+
+    @Override
+    public ReactionsLayoutInBubble getReactionsLayout() {
+        return inu_footer.getReactions();
+    }
+
+    @Override public float getDeltaTop() { return 0; }
+    @Override public float getDeltaLeft() { return 0; }
+    @Override public float getDeltaBottom() { return 0; }
+    @Override public float getDeltaRight() { return 0; }
+
+    @Override
+    public void didPressReactionFromLayout(TLRPC.ReactionCount reaction, boolean longpress, float x, float y) {
+        if (host != null && inu_footer.getMessage() != null) host.inu_onReaction(this, inu_footer.getMessage(), reaction, longpress);
     }
 
     private boolean drawingScrim, scrimHidden;

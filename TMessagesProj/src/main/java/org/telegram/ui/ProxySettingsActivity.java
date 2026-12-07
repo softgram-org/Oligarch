@@ -114,6 +114,7 @@ public class ProxySettingsActivity extends BaseFragment {
     private ClipboardManager clipboardManager;
 
     private boolean addingNewProxy;
+    private boolean inu_connectImmediately = true;
 
     private SharedConfig.ProxyInfo currentProxyInfo;
 
@@ -230,6 +231,13 @@ public class ProxySettingsActivity extends BaseFragment {
                         .setPassword(currentType == ProxySettings.Type.SOCKS5 ? inputFields[FIELD_PASSWORD].getText().toString() : "")
                         .setSecret(currentType != ProxySettings.Type.SOCKS5 ? inputFields[FIELD_SECRET].getText().toString() : "")
                         .build();
+
+                    if (addingNewProxy && !inu_connectImmediately) {
+                        SharedConfig.addProxy(currentProxyInfo);
+                        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.proxySettingsChanged);
+                        finishFragment();
+                        return;
+                    }
 
                     SharedPreferences preferences = MessagesController.getGlobalMainSettings();
                     SharedPreferences.Editor editor = preferences.edit();
@@ -481,6 +489,11 @@ public class ProxySettingsActivity extends BaseFragment {
                 bottomCells[i].setVisibility(View.GONE);
             }
             linearLayout2.addView(bottomCells[i], LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        }
+
+        View inu_connectCell = desu.inugram.helpers.proxy.ProxyListToolsHelper.createConnectImmediatelyCell(context, addingNewProxy, checked -> inu_connectImmediately = checked);
+        if (inu_connectCell != null) {
+            linearLayout2.addView(inu_connectCell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         }
 
         pasteCell = new TextSettingsCell(fragmentView.getContext());

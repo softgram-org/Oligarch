@@ -132,6 +132,7 @@ public class CounterView extends View {
                 circlePaint.setColor(Color.BLACK);
             }
             textPaint.setTypeface(AndroidUtilities.bold());
+            textPaint.setFontFeatureSettings("tnum");
             textPaint.setTextSize(AndroidUtilities.dp(13));
         }
 
@@ -272,10 +273,11 @@ public class CounterView extends View {
                             }
                         }
 
-                        int countOldWidth = Math.max(AndroidUtilities.dp(12), (int) Math.ceil(textPaint.measureText(oldStr.toString())));
+                        int countOldWidth = Math.max(AndroidUtilities.dp(12), (int) Math.ceil(Layout.getDesiredWidth(oldSpannableStr, textPaint)));
+                        int countNewWidth = Math.max(AndroidUtilities.dp(12), (int) Math.ceil(Math.max(Layout.getDesiredWidth(newSpannableStr, textPaint), Layout.getDesiredWidth(stableStr, textPaint))));
                         countOldLayout = new StaticLayout(oldSpannableStr, textPaint, countOldWidth, Layout.Alignment.ALIGN_CENTER, 1.0f, 0.0f, false);
-                        countAnimationStableLayout = new StaticLayout(stableStr, textPaint, countOldWidth, Layout.Alignment.ALIGN_CENTER, 1.0f, 0.0f, false);
-                        countAnimationInLayout = new StaticLayout(newSpannableStr, textPaint, countOldWidth, Layout.Alignment.ALIGN_CENTER, 1.0f, 0.0f, false);
+                        countAnimationStableLayout = new StaticLayout(stableStr, textPaint, countNewWidth, Layout.Alignment.ALIGN_CENTER, 1.0f, 0.0f, false);
+                        countAnimationInLayout = new StaticLayout(newSpannableStr, textPaint, countNewWidth, Layout.Alignment.ALIGN_CENTER, 1.0f, 0.0f, false);
                     } else {
                         countOldLayout = countLayout;
                     }

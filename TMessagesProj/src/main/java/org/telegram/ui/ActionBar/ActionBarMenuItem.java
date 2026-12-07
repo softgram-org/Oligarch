@@ -28,6 +28,7 @@ import android.text.Editable;
 import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.text.method.LinkMovementMethod;
+import android.text.style.ImageSpan;
 import android.transition.ChangeBounds;
 import android.transition.Transition;
 import android.transition.TransitionManager;
@@ -37,7 +38,7 @@ import android.transition.Visibility;
 import android.util.TypedValue;
 import android.view.ActionMode;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.Menu;
 import android.view.MenuItem;
@@ -66,6 +67,7 @@ import androidx.core.view.WindowInsetsCompat;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.AnimationNotificationsLocker;
 import org.telegram.messenger.ChatObject;
+import org.telegram.messenger.Emoji;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
@@ -331,8 +333,9 @@ public class ActionBarMenuItem extends FrameLayout {
             if (showMenuRunnable != null && !isInside(event, ViewConfiguration.get(getContext()).getScaledTouchSlop())) {
                 cancelShowMenuByLongPress();
             }
-            if (showSubmenuByMove && !overlayMenu && hasSubMenu() && !popupShown) {
+            if (showSubmenuByMove && hasSubMenu() && !popupShown && !overlayShown) {
                 if (event.getY() > getHeight()) {
+                    cancelShowMenuByLongPress();
                     if (getParent() != null) {
                         getParent().requestDisallowInterceptTouchEvent(true);
                     }
@@ -346,8 +349,7 @@ public class ActionBarMenuItem extends FrameLayout {
         } else if (event.getActionMasked() == MotionEvent.ACTION_UP && (popupShown || overlayShown)) {
             cancelShowMenuByLongPress();
             if (selectedMenuView != null) {
-                selectedMenuView.setSelected(false);
-                selectedMenuView.setPressed(false);
+                desu.inugram.helpers.LongPressDragMenuHelper.setHover(selectedMenuView, false);
                 final View selected = selectedMenuView;
                 final Object tag = selected.getTag();
                 selectedMenuView = null;
@@ -384,8 +386,7 @@ public class ActionBarMenuItem extends FrameLayout {
                 cancelShowMenuByLongPress();
             }
             if (selectedMenuView != null) {
-                selectedMenuView.setSelected(false);
-                selectedMenuView.setPressed(false);
+                desu.inugram.helpers.LongPressDragMenuHelper.setHover(selectedMenuView, false);
                 selectedMenuView = null;
             }
         }
@@ -411,12 +412,12 @@ public class ActionBarMenuItem extends FrameLayout {
         getLocationOnScreen(location);
         final float screenX = event.getX() + location[0];
         final float screenY = event.getY() + location[1];
-        selectedMenuView = null;
+        View hit = null;
         for (int a = 0; a < popupLayout.getItemsCount(); a++) {
             View child = popupLayout.getItemAt(a);
             Object tag = child.getTag();
             // the items of the menu, and rows with an action of their own (a nested page)
-            if (tag instanceof Integer ? (Integer) tag >= 100 : !child.hasOnClickListeners()) {
+            if (tag instanceof Integer ? child.getTag(R.id.object_tag) != null : !child.hasOnClickListeners()) {
                 continue;
             }
             // the items are in a scrolled list inside the popup: relative to their own parent
@@ -425,20 +426,17 @@ public class ActionBarMenuItem extends FrameLayout {
             final float x = screenX - location[0];
             final float y = screenY - location[1];
             child.getHitRect(rect);
-            if (child.getVisibility() != VISIBLE || !rect.contains((int) x, (int) y)) {
-                child.setPressed(false);
-                child.setSelected(false);
-                if (Build.VERSION.SDK_INT == 21 && child.getBackground() != null) {
-                    child.getBackground().setVisible(false, false);
-                }
-            } else {
-                child.setPressed(true);
-                child.setSelected(true);
-                if (Build.VERSION.SDK_INT == 21 && child.getBackground() != null) {
-                    child.getBackground().setVisible(true, false);
-                }
-                child.drawableHotspotChanged(x - child.getLeft(), y - child.getTop());
-                selectedMenuView = child;
+            if (child.getVisibility() == VISIBLE && rect.contains((int) x, (int) y)) {
+                hit = child;
+            }
+        }
+        if (hit != selectedMenuView) {
+            if (selectedMenuView != null) {
+                desu.inugram.helpers.LongPressDragMenuHelper.setHover(selectedMenuView, false);
+            }
+            selectedMenuView = hit;
+            if (hit != null) {
+                desu.inugram.helpers.LongPressDragMenuHelper.setHover(hit, true, getShownSubMenuOverlay() == null, false);
             }
         }
     }
@@ -886,7 +884,7 @@ public class ActionBarMenuItem extends FrameLayout {
     private boolean toggleSubMenuInOverlay() {
         final MenuOverlayHost host = getSubMenuOverlayHost();
         final SimpleActionBarMenuOverlay overlay = host != null ? getSubMenuOverlay() : null;
-        if (overlay == null || popupWindow != null && popupWindow.isShowing()) {
+        if (overlay == null || desu.inugram.helpers.theme.MenuMotionHelper.getEnabled() || popupWindow != null && popupWindow.isShowing()) {
             return false;
         }
         layoutLazyItems();
@@ -940,6 +938,9 @@ public class ActionBarMenuItem extends FrameLayout {
         }
         if (popupWindow == null || !popupWindow.isShowing()) {
             layoutLazyItems();
+            if (inu_reorderable) {
+                desu.inugram.helpers.chat.ChatActionsHelper.checkMenuRevision(this);
+            }
         }
         if (popupLayout == null || parentMenu != null && parentMenu.isActionMode && parentMenu.parentActionBar != null && !parentMenu.parentActionBar.isActionModeShowed()) {
             return;
@@ -1070,6 +1071,13 @@ public class ActionBarMenuItem extends FrameLayout {
 
     public void toggleSubMenu() {
         toggleSubMenu(null, null);
+    }
+
+    private View inu_popupAnchor;
+
+    public void inu_toggleSubMenuFrom(View anchor) {
+        inu_popupAnchor = anchor;
+        toggleSubMenu();
     }
 
     public void setOnMenuDismiss(Utilities.Callback<Boolean> onMenuDismiss) {
@@ -1757,6 +1765,8 @@ public class ActionBarMenuItem extends FrameLayout {
                 return false;
             });
             searchField.addTextChangedListener(new TextWatcher() {
+                private boolean processChange;
+
                 @Override
                 public void beforeTextChanged(CharSequence s, int start, int count, int after) {
 
@@ -1778,11 +1788,21 @@ public class ActionBarMenuItem extends FrameLayout {
                             onFiltersChanged();
                         }
                     }
+                    if ((count - before) > 1) {
+                        processChange = true;
+                    }
                 }
 
                 @Override
                 public void afterTextChanged(Editable s) {
-
+                    if (processChange) {
+                        ImageSpan[] spans = s.getSpans(0, s.length(), ImageSpan.class);
+                        for (int i = 0; i < spans.length; i++) {
+                            s.removeSpan(spans[i]);
+                        }
+                        Emoji.replaceEmoji(s, searchField.getPaint().getFontMetricsInt(), false, null);
+                        processChange = false;
+                    }
                 }
             });
 
@@ -2093,6 +2113,17 @@ public class ActionBarMenuItem extends FrameLayout {
             popupLayout.scrollToTop();
         }
         View fromView = showSubMenuFrom == null ? this : showSubMenuFrom;
+        if (inu_popupAnchor != null) {
+            final int x = subMenuOpenSide == 1 ? 0 : inu_popupAnchor.getMeasuredWidth() - popupWindow.getContentView().getMeasuredWidth();
+            final int y = -inu_popupAnchor.getMeasuredHeight();
+            if (show) {
+                popupWindow.showAsDropDown(inu_popupAnchor, x, y);
+            }
+            if (update) {
+                popupWindow.update(inu_popupAnchor, x, y, -1, -1);
+            }
+            return;
+        }
         if (parentMenu != null) {
             View parent = parentMenu.parentActionBar;
             if (subMenuOpenSide == 0) {
@@ -2630,6 +2661,8 @@ public class ActionBarMenuItem extends FrameLayout {
 
     private ArrayList<Item> lazyList;
     private HashMap<Integer, Item> lazyMap;
+    public boolean inu_reorderable = false;
+    private ArrayList<Item> inu_lazyItemsAll;
 
     public static class Item {
         public int viewType;
@@ -2848,6 +2881,11 @@ public class ActionBarMenuItem extends FrameLayout {
         item.swipeBackViewFactory = viewFactory;
         return putLazyItem(item);
     }
+    public Item inu_lazilyAddSwipeBackItem(int id, int icon, Drawable iconDrawable, String text, View viewToSwipeBack) {
+        Item item = Item.asSwipeBackItem(icon, iconDrawable, text, viewToSwipeBack);
+        item.id = id;
+        return putLazyItem(item);
+    }
     public Item lazilyAddSubItem(int id, int icon, CharSequence text) {
         return lazilyAddSubItem(id, icon, null, text, true, false);
     }
@@ -2890,10 +2928,37 @@ public class ActionBarMenuItem extends FrameLayout {
         if (lazyList == null) {
             return;
         }
+        if (inu_reorderable) {
+            if (inu_lazyItemsAll == null) {
+                inu_lazyItemsAll = new ArrayList<>();
+            }
+            for (int i = 0; i < lazyList.size(); ++i) {
+                if (!inu_lazyItemsAll.contains(lazyList.get(i))) {
+                    inu_lazyItemsAll.add(lazyList.get(i));
+                }
+            }
+            desu.inugram.helpers.chat.ChatActionsHelper.reorder(lazyList);
+        }
         for (int i = 0; i < lazyList.size(); ++i) {
             lazyList.get(i).add(this);
         }
         lazyList.clear();
+    }
+
+    /**
+     * Rebuilds the lazily-added sub-menu from the untouched item list, so a changed fork menu
+     * order can be applied to an item that was already materialized. {@link Item#add} is private
+     * to this class, hence the rebuild lives here; whether it is needed is decided by
+     * {@code ChatActionsHelper.checkMenuRevision}.
+     */
+    public void inu_rematerializeLazyItems() {
+        if (inu_lazyItemsAll == null || popupLayout == null) {
+            return;
+        }
+        removeAllSubItems();
+        lazyList = new ArrayList<>(inu_lazyItemsAll);
+        layoutLazyItems();
+        measurePopup = true;
     }
 
     public static ActionBarMenuSubItem addItem(ViewGroup windowLayout, int icon, CharSequence text, boolean needCheck, Theme.ResourcesProvider resourcesProvider) {

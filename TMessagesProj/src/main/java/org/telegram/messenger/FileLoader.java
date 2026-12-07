@@ -261,6 +261,36 @@ public class FileLoader extends BaseController {
         return mediaDirs.get(type);
     }
 
+    // entiny: media may live in the public dir while lookups use the private one
+    public static File resolveMediaFile(int type, String fileName) {
+        File dir = getDirectory(type);
+        if (dir == null || fileName == null) {
+            return new File("");
+        }
+        File res = new File(dir, fileName);
+        if (res.exists()) {
+            return res;
+        }
+        if (type != MEDIA_DIR_IMAGE && type != MEDIA_DIR_VIDEO) {
+            return res;
+        }
+        File publicDir = mediaDirs.get(type == MEDIA_DIR_IMAGE ? MEDIA_DIR_IMAGE_PUBLIC : MEDIA_DIR_VIDEO_PUBLIC);
+        if (publicDir != null) {
+            File publicRes = new File(publicDir, fileName);
+            if (publicRes.exists()) {
+                return publicRes;
+            }
+        }
+        File parent = dir.getParentFile();
+        if (parent != null) {
+            File mirrored = new File(new File(parent, desu.inugram.InuConfig.DOWNLOAD_DIRECTORY.getValue() + (type == MEDIA_DIR_IMAGE ? " Images" : " Video")), fileName);
+            if (mirrored.exists()) {
+                return mirrored;
+            }
+        }
+        return res;
+    }
+
     public static File getDirectory(int type) {
         File dir = mediaDirs.get(type);
         if (dir == null && type != FileLoader.MEDIA_DIR_CACHE) {
@@ -778,7 +808,13 @@ public class FileLoader extends BaseController {
         f = new File(getDirectory(MEDIA_DIR_IMAGE), fileName);
         if (f.exists()) return f;
 
+        f = new File(getDirectory(MEDIA_DIR_IMAGE_PUBLIC), fileName);
+        if (f.exists()) return f;
+
         f = new File(getDirectory(MEDIA_DIR_VIDEO), fileName);
+        if (f.exists()) return f;
+
+        f = new File(getDirectory(MEDIA_DIR_VIDEO_PUBLIC), fileName);
         if (f.exists()) return f;
 
         f = new File(getDirectory(MEDIA_DIR_FILES), fileName);
@@ -972,6 +1008,16 @@ public class FileLoader extends BaseController {
                         }
                     }
 
+                    // entiny: only follow an existing file outside the default dir, otherwise public save would be skipped
+                    if (!saveCustomPath) {
+                        File existing = resolveMediaFile(type, fileName);
+                        File defaultDir = getDirectory(type);
+                        if (existing.exists() && defaultDir != null && !defaultDir.equals(existing.getParentFile())) {
+                            storeFileName = existing.getName();
+                            storeDir = existing.getParentFile();
+                        }
+                    }
+
                     if (saveCustomPath) {
                         operation.pathSaveData = new FilePathDatabase.PathData(documentId, dcId, type);
                     }
@@ -1104,12 +1150,12 @@ public class FileLoader extends BaseController {
         if (metadata != null) {
             int flag;
             long dialogId = metadata.dialogId;
-            if (getMessagesController().isPeerNoForwards(dialogId) || DialogObject.isEncryptedDialog(dialogId)) {
+            if ((getMessagesController().isPeerNoForwards(dialogId) && !desu.inugram.InuConfig.ALLOW_FORWARD_RESTRICTED.getValue()) || DialogObject.isEncryptedDialog(dialogId)) {
                 return false;
             }
             if (parentObject instanceof MessageObject) {
                 messageObject = (MessageObject) parentObject;
-                if (messageObject.isRoundVideo() || messageObject.isVoice() || messageObject.isAnyKindOfSticker() || messageObject.messageOwner.noforwards) {
+                if (messageObject.isRoundVideo() || messageObject.isVoice() || messageObject.isAnyKindOfSticker() || desu.inugram.helpers.restrictions.RestrictedFeaturesHelper.noforwards(messageObject.messageOwner)) {
                     return false;
                 }
             } else {
@@ -1257,7 +1303,7 @@ public class FileLoader extends BaseController {
                 } else if (MessageObject.getMedia(message).webpage.photo != null) {
                     ArrayList<TLRPC.PhotoSize> sizes = MessageObject.getMedia(message).webpage.photo.sizes;
                     if (sizes.size() > 0) {
-                        TLRPC.PhotoSize sizeFull = getClosestPhotoSizeWithSize(sizes, AndroidUtilities.getPhotoSize());
+                        TLRPC.PhotoSize sizeFull = getClosestPhotoSizeWithSize(sizes, AndroidUtilities.getPhotoSize(true), false, null, true);
                         if (sizeFull != null) {
                             return getAttachFileName(sizeFull);
                         }
@@ -1297,13 +1343,35 @@ public class FileLoader extends BaseController {
             }
         } else {
             if (MessageObject.getMedia(message) instanceof TLRPC.TL_messageMediaDocument) {
-                return getPathToAttach(MessageObject.getMedia(message).document, null, forceCache || MessageObject.getMedia(message).ttl_seconds != 0, useFileDatabaseQueue);
+                boolean inu_preserveMedia = desu.inugram.helpers.security.SelfDestructHelper.shouldPreserveMedia(MessageObject.getDialogId(message));
+                File res = getPathToAttach(MessageObject.getMedia(message).document, null, forceCache || (MessageObject.getMedia(message).ttl_seconds != 0 && !inu_preserveMedia), useFileDatabaseQueue);
+                if (inu_preserveMedia && !res.exists()) {
+                    File encRes = new File(res.getPath() + ".enc");
+                    if (encRes.exists()) return encRes;
+                    File cacheRes = getPathToAttach(MessageObject.getMedia(message).document, null, true, useFileDatabaseQueue);
+                    if (cacheRes.exists()) return cacheRes;
+                    File encCacheRes = new File(cacheRes.getPath() + ".enc");
+                    if (encCacheRes.exists()) return encCacheRes;
+                }
+                if (!res.exists()) return desu.inugram.helpers.archive.ArchiveMediaHelper.restoreArchived(currentAccount, message, res);
+                return res;
             } else if (MessageObject.getMedia(message) instanceof TLRPC.TL_messageMediaPhoto) {
                 ArrayList<TLRPC.PhotoSize> sizes = MessageObject.getMedia(message).photo.sizes;
                 if (sizes.size() > 0) {
                     TLRPC.PhotoSize sizeFull = getClosestPhotoSizeWithSize(sizes, AndroidUtilities.getPhotoSize(true), false, null, true);
                     if (sizeFull != null) {
-                        return getPathToAttach(sizeFull, null, forceCache || MessageObject.getMedia(message).ttl_seconds != 0, useFileDatabaseQueue);
+                        boolean inu_preserveMedia = desu.inugram.helpers.security.SelfDestructHelper.shouldPreserveMedia(MessageObject.getDialogId(message));
+                        File res = getPathToAttach(sizeFull, null, forceCache || (MessageObject.getMedia(message).ttl_seconds != 0 && !inu_preserveMedia), useFileDatabaseQueue);
+                        if (inu_preserveMedia && !res.exists()) {
+                            File encRes = new File(res.getPath() + ".enc");
+                            if (encRes.exists()) return encRes;
+                            File cacheRes = getPathToAttach(sizeFull, null, true, useFileDatabaseQueue);
+                            if (cacheRes.exists()) return cacheRes;
+                            File encCacheRes = new File(cacheRes.getPath() + ".enc");
+                            if (encCacheRes.exists()) return encCacheRes;
+                        }
+                        if (!res.exists()) return desu.inugram.helpers.archive.ArchiveMediaHelper.restoreArchived(currentAccount, message, res);
+                        return res;
                     }
                 }
             } else if (MessageObject.getMedia(message) instanceof TLRPC.TL_messageMediaWebPage) {
@@ -1312,7 +1380,7 @@ public class FileLoader extends BaseController {
                 } else if (MessageObject.getMedia(message).webpage.photo != null) {
                     ArrayList<TLRPC.PhotoSize> sizes = MessageObject.getMedia(message).webpage.photo.sizes;
                     if (sizes.size() > 0) {
-                        TLRPC.PhotoSize sizeFull = getClosestPhotoSizeWithSize(sizes, AndroidUtilities.getPhotoSize());
+                        TLRPC.PhotoSize sizeFull = getClosestPhotoSizeWithSize(sizes, AndroidUtilities.getPhotoSize(true), false, null, true);
                         if (sizeFull != null) {
                             return getPathToAttach(sizeFull, null, forceCache, useFileDatabaseQueue);
                         }
@@ -1431,12 +1499,13 @@ public class FileLoader extends BaseController {
             return new File("");
         }
         if (documentId != 0) {
-            String path = getInstance(UserConfig.selectedAccount).getFileDatabase().getPath(documentId, dcId, type, useFileDatabaseQueue);
+            String path = getFileDatabase().getPath(documentId, dcId, type, useFileDatabaseQueue);
             if (path != null) {
                 return new File(path);
             }
         }
-        return new File(dir, getAttachFileName(attach, ext));
+        String attachFileName = getAttachFileName(attach, ext);
+        return dir.equals(getDirectory(type)) ? resolveMediaFile(type, attachFileName) : new File(dir, attachFileName);
     }
 
     public FilePathDatabase getFileDatabase() {
@@ -1731,6 +1800,9 @@ public class FileLoader extends BaseController {
         fileLoaderQueue.postRunnable(() -> {
             for (int a = 0; a < files.size(); a++) {
                 File file = files.get(a);
+                if (desu.inugram.helpers.archive.KeptMedia.isKnownProtected(file)) {
+                    continue;
+                }
                 File encrypted = new File(file.getAbsolutePath() + ".enc");
                 if (encrypted.exists()) {
                     try {

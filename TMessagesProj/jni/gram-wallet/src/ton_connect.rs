@@ -125,6 +125,7 @@ impl Session {
         // The descriptor uses the immutable anchor; the derived session below
         // exposes the current signing key separately for the MTProto key check.
         let anchor = rotation_mnemonic_public_key(normalized.to_string())
+            .or_else(|_| private_key_public_key(normalized.to_string()))
             .map_err(|_| invalid("Invalid wallet recovery phrase"))?;
         let lifecycle = WalletLifecycle::new(Arc::new(PhraseHost(normalized)));
         // Gram Wallet currently uses mainnet, as does the Android WalletClient.

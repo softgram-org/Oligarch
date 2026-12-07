@@ -834,6 +834,7 @@ class ChatMessageAccessibilityNodeProvider extends AccessibilityNodeProvider {
             } else if (virtualViewId == FORWARD) {
                 info.setEnabled(true);
                 StringBuilder sb = new StringBuilder();
+                sb.append(desu.inugram.helpers.chat.ChatHelper.getForwardAccessibilityPrefix(cell.currentMessageObject));
                 if (cell.forwardedNameLayout[0] != null && cell.forwardedNameLayout[1] != null) {
                     for (int a = 0; a < 2; a++) {
                         sb.append(cell.forwardedNameLayout[a].getText());
@@ -981,7 +982,7 @@ class ChatMessageAccessibilityNodeProvider extends AccessibilityNodeProvider {
                         cell.delegate.didPressSideButton(cell);
                     }
                 } else if (virtualViewId == REPLY) {
-                    if (cell.delegate != null && (!cell.isThreadChat || cell.isMonoForum || cell.currentMessageObject.getReplyTopMsgId() != 0) && (cell.currentMessageObject.hasValidReplyMessageObject() || cell.hasReplyQuote || cell.currentMessageObject.messageOwner != null && cell.currentMessageObject.messageOwner.reply_to != null && cell.currentMessageObject.messageOwner.reply_to.reply_from != null)) {
+                    if (cell.delegate != null && (!cell.isThreadChat || cell.isMonoForum || cell.currentMessageObject.getReplyTopMsgId() != 0) && (cell.currentMessageObject.hasValidReplyMessageObject() || cell.hasReplyQuote || cell.currentMessageObject.messageOwner != null && cell.currentMessageObject.messageOwner.reply_to != null && cell.currentMessageObject.messageOwner.reply_to.reply_from != null || cell.currentMessageObject.inu_isReplyToDeletedMessage())) {
                         cell.delegate.didPressReplyMessage(cell, cell.currentMessageObject.getReplyMsgId(), 0, 0, false);
                     }
                 } else if (virtualViewId == FORWARD) {

@@ -364,7 +364,7 @@ public class VoIpGradientLayout extends FrameLayout {
         float halfWidth = getWidth() / 2f;
         float halfHeight = getHeight() / 2f;
         canvas.save();
-        final float scale = (float) Math.sqrt(halfWidth * halfWidth + halfHeight * halfWidth) / Math.min(halfHeight, halfWidth);
+        final float scale = (float) Math.sqrt(halfWidth * halfWidth + halfHeight * halfHeight) / Math.min(halfHeight, halfWidth);
         canvas.scale(scale, scale, halfWidth, halfHeight);
         canvas.rotate(backgroundProvider.getDegree(), halfWidth, halfHeight);
 

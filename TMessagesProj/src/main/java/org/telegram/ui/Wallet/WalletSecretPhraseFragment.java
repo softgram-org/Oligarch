@@ -1,5 +1,6 @@
 package org.telegram.ui.Wallet;
 
+import desu.inugram.helpers.wallet.WalletKeyHelper;
 import org.telegram.ui.Wallet.GramWallet.SecretPhrase;
 import org.telegram.messenger.LocaleController;
 
@@ -41,6 +42,7 @@ public class WalletSecretPhraseFragment extends BaseFragment {
     private ButtonWithCounterView continueButton;
     private Runnable onTested;
     private boolean current;
+    private String inu_key;
 
     public WalletSecretPhraseFragment onTested(Runnable onTested) {
         this.onTested = onTested;
@@ -51,6 +53,8 @@ public class WalletSecretPhraseFragment extends BaseFragment {
         words.clear();
         if (secretPhrase != null && !secretPhrase.isEmpty()) {
             words.addAll(secretPhrase.toWordsForDisplay());
+            inu_key = WalletKeyHelper.extractKey(words);
+            if (inu_key != null) words.remove(0);
         }
         updateWords();
         return this;
@@ -113,6 +117,8 @@ public class WalletSecretPhraseFragment extends BaseFragment {
         subtitleView.setText(current ? LocaleController.getString(R.string.WalletCurrentSecretPhraseInfo) : LocaleController.getString(R.string.WalletNewSecretPhraseInfo));
         root.addView(subtitleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 32, 0, 32, 8));
 
+        if (inu_key != null) root.addView(WalletKeyHelper.createKeyView(context, resourceProvider, inu_key), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 4, 24, 4, 0));
+
         columns = new LinearLayout(context);
         columns.setOrientation(LinearLayout.HORIZONTAL);
         columns.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -141,11 +147,16 @@ public class WalletSecretPhraseFragment extends BaseFragment {
         columns.addView(new View(context), LayoutHelper.createLinear(10, 0));
         columns.addView(WalletKeysBackupFragment.makeWordColumn(context, resourceProvider, words, leftCount, words.size()), LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1.0f, Gravity.TOP));
         if (continueButton != null) {
-            continueButton.setEnabled(words.size() == 12 || words.size() == 24);
+            continueButton.setEnabled(words.size() == 12 || words.size() == 24 || inu_key != null && words.isEmpty());
         }
     }
 
     protected void onContinuePressed() {
+        if (inu_key != null && words.isEmpty()) {
+            finishFragment();
+            if (onTested != null) onTested.run();
+            return;
+        }
         if (words.size() != 12 && words.size() != 24) {
             return;
         }

@@ -28,7 +28,7 @@ import org.telegram.messenger.FileLog;
 
 public class DrawerLayoutContainer extends FrameLayout {
 
-    private INavigationLayout parentActionBarLayout;
+    public INavigationLayout parentActionBarLayout;
     private ActionBarLayout actionBarLayout;
     private boolean inLayout;
 
@@ -51,13 +51,26 @@ public class DrawerLayoutContainer extends FrameLayout {
         return false;
     }
 
+    public desu.inugram.ui.drawer.DrawerSwipeController inu_drawer;
+
+    public boolean inu_superDrawChild(@NonNull Canvas canvas, View child, long drawingTime) {
+        return super.drawChild(canvas, child, drawingTime);
+    }
+
     public boolean onTouchEvent(MotionEvent ev) {
+        if (inu_drawer != null) return inu_drawer.onTouchEvent(ev);
         return false;
     }
 
     @Override
     public boolean onInterceptTouchEvent(MotionEvent ev) {
-        return parentActionBarLayout.checkTransitionAnimation();
+        return parentActionBarLayout.checkTransitionAnimation() || onTouchEvent(ev);
+    }
+
+    @Override
+    public void requestDisallowInterceptTouchEvent(boolean disallowIntercept) {
+        if (inu_drawer != null) inu_drawer.onParentDisallowIntercept();
+        super.requestDisallowInterceptTouchEvent(disallowIntercept);
     }
 
     @Override
@@ -73,7 +86,11 @@ public class DrawerLayoutContainer extends FrameLayout {
 
             final LayoutParams lp = (LayoutParams) child.getLayoutParams();
             try {
-                child.layout(lp.leftMargin, lp.topMargin + getPaddingTop(), lp.leftMargin + child.getMeasuredWidth(), lp.topMargin + child.getMeasuredHeight() + getPaddingTop());
+                if (inu_drawer != null && inu_drawer.isDrawerChild(child)) {
+                    child.layout(-child.getMeasuredWidth(), lp.topMargin + getPaddingTop(), 0, lp.topMargin + child.getMeasuredHeight() + getPaddingTop());
+                } else {
+                    child.layout(lp.leftMargin, lp.topMargin + getPaddingTop(), lp.leftMargin + child.getMeasuredWidth(), lp.topMargin + child.getMeasuredHeight() + getPaddingTop());
+                }
             } catch (Exception e) {
                 FileLog.e(e);
                 if (BuildVars.DEBUG_VERSION) {
@@ -119,7 +136,12 @@ public class DrawerLayoutContainer extends FrameLayout {
 
             final LayoutParams lp = (LayoutParams) child.getLayoutParams();
 
-            final int contentWidthSpec = MeasureSpec.makeMeasureSpec(widthSize - lp.leftMargin - lp.rightMargin, MeasureSpec.EXACTLY);
+            final int contentWidthSpec;
+            if (inu_drawer != null && inu_drawer.isDrawerChild(child)) {
+                contentWidthSpec = MeasureSpec.makeMeasureSpec(lp.width > 0 ? lp.width : widthSize - lp.leftMargin - lp.rightMargin, MeasureSpec.EXACTLY);
+            } else {
+                contentWidthSpec = MeasureSpec.makeMeasureSpec(widthSize - lp.leftMargin - lp.rightMargin, MeasureSpec.EXACTLY);
+            }
             final int contentHeightSpec;
             if (lp.height > 0) {
                 contentHeightSpec = MeasureSpec.makeMeasureSpec(lp.height, MeasureSpec.EXACTLY);
@@ -135,6 +157,14 @@ public class DrawerLayoutContainer extends FrameLayout {
             }
             child.measure(contentWidthSpec, contentHeightSpec);
         }
+    }
+
+    @Override
+    protected boolean drawChild(@NonNull Canvas canvas, View child, long drawingTime) {
+        if (inu_drawer != null) {
+            return inu_drawer.drawChild(canvas, child, drawingTime);
+        }
+        return super.drawChild(canvas, child, drawingTime);
     }
 
     @Override

@@ -23,6 +23,7 @@ import android.graphics.PorterDuffXfermode;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextUtils;
@@ -73,6 +74,7 @@ import org.telegram.ui.TopicCreateFragment;
 import java.util.ArrayList;
 import java.util.HashSet;
 
+import desu.inugram.helpers.theme.NonIslandHelper;
 import me.vkryl.android.animator.BoolAnimator;
 import me.vkryl.android.animator.FactorAnimator;
 import me.vkryl.core.BitwiseUtils;
@@ -81,8 +83,8 @@ import me.vkryl.core.BitwiseUtils;
 public class TopicsTabsView extends FrameLayout implements NotificationCenter.NotificationCenterDelegate, FactorAnimator.Target, Theme.Colorable {
     public static final int ANIMATOR_ID_TOPICS_VISIBILITY = 0;
 
-    public static final int TOP_TABS_HEIGHT = 36;
-    public static final int SIDE_TABS_WIDTH = 64;
+    public static int TOP_TABS_HEIGHT = 36;
+    public static int SIDE_TABS_WIDTH = 64;
 
     private final BoolAnimator animatorTopicsVisibility = new BoolAnimator(ANIMATOR_ID_TOPICS_VISIBILITY,
         this, CubicBezierInterpolator.EASE_OUT_QUINT, 380L, true);
@@ -134,11 +136,12 @@ public class TopicsTabsView extends FrameLayout implements NotificationCenter.No
         setClipToPadding(true);
         setWillNotDraw(false);
 
+        final int m = NonIslandHelper.chatElements() ? 0 : 7;
         topTabsContainer = new FrameLayout(context);
-        addView(topTabsContainer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, TOP_TABS_HEIGHT, Gravity.TOP | Gravity.FILL_HORIZONTAL, 7, 7, 7, 7));
+        addView(topTabsContainer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, TOP_TABS_HEIGHT, Gravity.TOP | Gravity.FILL_HORIZONTAL, m, m, m, m));
 
         sideTabsContainer = new FrameLayout(context);
-        addView(sideTabsContainer, LayoutHelper.createFrame(64, LayoutHelper.MATCH_PARENT, Gravity.LEFT | Gravity.FILL_VERTICAL, 7, 7, 7, 7));
+        addView(sideTabsContainer, LayoutHelper.createFrame(64, LayoutHelper.MATCH_PARENT, Gravity.LEFT | Gravity.FILL_VERTICAL, m, m, m, m));
 
         topTabs = new UniversalRecyclerView(context, currentAccount, 0, this::fillHorizontalTabs, this::onTabClick, this::onTabLongClick, resourcesProvider) {
             private final GradientClip clip = new GradientClip();
@@ -146,12 +149,18 @@ public class TopicsTabsView extends FrameLayout implements NotificationCenter.No
             private final AnimatedFloat animatedClipR = new AnimatedFloat(this, 320, CubicBezierInterpolator.EASE_OUT_QUINT);
             private final RectF lineRect = new RectF();
             private final Paint linePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final GradientDrawable lineDrawable = new GradientDrawable();
             private final AnimatedFloat animateTab = new AnimatedFloat(this, 420, CubicBezierInterpolator.EASE_OUT_QUINT);
+            {
+                if (NonIslandHelper.chatElements()) {
+                    NonIslandHelper.applyMd3TabsStyle(lineDrawable, this, Theme.getColor(Theme.key_profile_tabSelector, resourcesProvider));
+                }
+            }
             @Override
             protected void dispatchDraw(Canvas canvas) {
                 final float clipAlphaL = animatedClipL.set(canScrollHorizontally(-1));
                 final float clipAlphaR = animatedClipR.set(canScrollHorizontally(1));
-                final boolean needClip = clipAlphaL > 0 || clipAlphaR > 0;
+                final boolean needClip = (clipAlphaL > 0 || clipAlphaR > 0) && !NonIslandHelper.chatElements();
                 if (needClip) {
                     canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), 0xFF, Canvas.ALL_SAVE_FLAG);
                 }
@@ -179,21 +188,36 @@ public class TopicsTabsView extends FrameLayout implements NotificationCenter.No
                     }
                 }
                 if (selectedTab != null) {
-                    lineRect.set(
-                        selectedTab.getX() + dp(1),
-                        selectedTab.getY() + dp(4),
-                        selectedTab.getX() + selectedTab.getWidth() - dp(1),
-                        selectedTab.getY() + getHeight() - dp(4));
+                    final boolean md3 = NonIslandHelper.chatElements();
+                    if (md3) {
+                        lineRect.set(selectedTab.getX(), 0, selectedTab.getX() + selectedTab.getWidth(), getHeight());
+                    } else {
+                        lineRect.set(
+                            selectedTab.getX() + dp(1),
+                            selectedTab.getY() + dp(4),
+                            selectedTab.getX() + selectedTab.getWidth() - dp(1),
+                            selectedTab.getY() + getHeight() - dp(4));
+                    }
                     if (fromSelectedTab != null) {
-                        AndroidUtilities.rectTmp.set(
-                            fromSelectedTab.getX() + dp(1),
-                            fromSelectedTab.getY() + dp(4),
-                            fromSelectedTab.getX() + fromSelectedTab.getWidth() - dp(1),
-                            fromSelectedTab.getY() + getHeight() - dp(4));
+                        if (md3) {
+                            AndroidUtilities.rectTmp.set(fromSelectedTab.getX(), 0, fromSelectedTab.getX() + fromSelectedTab.getWidth(), getHeight());
+                        } else {
+                            AndroidUtilities.rectTmp.set(
+                                fromSelectedTab.getX() + dp(1),
+                                fromSelectedTab.getY() + dp(4),
+                                fromSelectedTab.getX() + fromSelectedTab.getWidth() - dp(1),
+                                fromSelectedTab.getY() + getHeight() - dp(4));
+                        }
                         lerp(AndroidUtilities.rectTmp, lineRect, animateTab.set(1.0f), lineRect);
                     }
-                    linePaint.setColor(ColorUtils.setAlphaComponent(Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider), 31));
-                    canvas.drawRoundRect(lineRect, dp(14), dp(14), linePaint);
+                    if (md3) {
+                        lineDrawable.setColor(Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider));
+                        NonIslandHelper.setMd3TabIndicatorBounds(lineDrawable, lineRect.left, lineRect.width(), getHeight(), 0f);
+                        lineDrawable.draw(canvas);
+                    } else {
+                        linePaint.setColor(ColorUtils.setAlphaComponent(Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider), 31));
+                        canvas.drawRoundRect(lineRect, dp(14), dp(14), linePaint);
+                    }
                 }
                 if (needClip) {
                     canvas.save();
@@ -250,7 +274,7 @@ public class TopicsTabsView extends FrameLayout implements NotificationCenter.No
 
             @Override
             public Integer getSelectorColor(int position) {
-                return 0;
+                return NonIslandHelper.chatElements() ? Theme.getColor(Theme.key_profile_tabSelector, resourcesProvider) : 0;
             }
         };
         topTabs.listenReorder(this::whenReordered);
@@ -503,7 +527,7 @@ public class TopicsTabsView extends FrameLayout implements NotificationCenter.No
             sideMenuBackgroundDrawable.setBounds(
                     (int) (sideTabsContainer.getTranslationX()),
                     (int) sideMenuBackgroundMarginTop,
-                    (int) (sideTabsContainer.getTranslationX() + dp(7 + 7 + 64)),
+                    (int) (sideTabsContainer.getTranslationX() + dp(NonIslandHelper.chatElements() ? SIDE_TABS_WIDTH : (7 + 7 + 64))),
                     (int) (getMeasuredHeight() - sideMenuBackgroundMarginBottom));
             sideMenuBackgroundDrawable.draw(canvas);
         }
@@ -511,7 +535,7 @@ public class TopicsTabsView extends FrameLayout implements NotificationCenter.No
             topMenuBackgroundDrawable.setAlpha((int) (255 * topTabsContainer.getAlpha()));
             topMenuBackgroundDrawable.setBounds(
                     0, (int) topTabsContainer.getTranslationY(),
-                    getMeasuredWidth(), (int) (topTabsContainer.getTranslationY() + dp(TOP_TABS_HEIGHT + 7 + 7)));
+                    getMeasuredWidth(), (int) (topTabsContainer.getTranslationY() + dp(NonIslandHelper.chatElements() ? TOP_TABS_HEIGHT : (TOP_TABS_HEIGHT + 7 + 7))));
             topMenuBackgroundDrawable.draw(canvas);
         }
 
@@ -543,14 +567,14 @@ public class TopicsTabsView extends FrameLayout implements NotificationCenter.No
 
     public void setSideMenuBackgroundDrawable(BlurredBackgroundDrawable sideMenuBackgroundDrawable) {
         this.sideMenuBackgroundDrawable = sideMenuBackgroundDrawable;
-        this.sideMenuBackgroundDrawable.setRadius(dp(16));
-        this.sideMenuBackgroundDrawable.setPadding(dp(7));
+        this.sideMenuBackgroundDrawable.setRadius(NonIslandHelper.chatElements() ? 0 : dp(16));
+        this.sideMenuBackgroundDrawable.setPadding(NonIslandHelper.chatElements() ? 0 : dp(7));
     }
 
     public void setTopMenuBackgroundDrawable(BlurredBackgroundDrawable sideMenuBackgroundDrawable) {
         this.topMenuBackgroundDrawable = sideMenuBackgroundDrawable;
-        this.topMenuBackgroundDrawable.setRadius(dp(18));
-        this.topMenuBackgroundDrawable.setPadding(dp(7));
+        this.topMenuBackgroundDrawable.setRadius(NonIslandHelper.chatElements() ? 0 : dp(18));
+        this.topMenuBackgroundDrawable.setPadding(NonIslandHelper.chatElements() ? 0 : dp(7));
     }
 
 
@@ -654,9 +678,9 @@ public class TopicsTabsView extends FrameLayout implements NotificationCenter.No
         topTabsContainer.setAlpha(lerp(1.0f, 0f, sidemenuT));
         topTabsContainer.setVisibility(((1f - sidemenuT) * animatorTopicsVisibility.getFloatValue() * (1f - animatorTabsHidden.getFloatValue())) > 0 ? View.VISIBLE : View.GONE);
         if (topicBottom) {
-            topTabsContainer.setTranslationY(getMeasuredHeight() - dp(TOP_TABS_HEIGHT + 7 + 7) - sideMenuBackgroundMarginBottom + lerp(dp(TOP_TABS_HEIGHT + 7), 0, getTabsVisibility(Position.BOTTOM)));
+            topTabsContainer.setTranslationY(getMeasuredHeight() - dp(TOP_TABS_HEIGHT + (NonIslandHelper.chatElements() ? 0 : (7 + 7))) - sideMenuBackgroundMarginBottom + lerp(dp(TOP_TABS_HEIGHT + (NonIslandHelper.chatElements() ? 0 : 7)), 0, getTabsVisibility(Position.BOTTOM)));
         } else {
-            topTabsContainer.setTranslationY(sideMenuBackgroundMarginTop + lerp(-dp(TOP_TABS_HEIGHT + 7), 0, getTabsVisibility(Position.TOP)));
+            topTabsContainer.setTranslationY(sideMenuBackgroundMarginTop + lerp(-dp(TOP_TABS_HEIGHT + (NonIslandHelper.chatElements() ? 0 : 7)), 0, getTabsVisibility(Position.TOP)));
         }
     }
 
@@ -936,11 +960,11 @@ public class TopicsTabsView extends FrameLayout implements NotificationCenter.No
                         options.dismiss();
                         final TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(topicId);
                         if (user != null) {
-                            AlertsCreator.createClearDaysDialogAlert(fragment, -1, user, currentChat, true, revoke -> {
+                            AlertsCreator.createClearDaysDialogAlert(fragment, -1, user, currentChat, true, revoke -> desu.inugram.helpers.security.BiometricHelper.gate(fragment.getParentActivity(), desu.inugram.InuConfig.BIOMETRIC_CONFIRM_DELETE_CHAT.getValue(), () -> {
                                 if (fragment instanceof ChatActivity) {
                                     ((ChatActivity) fragment).performHistoryClear(topicId, false, true);
                                 }
-                            }, fragment.getResourceProvider());
+                            }), fragment.getResourceProvider());
                         }
                     }
                 );
@@ -1485,7 +1509,7 @@ public class TopicsTabsView extends FrameLayout implements NotificationCenter.No
             setCounter(
                 MessagesController.getInstance(currentAccount).isDialogMuted(dialogId, topic.id),
                 topic.unread_count,
-                topic.unread_mentions_count > 0,
+                desu.inugram.helpers.security.GhostHelper.effectiveMentions(topic) > 0,
                 topic.unread_reactions_count > 0,
                 animated
             );

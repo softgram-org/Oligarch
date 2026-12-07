@@ -157,5 +157,6 @@ public class RichBlockChrome {
     public RichBlockChrome() {
         markerPaint.setTextSize(dp(16));
         markerPaint.setTextAlign(Paint.Align.CENTER);
+        desu.inugram.helpers.font.FontHelper.applyDefaultFont(markerPaint);
     }
 }

@@ -2,7 +2,7 @@ package org.telegram.ui;
 
 import android.graphics.Canvas;
 import android.text.TextUtils;
-import android.view.HapticFeedbackConstants;
+import desu.inugram.helpers.vibration.HapticFeedbackConstants;
 import android.view.View;
 import android.widget.FrameLayout;
 

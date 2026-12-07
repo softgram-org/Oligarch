@@ -131,6 +131,7 @@ public class BirthdayController {
     }
 
     public boolean contains() {
+        if (desu.inugram.InuConfig.HIDE_SUGGESTION_BIRTHDAY_CONTACTS.getValue()) return false;
         final BirthdayState state = getState();
         return state != null && !state.isTodayEmpty();
     }

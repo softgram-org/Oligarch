@@ -106,6 +106,7 @@ import org.telegram.ui.Stars.StarsIntroActivity;
 import org.telegram.ui.Stories.StoriesController;
 import org.telegram.ui.Wallet.GramWallet;
 import org.telegram.ui.Wallet.CurrenciesController;
+import org.telegram.ui.iv.RichTextStyle;
 import org.telegram.ui.community.CommunityUtils;
 import org.telegram.ui.web.BotWebViewContainer;
 import org.telegram.utils.code.highlight.CodeHighlighting;
@@ -263,6 +264,7 @@ public class MessageObject {
     public StringBuilder botButtonsLayout;
     public boolean isRestrictedMessage;
     public long loadedFileSize;
+    public int inu_conversionPercent = -1;
     public boolean forceExpired;
     public long actionDeleteGroupEventId = -1;
     public HashSet<Integer> expandedQuotes;
@@ -349,6 +351,8 @@ public class MessageObject {
     public TLRPC.TL_channelAdminLogEvent currentEvent;
 
     public boolean forceUpdate;
+    public boolean inu_spoiled;
+    public TLRPC.TL_textWithEntities inu_rewrite;
 
     public SendAnimationData sendAnimationData;
 
@@ -652,11 +656,20 @@ public class MessageObject {
     }
 
     public boolean hasMediaSpoilers() {
-        return !isRepostPreview && (messageOwner.media != null && messageOwner.media.spoiler || needDrawBluredPreview()) || isHiddenSensitive();
+        // InuConfig.SHOW_SPOILERS_DIRECTLY also covers media spoilers (photos, videos, round
+        // videos) everywhere hasMediaSpoilers() is checked -- channels included, since
+        // ChatMessageCell uses this single choke point for all of them. Sensitive-content
+        // blurring is intentionally left alone; this toggle is a convenience skip, not a content
+        // policy bypass.
+        if (desu.inugram.InuConfig.SHOW_SPOILERS_DIRECTLY.getValue()) {
+            return isHiddenSensitive();
+        }
+        return !isRepostPreview && (messageOwner.media != null && messageOwner.media.spoiler || needDrawBluredPreview() || desu.inugram.helpers.chat.BlockedMessagesHelper.shouldSpoil(this)) || isHiddenSensitive();
     }
 
     public Boolean isSensitiveCached;
     public boolean isSensitive() {
+        if (desu.inugram.InuConfig.DISABLE_SENSITIVE.getValue()) return false;
         if (isSensitiveCached != null) return isSensitiveCached;
         if (messageOwner == null) return false;
         if (!canBeSensitive()) return false;
@@ -773,11 +786,34 @@ public class MessageObject {
         return null;
     }
 
+    private static boolean inu_reactionsEqual(TLRPC.TL_messageReactions a, TLRPC.TL_messageReactions b) {
+        if (a == null || b == null) {
+            return a == b;
+        }
+        if (a.results.size() != b.results.size() || hasUnreadReactions(a) != hasUnreadReactions(b)) {
+            return false;
+        }
+        for (int i = 0; i < a.results.size(); i++) {
+            TLRPC.ReactionCount reactionA = a.results.get(i);
+            TLRPC.ReactionCount reactionB = b.results.get(i);
+            if (reactionA.count != reactionB.count || reactionA.chosen != reactionB.chosen || !ReactionsLayoutInBubble.equalsTLReaction(reactionA.reaction, reactionB.reaction)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     public void copyStableParams(MessageObject old) {
         stableId = old.stableId;
         messageOwner.premiumEffectWasPlayed = old.messageOwner.premiumEffectWasPlayed;
         forcePlayEffect = old.forcePlayEffect;
         wasJustSent = old.wasJustSent;
+        reactionsLastCheckTime = old.reactionsLastCheckTime;
+        MessagesController.getInstance(currentAccount).inu_keepReadReactions(getDialogId(), getId(), messageOwner.reactions);
+        reactionsChanged |=!inu_reactionsEqual(old.messageOwner.reactions, messageOwner.reactions);
+        if (!inu_reactionsEqual(old.messageOwner.reactions, messageOwner.reactions) && desu.inugram.helpers.chat.ReactionDebugHelper.isEnabled()) {
+            FileLog.d("InuRx copy stable did=" + getDialogId() + " mid=" + getId() + " reactionsChanged=" + reactionsChanged + " old=" + desu.inugram.helpers.chat.ReactionDebugHelper.describe(old.messageOwner.reactions) + " new=" + desu.inugram.helpers.chat.ReactionDebugHelper.describe(messageOwner.reactions));
+        }
         if (messageOwner.reactions != null && messageOwner.reactions.results != null && !messageOwner.reactions.results.isEmpty() && old.messageOwner.reactions != null && old.messageOwner.reactions.results != null) {
             for (int i = 0; i < messageOwner.reactions.results.size(); i++) {
                 TLRPC.ReactionCount reactionCount = messageOwner.reactions.results.get(i);
@@ -790,6 +826,10 @@ public class MessageObject {
             }
         }
         isSpoilersRevealed = old.isSpoilersRevealed;
+        isMediaSpoilersRevealed = old.isMediaSpoilersRevealed;
+        expandedQuotes = old.expandedQuotes;
+        expandedExplanation = old.expandedExplanation;
+        factCheckExpanded = old.factCheckExpanded;
         messageOwner.replyStory = old.messageOwner.replyStory;
         if (messageOwner.media != null && old.messageOwner.media != null) {
             messageOwner.media.storyItem = old.messageOwner.media.storyItem;
@@ -1359,6 +1399,7 @@ public class MessageObject {
         }
 
         private int maxSizeWidth = 800;
+        public int inu_wideKey;
 
         public final TransitionParams transitionParams = new TransitionParams();
 
@@ -1401,6 +1442,7 @@ public class MessageObject {
 
             maxSizeWidth = 800;
             int firstSpanAdditionalSize = 200;
+            inu_wideKey = desu.inugram.helpers.chat.WidePostLayout.groupKey(this);
 
             int count = messages.size();
             if (count == 1) {
@@ -1509,6 +1551,10 @@ public class MessageObject {
             if (needShare) {
                 maxSizeWidth -= 50;
                 firstSpanAdditionalSize += 50;
+            }
+            if (inu_wideKey != 0) {
+                maxSizeWidth = desu.inugram.helpers.chat.WidePostLayout.groupSpan(messages.get(0).inu_wideLeadingInset());
+                firstSpanAdditionalSize = 1000 - maxSizeWidth;
             }
 
             int minHeight = dp(120);
@@ -2077,6 +2123,8 @@ public class MessageObject {
 
         currentAccount = accountNum;
         messageOwner = message;
+        desu.inugram.helpers.chat.LocalEditHelper.apply(this);
+        desu.inugram.helpers.chat.LocalReactionsHelper.apply(accountNum, message);
         replyMessageObject = replyToMessage;
         eventId = eid;
         wasUnread = !messageOwner.out && messageOwner.unread;
@@ -3088,6 +3136,9 @@ public class MessageObject {
                 message.media.webpage.display_url = "";
                 message.media.webpage.url = "";
             }
+            if (desu.inugram.helpers.AdminLogHelper.applyEditDiff(message, oldMessage, newMessage)) {
+                webPageDescriptionEntities = null;
+            }
         } else if (event.action instanceof TLRPC.TL_channelAdminLogEventActionChangeEmojiStickerSet) {
             TLRPC.InputStickerSet newPack = ((TLRPC.TL_channelAdminLogEventActionChangeEmojiStickerSet) event.action).new_stickerset;
             TLRPC.InputStickerSet oldPack = ((TLRPC.TL_channelAdminLogEventActionChangeEmojiStickerSet) event.action).new_stickerset;
@@ -3667,6 +3718,7 @@ public class MessageObject {
                 messageObject.linkDescription = null;
                 messageObject.generateLinkDescription();
             }
+            desu.inugram.helpers.AdminLogHelper.injectBubbles(currentAccount, event, messageObjects, chat, mid, addToEnd);
         }
         if (event.action instanceof TLRPC.TL_channelAdminLogEventActionDeleteMessage) {
             return;
@@ -3828,7 +3880,7 @@ public class MessageObject {
     public boolean updateTranslation(boolean force) {
         boolean replyUpdated = replyMessageObject != null && replyMessageObject != this && replyMessageObject.updateTranslation(force);
         TranslateController translateController = MessagesController.getInstance(currentAccount).getTranslateController();
-        final TLRPC.TL_textWithEntities translatedText = messageOwner != null ? (messageOwner.voiceTranscriptionOpen ? messageOwner.translatedVoiceTranscription : messageOwner.translatedText) : null;
+        final TLRPC.TL_textWithEntities translatedText = messageOwner != null ? (messageOwner.voiceTranscriptionOpen ? messageOwner.translatedVoiceTranscription : desu.inugram.helpers.translate.TranslateHelper.viewTranslatedText(this, messageOwner.translatedText)) : null;
         final TLRPC.TL_textWithEntities summarizedText = messageOwner != null && messageOwner.summarizedOpen ? messageOwner.summaryText : null;
         final TLRPC.TL_textWithEntities summarizeTranslatedText = messageOwner != null && messageOwner.summarizedOpen ? messageOwner.translatedSummaryText : null;
         if (
@@ -3864,6 +3916,7 @@ public class MessageObject {
             generateCaption();
             return replyUpdated || true;
         } else if (
+            desu.inugram.helpers.translate.TranslateHelper.isManualTranslated(this) && messageOwner != null && (translatedText != null || messageOwner.translatedPoll != null || messageOwner.translatedRichMessage != null) ||
             messageOwner != null &&
             TranslateController.isTranslatable(this) &&
             translateController.isTranslatingDialog(getDialogId()) &&
@@ -3889,7 +3942,7 @@ public class MessageObject {
             if (type == TYPE_ARTICLE) {
                 generateLayout(null);
             } else {
-                applyNewText(messageOwner.message);
+                applyNewText(inu_rewrite != null ? inu_rewrite.text : messageOwner.message);
                 generateCaption();
             }
             return replyUpdated || true;
@@ -3948,7 +4001,8 @@ public class MessageObject {
     public void applyNewText() {
         translated = false;
         summarized = false;
-        applyNewText(messageOwner.message);
+        inu_rewrite = desu.inugram.helpers.chat.TextCleanerHelper.getRewrite(this);
+        applyNewText(inu_rewrite != null ? inu_rewrite.text : messageOwner.message);
     }
 
     public void applyNewText(CharSequence text) {
@@ -4018,6 +4072,16 @@ public class MessageObject {
             return false;
         }
         return !(replyMessageObject == null || replyMessageObject.messageOwner instanceof TLRPC.TL_messageEmpty || replyMessageObject.messageOwner.action instanceof TLRPC.TL_messageActionHistoryClear || replyMessageObject.messageOwner.action instanceof TLRPC.TL_messageActionTopicCreate);
+    }
+
+    public boolean inu_isReplyToDeletedMessage() {
+        if (messageOwner == null || messageOwner.reply_to == null || messageOwner.reply_to.reply_to_msg_id == 0) {
+            return false;
+        }
+        if (messageOwner.reply_to.forum_topic && messageOwner.reply_to.reply_to_msg_id == messageOwner.reply_to.reply_to_top_id) {
+            return false;
+        }
+        return replyMessageObject != null && replyMessageObject.messageOwner instanceof TLRPC.TL_messageEmpty;
     }
 
     @Deprecated
@@ -4176,6 +4240,11 @@ public class MessageObject {
         }
         message.reactions = reactions;
         message.flags |= 1048576;
+    }
+
+    public static void updateReactions(int account, TLRPC.Message message, TLRPC.TL_messageReactions reactions) {
+        updateReactions(message, reactions);
+        desu.inugram.helpers.chat.LocalReactionsHelper.apply(account, message);
     }
 
     public boolean hasReactions() {
@@ -4807,6 +4876,7 @@ public class MessageObject {
     }
 
     private void updateMessageText(AbstractMap<Long, TLRPC.User> users, AbstractMap<Long, TLRPC.Chat> chats, LongSparseArray<TLRPC.User> sUsers, LongSparseArray<TLRPC.Chat> sChats) {
+        inu_rewrite = desu.inugram.helpers.chat.TextCleanerHelper.getRewrite(this);
         TLRPC.User fromUser = null;
         TLRPC.Chat fromChat = null;
         if (messageOwner.from_id instanceof TLRPC.TL_peerUser) {
@@ -6339,16 +6409,15 @@ public class MessageObject {
             } else {
                 if (messageOwner.message != null) {
                     try {
-                        if (messageOwner.message.length() > 200) {
-                            messageText = AndroidUtilities.BAD_CHARS_MESSAGE_LONG_PATTERN.matcher(messageOwner.message).replaceAll("\u200C");
-                        } else {
-                            messageText = AndroidUtilities.BAD_CHARS_MESSAGE_PATTERN.matcher(messageOwner.message).replaceAll("\u200C");
-                        }
+                        messageText = desu.inugram.helpers.chat.ChatHelper.sanitizeMessageText(messageOwner.message);
                     } catch (Throwable e) {
                         messageText = messageOwner.message;
                     }
                 } else {
                     messageText = messageOwner.message;
+                }
+                if (inu_rewrite != null) {
+                    messageText = inu_rewrite.text;
                 }
             }
         }
@@ -6666,6 +6735,15 @@ public class MessageObject {
                     return out;
                 }
             }
+        } else if (text instanceof TL_iv.textCustomEmoji) {
+            final TL_iv.textCustomEmoji customEmoji = (TL_iv.textCustomEmoji) text;
+            out.append(TextUtils.isEmpty(customEmoji.alt) ? "😀" : customEmoji.alt);
+            out.setSpan(new AnimatedEmojiSpan(customEmoji.document_id, null), start, out.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        } else if (text instanceof TL_iv.textDiff) {
+            final TL_iv.textDiff diff = (TL_iv.textDiff) text;
+            formatRichText(RichTextStyle.isEmpty(diff.text) ? diff.old_text : diff.text, isOut, photoViewer, maxLength, out, flags);
+        } else if (text.text != null) {
+            formatRichText(text.text, isOut, photoViewer, maxLength, out, flags);
         }
         if (out.length() > start && flags != 0) {
             final TextStyleSpan.TextStyleRun run = new TextStyleSpan.TextStyleRun();
@@ -6873,7 +6951,7 @@ public class MessageObject {
         if (messageOwner == null || messageOwner.entities == null)
             return false;
         for (int i = 0; i < messageOwner.entities.size(); ++i)
-            if (!(messageOwner.entities.get(i) instanceof TLRPC.TL_messageEntityCustomEmoji))
+            if (!(messageOwner.entities.get(i) instanceof TLRPC.TL_messageEntityCustomEmoji) && !desu.inugram.helpers.chat.LocalCustomEmojiHelper.isLocalCustomEmoji(messageOwner.entities.get(i)))
                 return true;
         return false;
     }
@@ -6914,7 +6992,7 @@ public class MessageObject {
                 }
             } else if (hasExtendedMediaPreview()) {
                 type = TYPE_EXTENDED_MEDIA_PREVIEW;
-            } else if (getMedia(messageOwner).ttl_seconds != 0 && (getMedia(messageOwner).photo instanceof TLRPC.TL_photoEmpty || getDocumentFast() instanceof TLRPC.TL_documentEmpty || getMedia(messageOwner) instanceof TLRPC.TL_messageMediaDocument && getDocumentFast() == null || forceExpired)) {
+            } else if (getMedia(messageOwner).ttl_seconds != 0 && !desu.inugram.helpers.security.SelfDestructHelper.shouldPreserveMedia(getDialogId()) && (getMedia(messageOwner).photo instanceof TLRPC.TL_photoEmpty || getDocumentFast() instanceof TLRPC.TL_documentEmpty || getMedia(messageOwner) instanceof TLRPC.TL_messageMediaDocument && getDocument() == null || forceExpired)) {
                 contentType = 1;
                 type = TYPE_DATE;
             } else if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaGiveaway) {
@@ -7083,7 +7161,7 @@ public class MessageObject {
             // A rich message fills its max width, so any change of it must regenerate the layout
             // (e.g. a Fold's inner tablet chat pane is only ~18dp wider than its cover screen).
             final int tolerance = type == TYPE_ARTICLE ? 0 : dp(52);
-            if (Math.abs(generatedWithMinSize - newMinSize) > tolerance || generatedWithDensity != AndroidUtilities.density || generatedWithFontSize != newFontSize || generatedWithCompactMode != isCompactMode()) {
+            if (Math.abs(generatedWithMinSize - newMinSize) > tolerance || generatedWithDensity != AndroidUtilities.density || generatedWithFontSize != newFontSize || generatedWithCompactMode != isCompactMode() || inu_wideLayoutKey != desu.inugram.helpers.chat.WidePostLayout.layoutKey(this)) {
                 layoutCreated = false;
             }
         }
@@ -7181,7 +7259,7 @@ public class MessageObject {
     public static boolean canPreviewDocument(TLRPC.Document document) {
         if (document != null && document.mime_type != null) {
             String mime = document.mime_type;
-            if (isDocumentHasThumb(document) && (mime.equalsIgnoreCase("image/png") || mime.equalsIgnoreCase("image/jpg") || mime.equalsIgnoreCase("image/jpeg")) || (Build.VERSION.SDK_INT >= 26 && (mime.equalsIgnoreCase("image/heic")))) {
+            if (isDocumentHasThumb(document) && (mime.equalsIgnoreCase("image/png") || mime.equalsIgnoreCase("image/jpg") || mime.equalsIgnoreCase("image/jpeg") || mime.equalsIgnoreCase("image/webp")) || (Build.VERSION.SDK_INT >= 26 && (mime.equalsIgnoreCase("image/heic")))) {
                 for (int a = 0; a < document.attributes.size(); a++) {
                     TLRPC.DocumentAttribute attribute = document.attributes.get(a);
                     if (attribute instanceof TLRPC.TL_documentAttributeImageSize) {
@@ -7764,7 +7842,7 @@ public class MessageObject {
         }
         if (linkDescription == null) {
             if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaWebPage && getMedia(messageOwner).webpage instanceof TLRPC.TL_webPage && getMedia(messageOwner).webpage.description != null) {
-                linkDescription = Spannable.Factory.getInstance().newSpannable(getMedia(messageOwner).webpage.description);
+                linkDescription = Spannable.Factory.getInstance().newSpannable(desu.inugram.helpers.translate.TranslateHelper.viewWebPage(this, (TLRPC.TL_webPage) getMedia(messageOwner).webpage).description);
                 String siteName = getMedia(messageOwner).webpage.site_name;
                 if (siteName != null) {
                     siteName = siteName.toLowerCase();
@@ -7799,6 +7877,7 @@ public class MessageObject {
                 }
                 addUrlsByPattern(isOutOwner(), linkDescription, false, hashtagsType, 0, false);
             }
+            desu.inugram.helpers.chat.CurrencyLens.apply(this, linkDescription, false);
         }
     }
 
@@ -7894,6 +7973,11 @@ public class MessageObject {
         captionLinksHidden = hideLinks;
         String text = messageOwner.message;
         ArrayList<TLRPC.MessageEntity> entities = messageOwner.entities;
+        inu_rewrite = desu.inugram.helpers.chat.TextCleanerHelper.getRewrite(this);
+        if (inu_rewrite != null) {
+            text = inu_rewrite.text;
+            entities = inu_rewrite.entities;
+        }
         boolean forceManualEntities = false;
         if (type == TYPE_STORY) {
             if (messageOwner.media != null && messageOwner.media.storyItem != null) {
@@ -7920,14 +8004,15 @@ public class MessageObject {
         } else if (messageOwner.translatedText != null && translated) {
             captionSummarized = false;
             captionTranslated = true;
-            text = messageOwner.translatedText.text;
-            entities = messageOwner.translatedText.entities;
+            TLRPC.TL_textWithEntities inu_tt = desu.inugram.helpers.translate.TranslateHelper.viewTranslatedText(this, messageOwner.translatedText);
+            text = inu_tt.text;
+            entities = inu_tt.entities;
         } else {
             captionSummarized = false;
             captionTranslated = false;
         }
         if (!isMediaEmpty() && !(getMedia(messageOwner) instanceof TLRPC.TL_messageMediaGame) && !TextUtils.isEmpty(text)) {
-            caption = Emoji.replaceEmoji(text, Theme.chat_msgTextPaint.getFontMetricsInt(), false);
+            caption = Emoji.replaceEmoji(desu.inugram.helpers.chat.ChatHelper.sanitizeMessageText(text), Theme.chat_msgTextPaint.getFontMetricsInt(), false);
             caption = replaceAnimatedEmoji(caption, entities, Theme.chat_msgTextPaint.getFontMetricsInt(), false);
 
             boolean hasEntities;
@@ -8212,6 +8297,14 @@ public class MessageObject {
     }
 
     public boolean addEntitiesToText(CharSequence text, boolean photoViewer, boolean useManualParse) {
+        final boolean inu_hasLinks = inu_addEntitiesToText(text, photoViewer, useManualParse);
+        if (photoViewer || text == null || isRestrictedMessage || getMedia(messageOwner) instanceof TLRPC.TL_messageMediaUnsupported) {
+            return inu_hasLinks;
+        }
+        return desu.inugram.helpers.chat.CurrencyLens.apply(this, text, inu_hasLinks);
+    }
+
+    private boolean inu_addEntitiesToText(CharSequence text, boolean photoViewer, boolean useManualParse) {
         if (text == null) {
             return false;
         }
@@ -8223,7 +8316,7 @@ public class MessageObject {
             entities.add(entityItalic);
             return addEntitiesToText(text, entities, isOutOwner(), true, photoViewer, useManualParse);
         } else {
-            return addEntitiesToText(text, getEntities(), isOutOwner(), true, photoViewer, useManualParse);
+            return addEntitiesToText(text, desu.inugram.helpers.chat.BlockedMessagesHelper.checkBlockedEntities(this, getEntities()), isOutOwner(), true, photoViewer, useManualParse);
         }
     }
 
@@ -8272,8 +8365,12 @@ public class MessageObject {
             if (messageOwner.voiceTranscriptionOpen) {
                 return messageOwner.translatedVoiceTranscription != null ? messageOwner.translatedVoiceTranscription.entities : null;
             } else {
-                return messageOwner.translatedText != null ? messageOwner.translatedText.entities : null;
+                TLRPC.TL_textWithEntities inu_tt = desu.inugram.helpers.translate.TranslateHelper.viewTranslatedText(this, messageOwner.translatedText);
+                return inu_tt != null ? inu_tt.entities : null;
             }
+        }
+        if (inu_rewrite != null) {
+            return inu_rewrite.entities;
         }
         return messageOwner.entities;
     }
@@ -8303,8 +8400,9 @@ public class MessageObject {
         for (int i = 0; i < entities.size(); ++i) {
             if (limitCount <= 0) break;
             TLRPC.MessageEntity messageEntity = entities.get(i);
-            if (messageEntity instanceof TLRPC.TL_messageEntityCustomEmoji) {
-                TLRPC.TL_messageEntityCustomEmoji entity = (TLRPC.TL_messageEntityCustomEmoji) messageEntity;
+            if (messageEntity instanceof TLRPC.TL_messageEntityCustomEmoji || desu.inugram.helpers.chat.LocalCustomEmojiHelper.isLocalCustomEmoji(messageEntity)) {
+                TLRPC.TL_messageEntityCustomEmoji entity = messageEntity instanceof TLRPC.TL_messageEntityCustomEmoji ? (TLRPC.TL_messageEntityCustomEmoji) messageEntity : desu.inugram.helpers.chat.LocalCustomEmojiHelper.parseLocalCustomEmoji(spannable, messageEntity);
+                if (entity == null) continue;
                 for (int j = 0; j < emojiSpans.length; ++j) {
                     Emoji.EmojiSpan span = emojiSpans[j];
                     if (span != null) {
@@ -8603,6 +8701,7 @@ public class MessageObject {
                 }
                 spannable.setSpan(new URLSpanNoUnderline("tel:" + tel, run), run.start, run.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             } else if (run.urlEntity instanceof TLRPC.TL_messageEntityTextUrl) {
+                if (desu.inugram.helpers.chat.LocalCustomEmojiHelper.isLocalCustomEmoji(run.urlEntity)) continue;
                 if (linksCount >= MediaDataController.MAX_LINKS_COUNT) continue;
                 linksCount++;
                 url = run.urlEntity.url;
@@ -8690,7 +8789,7 @@ public class MessageObject {
             return false;
         } else if (searchType == ChatActivity.SEARCH_PUBLIC_POSTS) {
             return true;
-        } else if (messageOwner.noforwards) {
+        } else if (desu.inugram.helpers.restrictions.RestrictedFeaturesHelper.noforwards(messageOwner)) {
             return false;
         } else if (messageOwner.fwd_from != null && !isOutOwner() && messageOwner.fwd_from.saved_from_peer != null && getDialogId() == UserConfig.getInstance(currentAccount).getClientUserId()) {
             return true;
@@ -8742,7 +8841,7 @@ public class MessageObject {
         return isEmbedVideoCached = messageOwner != null && messageOwner.media != null && messageOwner.media.webpage != null && !TextUtils.isEmpty(WebPlayerView.getYouTubeVideoId(messageOwner.media.webpage.url));
     }
 
-    private int getParentWidth() {
+    public int getParentWidth() {
         if (preview && parentWidth > 0)
             return parentWidth;
         if (AndroidUtilities.isTablet())
@@ -8823,6 +8922,7 @@ public class MessageObject {
         if (emojiOnlyCount >= 1 && totalAnimatedEmojiCount <= 100 && (emojiOnlyCount - totalAnimatedEmojiCount) < (SharedConfig.getDevicePerformanceClass() >= SharedConfig.PERFORMANCE_CLASS_HIGH ? 100 : 50) && (hasValidReplyMessageObject() || isForwarded())) {
             maxWidth = Math.min(maxWidth, (int) (generatedWithMinSize * .65f));
         }
+        if (inu_isWide()) maxWidth = desu.inugram.helpers.chat.WidePostLayout.textWidth(this);
         return maxWidth;
     }
 
@@ -8872,7 +8972,8 @@ public class MessageObject {
         if (messageOwner.send_state != MESSAGE_SEND_STATE_SENT) {
             hasEntities = false;
         } else {
-            hasEntities = !getEntities().isEmpty();
+            ArrayList<TLRPC.MessageEntity> entities = getEntities();
+            hasEntities = entities != null && !entities.isEmpty();
         }
 
         boolean useManualParse = !hasEntities && (
@@ -8999,6 +9100,7 @@ public class MessageObject {
     }
 
     public void generateLayout(TLRPC.User fromUser) {
+        inu_wideLayoutKey = desu.inugram.helpers.chat.WidePostLayout.layoutKey(this);
         if (type == TYPE_ARTICLE) {
             final int maxWidth = getMaxMessageTextWidth();
             if (richLayout == null || messageOwner != null && richLayout.needsUpdate(getDisplayRichMessage(), maxWidth)) {
@@ -9014,7 +9116,7 @@ public class MessageObject {
             return;
         }
         boolean hasUrls = applyEntities();
-        boolean noforwards = messageOwner != null && messageOwner.noforwards;
+        boolean noforwards = messageOwner != null && desu.inugram.helpers.restrictions.RestrictedFeaturesHelper.noforwards(messageOwner);
         if (!noforwards) {
             final long dialogId = getDialogId();
             noforwards = MessagesController.getInstance(currentAccount).isPeerNoForwards(dialogId);
@@ -9245,7 +9347,7 @@ public class MessageObject {
                 if (block.code && !block.quote && textLayout.getText() instanceof Spannable) {
                     SpannableString sb;
                     if (!TextUtils.isEmpty(range.language)) {
-                        sb = CodeHighlighting.getHighlighted(blockText.toString(), range.language);
+                        sb = CodeHighlighting.getHighlighted(blockText.toString(), range.language, isOutOwner());
                     } else {
                         sb = new SpannableString(blockText.toString());
                     }
@@ -9285,7 +9387,7 @@ public class MessageObject {
                 try {
                     SpannableString sb;
                     if (block.code && !block.quote) {
-                        sb = CodeHighlighting.getHighlighted(blockText.toString(), range.language);
+                        sb = CodeHighlighting.getHighlighted(blockText.toString(), range.language, isOutOwner());
                     } else {
                         sb = SpannableString.valueOf(blockText);
                     }
@@ -9517,7 +9619,7 @@ public class MessageObject {
         public TextLayoutBlocks(MessageObject messageObject, @NonNull CharSequence text, TextPaint textPaint, int width) {
             this.text = text;
             textWidth = 0;
-            boolean noforwards = messageObject != null && messageObject.messageOwner != null && messageObject.messageOwner.noforwards;
+            boolean noforwards = messageObject != null && messageObject.messageOwner != null && desu.inugram.helpers.restrictions.RestrictedFeaturesHelper.noforwards(messageObject.messageOwner);
             if (messageObject != null && !noforwards) {
                 final long dialogId = messageObject.getDialogId();
                 noforwards = MessagesController.getInstance(messageObject.currentAccount).isPeerNoForwards(dialogId);
@@ -9717,7 +9819,7 @@ public class MessageObject {
                     if (block.code && !block.quote && textLayout.getText() instanceof Spannable) {
                         SpannableString sb;
                         if (!TextUtils.isEmpty(range.language)) {
-                            sb = CodeHighlighting.getHighlighted(text.subSequence(range.start, range.end).toString(), range.language);
+                            sb = CodeHighlighting.getHighlighted(text.subSequence(range.start, range.end).toString(), range.language, messageObject != null && messageObject.isOutOwner());
                         } else {
                             sb = new SpannableString(text.subSequence(range.start, range.end));
                         }
@@ -9744,7 +9846,7 @@ public class MessageObject {
                     try {
                         SpannableString sb;
                         if (block.code && !block.quote) {
-                            sb = CodeHighlighting.getHighlighted(text.subSequence(startCharacter, endCharacter).toString(), range.language);
+                            sb = CodeHighlighting.getHighlighted(text.subSequence(startCharacter, endCharacter).toString(), range.language, messageObject != null && messageObject.isOutOwner());
                         } else {
                             sb = SpannableString.valueOf(text.subSequence(startCharacter, endCharacter));
                         }
@@ -9760,7 +9862,7 @@ public class MessageObject {
                 }
 
                 if (block.code && block.textLayout.getText() instanceof Spannable && TextUtils.isEmpty(range.language)) {
-                    CodeHighlighting.highlight((Spannable) block.textLayout.getText(), 0, block.textLayout.getText().length(), range.language, 0, null, true);
+                    CodeHighlighting.highlight((Spannable) block.textLayout.getText(), 0, block.textLayout.getText().length(), range.language, 0, null, true, messageObject != null && messageObject.isOutOwner());
                 }
 
                 textLayoutBlocks.add(block);
@@ -10361,6 +10463,7 @@ public class MessageObject {
     }
 
     public boolean needDrawBluredPreview() {
+        if (desu.inugram.helpers.security.SelfDestructHelper.shouldBypassOneTimeGate(getDialogId()) && isSecretMedia()) return false;
         if (isRepostPreview) {
             return false;
         }
@@ -10415,6 +10518,18 @@ public class MessageObject {
 
     // cached: checked while drawing, and a message doesn't change its dialog
     private byte agentBotDialog; // 0 unknown, 1 no, 2 yes
+    public byte inu_wideState;
+    public int inu_wideGeneration;
+    public int inu_wideLayoutKey;
+
+    public boolean inu_isWide() {
+        return desu.inugram.helpers.chat.WidePostLayout.isWide(this);
+    }
+
+    public int inu_wideLeadingInset() {
+        if (sideMenuEnabled) return dp(64);
+        return needDrawAvatarInternal() && !isOutOwner() && !messageOwner.isThreadMessage ? dp(52) : 0;
+    }
 
     public boolean isCompactMode() {
         if (SharedConfig.compactMode) {
@@ -11025,6 +11140,9 @@ public class MessageObject {
         if (getMedia(message) instanceof TLRPC.TL_messageMediaWebPage) {
             return isVideoDocument(getMedia(message).webpage.document);
         }
+        if (getMedia(message) instanceof TLRPC.TL_messageMediaPhoto && getMedia(message).live_photo && desu.inugram.InuConfig.DISABLE_MOTION_PHOTOS.getValue()) {
+            return false;
+        }
         return getMedia(message) != null && isVideoDocument(getMedia(message).document);
     }
 
@@ -11550,7 +11668,8 @@ public class MessageObject {
     }
 
     public boolean isDocument() {
-        return getDocumentFast() != null && !isVideo() && !isMusic() && !isVoice() && !isAnyKindOfSticker();
+        return getDocumentFast() != null && !isVideo() && !isMusic() && !isVoice() && !isAnyKindOfSticker()
+            && !(desu.inugram.InuConfig.DISABLE_MOTION_PHOTOS.getValue() && getMedia(this) != null && getMedia(this).live_photo);
     }
 
     public boolean isVoice() {
@@ -11570,6 +11689,7 @@ public class MessageObject {
     }
 
     public boolean isLivePhoto() {
+        if (desu.inugram.InuConfig.DISABLE_MOTION_PHOTOS.getValue()) return false;
         final TLRPC.MessageMedia media = getMedia(this);
         return media != null && media.live_photo;
     }
@@ -11988,9 +12108,11 @@ public class MessageObject {
     }
 
     public boolean canForwardMessage() {
+        if (isSendError()) return false;
+        if (desu.inugram.helpers.security.SelfDestructHelper.shouldBypassOneTimeGate(getDialogId()) && isSecretMedia()) return true;
         if (isQuickReply()) return false;
         if (type == TYPE_GIFT_STARS || type == TYPE_GIFT_THEME_UPDATE || type == TYPE_SUGGEST_BIRTHDAY || type == TYPE_GIFT_OFFER || type == TYPE_SHARING_OFFER || type == TYPE_COMMUNITY_CHANGED) return false;
-        return !(messageOwner instanceof TLRPC.TL_message_secret) && !needDrawBluredPreview() && !isLiveLocation() && type != MessageObject.TYPE_PHONE_CALL && !isSponsored() && !messageOwner.noforwards;
+        return !(messageOwner instanceof TLRPC.TL_message_secret) && !needDrawBluredPreview() && !isLiveLocation() && type != MessageObject.TYPE_PHONE_CALL && !isSponsored() && (!messageOwner.noforwards || desu.inugram.InuConfig.ALLOW_FORWARD_RESTRICTED.getValue());
     }
 
     public boolean canEditMedia() {
@@ -12057,7 +12179,7 @@ public class MessageObject {
         if (chat != null && (chat.left || chat.kicked) && (!chat.megagroup || !chat.has_link)) {
             return false;
         }
-        if (message == null || message.peer_id == null || message.action != null && !(message.action instanceof TLRPC.TL_messageActionEmpty) || isForwardedMessage(message) || message.via_bot_id != 0 || message.id < 0) {
+        if (message == null || message.peer_id == null || message.action != null && !(message.action instanceof TLRPC.TL_messageActionEmpty) || isForwardedMessage(message) || message.via_bot_id != 0 || message.id < 0 && !desu.inugram.helpers.chat.PendingEditHelper.canEditPendingMessage(currentAccount, message, scheduled)) {
             return false;
         }
         final TLRPC.MessageMedia media = getMedia(message);
@@ -12328,6 +12450,9 @@ public class MessageObject {
                 }
                 if (!mediaExists) {
                     mediaExists = FilePathDatabase.fileExists(file);
+                }
+                if (!mediaExists && currentPhotoObject.location != null && currentPhotoObject.location.volume_id != 0) {
+                    mediaExists = FileLoader.getInstance(currentAccount).getPathToAttach(currentPhotoObject, null, false, useFileDatabaseQueue).exists();
                 }
             }
         }
@@ -12990,7 +13115,10 @@ public class MessageObject {
         if (userSpan[a] == null) {
             userSpan[a] = new SpannableStringBuilder("u");
             ColoredImageSpan span = new ColoredImageSpan(R.drawable.mini_reply_user);
-            span.spaceScaleX = .9f;
+            // spaceScaleX only shrinks the width RESERVED in the text layout (ColoredImageSpan.getSize());
+            // draw() never applies it (only scaleX/scaleY do, and those are left at 1f here), so the icon
+            // always rendered at full size while 10% less room was reserved for it — overlapping whatever
+            // text followed. Reserve the width that's actually drawn instead of under-reserving it.
             if (a == 0) {
                 span.translate(0, AndroidUtilities.dp(1));
             }

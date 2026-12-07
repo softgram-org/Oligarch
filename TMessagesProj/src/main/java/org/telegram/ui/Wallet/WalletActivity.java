@@ -491,6 +491,10 @@ public class WalletActivity extends UniversalFragment implements NotificationCen
                 o.dismiss();
                 presentFragment(new WalletTonConnectSessionsFragment());
             })
+            .addIf(!TextUtils.isEmpty(wallet.getAddress()), R.drawable.msg_search, getString(R.string.WalletViewInExplorer), () -> {
+                o.dismiss();
+                inu_openInExplorer(getContext(), currentAccount, Uri.encode(wallet.getAddress()));
+            })
             .addGap()
             .add(R.drawable.wallet_help, LocaleController.getString(R.string.WalletWhatIsWallet), () -> {
                 o.dismiss();
@@ -3675,16 +3679,17 @@ public class WalletActivity extends UniversalFragment implements NotificationCen
         if (TextUtils.isEmpty(hash)) {
             return;
         }
+        inu_openInExplorer(context, currentAccount, "transaction/" + Uri.encode(hash));
+    }
+
+    public static void inu_openInExplorer(Context context, int currentAccount, String path) {
         String baseUrl = MessagesController.getInstance(currentAccount).config.tonBlockchainExplorerUrl.get();
         if (TextUtils.isEmpty(baseUrl)) {
             baseUrl = "https://tonviewer.com/";
         } else if (!baseUrl.endsWith("/")) {
             baseUrl += "/";
         }
-        Browser.openUrlInSystemBrowser(
-                context,
-                baseUrl + "transaction/" + Uri.encode(hash)
-        );
+        Browser.openUrlInSystemBrowser(context, baseUrl + path);
     }
 
     private static CharSequence formatTransactionAmount(long nanotons, boolean recolorIcon) {

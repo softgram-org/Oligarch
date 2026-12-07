@@ -34,10 +34,13 @@ public final class RoundVideoSession {
 
     /** Square resolution written by the video encoder. */
     public enum OutputResolution {
+        inu_P640(640),
         /** 480 x 480 output. */
         P480(480),
         /** 360 x 360 output. */
-        P360(360);
+        P360(360),
+        P720(720),
+        P512(512);
 
         private final int size;
 
@@ -417,6 +420,8 @@ public final class RoundVideoSession {
         private final FrameRate activeFrameRate;
         private final FlashType flashType;
         private final float maximumZoomRatio;
+        // entiny: нижняя граница zoom-ratio (CONTROL_ZOOM_RATIO_RANGE) — ниже 1 означает ультраширик
+        private final float minimumZoomRatio;
 
         private CameraCapabilities(
                 CameraFacing requestedFacing,
@@ -426,7 +431,8 @@ public final class RoundVideoSession {
                 FrameRate requestedFrameRate,
                 FrameRate activeFrameRate,
                 FlashType flashType,
-                float maximumZoomRatio
+                float maximumZoomRatio,
+                float minimumZoomRatio
         ) {
             this.requestedFacing = requestedFacing;
             this.activeFacing = activeFacing;
@@ -436,6 +442,7 @@ public final class RoundVideoSession {
             this.activeFrameRate = activeFrameRate;
             this.flashType = flashType;
             this.maximumZoomRatio = maximumZoomRatio;
+            this.minimumZoomRatio = minimumZoomRatio;
         }
 
         /** Returns the camera requested for the current or next segment. */
@@ -461,6 +468,9 @@ public final class RoundVideoSession {
 
         /** Returns the maximum zoom ratio exposed by the normalized zoom control. */
         public float getMaximumZoomRatio() { return maximumZoomRatio; }
+
+        /** Returns the minimum zoom ratio exposed by the zoom-ratio control. */
+        public float getMinimumZoomRatio() { return minimumZoomRatio; }
 
         /** Returns whether the configured camera supports zoom. */
         public boolean isZoomSupported() { return maximumZoomRatio > 1f; }
@@ -766,6 +776,26 @@ public final class RoundVideoSession {
         if (state != State.RECORDING || cameraSwitching) return false;
         zoomProgress = clamp(progress, 0f, 1f);
         return cameraController.setZoom(zoomProgress);
+    }
+
+    // entiny: zoom-ratio API для слайдера зуму; ratio нижче 1 потрапляє в ультраширик, якщо камера дозволяє
+
+    /** Applies an absolute zoom ratio clamped to the camera's zoom-ratio range. */
+    @MainThread
+    public boolean setZoomRatio(float ratio) {
+        requireMainThread();
+        if (state != State.RECORDING || cameraSwitching) return false;
+        return cameraController.setZoomRatio(ratio);
+    }
+
+    /** Returns the zoom ratio currently requested from the camera. */
+    public float getZoomRatio() {
+        return cameraController.getZoomRatio();
+    }
+
+    /** Returns the minimum zoom ratio exposed by the zoom-ratio control. */
+    public float getMinimumZoomRatio() {
+        return cameraController.getMinimumZoomRatio();
     }
 
     /** Enables the rear torch or requests front-camera screen flash. */
@@ -1451,7 +1481,8 @@ public final class RoundVideoSession {
                 requestedFrameRate,
                 activeFrameRate,
                 flashType,
-                maximumZoomRatio
+                maximumZoomRatio,
+                cameraController.getMinimumZoomRatio()
         ));
     }
 

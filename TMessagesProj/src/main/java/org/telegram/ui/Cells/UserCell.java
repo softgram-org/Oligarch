@@ -80,6 +80,8 @@ public class UserCell extends FrameLayout implements NotificationCenter.Notifica
     private final AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable emojiStatus;
     private ImageView closeView;
     protected Theme.ResourcesProvider resourcesProvider;
+    private ImageView inu_mutualView;
+    private boolean inu_isContactsList;
 
     protected AvatarDrawable avatarDrawable;
     private boolean storiable;
@@ -137,8 +139,13 @@ public class UserCell extends FrameLayout implements NotificationCenter.Notifica
     private final int padding;
 
     public UserCell(Context context, int padding, int checkbox, boolean admin, boolean needAddButton, Theme.ResourcesProvider resourcesProvider) {
+        this(context, padding, checkbox, admin, needAddButton, resourcesProvider, false);
+    }
+
+    public UserCell(Context context, int padding, int checkbox, boolean admin, boolean needAddButton, Theme.ResourcesProvider resourcesProvider, boolean inu_needMutualIcon) {
         super(context);
         this.resourcesProvider = resourcesProvider;
+        this.inu_isContactsList = inu_needMutualIcon;
 
         int additionalPadding;
         if (needAddButton) {
@@ -234,6 +241,18 @@ public class UserCell extends FrameLayout implements NotificationCenter.Notifica
             addView(adminTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.TOP, LocaleController.isRTL ? 23 : 0, 10, LocaleController.isRTL ? 0 : 23, 0));
         }
 
+        if (inu_needMutualIcon || desu.inugram.InuConfig.SHOW_MUTUAL_CONTACT_ICON.getValue() || desu.inugram.InuConfig.SHOW_MUTUAL_CONTACT_IN_CHATS.getValue()) {
+            inu_mutualView = new ImageView(context);
+            inu_mutualView.setImageResource(R.drawable.ic_mutual_contact);
+            inu_mutualView.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_player_actionBarSelector)));
+            inu_mutualView.setScaleType(ImageView.ScaleType.CENTER);
+            inu_mutualView.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_windowBackgroundWhiteGrayIcon), PorterDuff.Mode.MULTIPLY));
+            inu_mutualView.setVisibility(GONE);
+            inu_mutualView.setContentDescription(LocaleController.getString(R.string.InuMutualContact));
+            inu_mutualView.setOnClickListener(v -> NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, org.telegram.ui.Components.Bulletin.TYPE_SUCCESS, LocaleController.getString(R.string.InuMutualContactDescription)));
+            addView(inu_mutualView, LayoutHelper.createFrame(40, 40, (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.CENTER_VERTICAL, LocaleController.isRTL ? 8 : 0, 0, LocaleController.isRTL ? 0 : 8, 0));
+        }
+
         setFocusable(true);
     }
 
@@ -241,6 +260,7 @@ public class UserCell extends FrameLayout implements NotificationCenter.Notifica
         setAvatarPadding(padding, 0);
     }
     public void setAvatarPadding(int padding, int paddingText) {
+        inu_leftShift = 0;
         LayoutParams layoutParams = (LayoutParams) avatarImageView.getLayoutParams();
         layoutParams.leftMargin = dp(LocaleController.isRTL ? 0 : 7 + padding);
         layoutParams.rightMargin = dp(LocaleController.isRTL ? 7 + padding : 0);
@@ -259,6 +279,7 @@ public class UserCell extends FrameLayout implements NotificationCenter.Notifica
             layoutParams.leftMargin = dp(LocaleController.isRTL ? 0 : (32 + padding + paddingText));
             layoutParams.rightMargin = dp(LocaleController.isRTL ? (32 + padding + paddingText) : 0);
         }
+        inu_updateAdminTextViewMargin();
     }
 
     public void setAddButtonVisible(boolean value) {
@@ -305,6 +326,7 @@ public class UserCell extends FrameLayout implements NotificationCenter.Notifica
             adminTextView.setTranslationX(0);
             adminTextView.setBackground(null);
             adminTextView.setOnClickListener(onClick);
+            adminTextView.setClickable(onClick != null && role != null);
         }
         adminTextView.setVisibility(role != null || canAddTag ? VISIBLE : GONE);
         if (role != null || canAddTag) {
@@ -313,6 +335,62 @@ public class UserCell extends FrameLayout implements NotificationCenter.Notifica
             setRightPadding(size, true, false);
         } else {
             setRightPadding(0, true, false);
+        }
+        inu_updateAdminTextViewMargin();
+    }
+
+    private int inu_leftShift;
+
+    private void inu_shiftLeftContent(int target) {
+        int delta = target - inu_leftShift;
+        if (delta == 0) {
+            return;
+        }
+        inu_leftShift = target;
+        View[] views = {avatarImageView, nameTextView, statusTextView};
+        for (View view : views) {
+            android.widget.FrameLayout.LayoutParams lp = (android.widget.FrameLayout.LayoutParams) view.getLayoutParams();
+            if (LocaleController.isRTL) {
+                lp.rightMargin += delta;
+            } else {
+                lp.leftMargin += delta;
+            }
+            view.setLayoutParams(lp);
+        }
+    }
+
+    private void inu_updateAdminTextViewMargin() {
+        boolean visible = inu_mutualView != null && inu_mutualView.getVisibility() == VISIBLE;
+        boolean inu_left = visible && desu.inugram.helpers.dialogs.MutualContactHelper.isLeft();
+        inu_shiftLeftContent(inu_left ? dp(24) : 0);
+        if (adminTextView != null) {
+            int margin = visible && !inu_left ? (dp(54) + (int) adminTextView.getTranslationX()) : dp(23);
+            int rightMargin = LocaleController.isRTL ? 0 : margin;
+            int leftMargin = LocaleController.isRTL ? margin : 0;
+            android.widget.FrameLayout.LayoutParams lp = (android.widget.FrameLayout.LayoutParams) adminTextView.getLayoutParams();
+            if (lp != null && (lp.rightMargin != rightMargin || lp.leftMargin != leftMargin)) {
+                lp.rightMargin = rightMargin;
+                lp.leftMargin = leftMargin;
+                adminTextView.setLayoutParams(lp);
+            }
+        }
+        if (visible) {
+            android.widget.FrameLayout.LayoutParams mlp = (android.widget.FrameLayout.LayoutParams) inu_mutualView.getLayoutParams();
+            if (mlp == null) {
+                return;
+            }
+            int width = dp(inu_left ? 24 : 40);
+            int gravity = (inu_left == LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL;
+            int near = inu_left ? 0 : (adminTextView != null ? desu.inugram.helpers.dialogs.MutualContactHelper.iconMargin(adminTextView) : dp(8));
+            int mRight = (inu_left ? LocaleController.isRTL : !LocaleController.isRTL) ? near : 0;
+            int mLeft = (inu_left ? !LocaleController.isRTL : LocaleController.isRTL) ? near : 0;
+            if (mlp.width != width || mlp.gravity != gravity || mlp.rightMargin != mRight || mlp.leftMargin != mLeft) {
+                mlp.width = width;
+                mlp.gravity = gravity;
+                mlp.rightMargin = mRight;
+                mlp.leftMargin = mLeft;
+                inu_mutualView.setLayoutParams(mlp);
+            }
         }
     }
 
@@ -756,6 +834,12 @@ public class UserCell extends FrameLayout implements NotificationCenter.Notifica
                 (currentChat != null && currentChat.forum ? dp(14) : dp(24)));
 
         ThemeBind.textColor(nameTextView, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
+        if (inu_mutualView != null) {
+            boolean enabled = inu_isContactsList ? desu.inugram.InuConfig.SHOW_MUTUAL_CONTACT_ICON.getValue() : desu.inugram.InuConfig.SHOW_MUTUAL_CONTACT_IN_CHATS.getValue();
+            boolean visible = currentUser != null && !UserObject.isUserSelf(currentUser) && currentUser.mutual_contact && enabled;
+            inu_mutualView.setVisibility(visible ? VISIBLE : GONE);
+            inu_updateAdminTextViewMargin();
+        }
     }
 
     @Override

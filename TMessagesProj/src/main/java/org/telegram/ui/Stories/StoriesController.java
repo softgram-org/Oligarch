@@ -251,6 +251,9 @@ public class StoriesController {
         if (dialogId == 0) {
             return false;
         }
+        if (desu.inugram.helpers.security.ParanoiaHelper.hidesStoriesOf(currentAccount, dialogId)) {
+            return false;
+        }
         if (hasUploadingStories(dialogId)) {
             return true;
         }
@@ -265,6 +268,9 @@ public class StoriesController {
     }
 
     public TL_stories.PeerStories getStoriesFromFullPeer(long dialogId) {
+        if (desu.inugram.helpers.security.ParanoiaHelper.hidesStoriesOf(currentAccount, dialogId)) {
+            return null;
+        }
         if (dialogId > 0) {
             TLRPC.UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(dialogId);
             if (userFull != null && userFull.stories != null && !userFull.stories.checkedExpired) {
@@ -281,6 +287,7 @@ public class StoriesController {
     }
 
     public boolean hasStories() {
+        if (desu.inugram.InuConfig.HIDE_STORIES.getValue() || desu.inugram.InuConfig.HIDE_STORY_AVATARS.getValue()) return false;
         return (dialogListStories != null && dialogListStories.size() > 0) || hasSelfStories();
     }
 
@@ -468,6 +475,7 @@ public class StoriesController {
         for (int i = 0; i < storiesResponse.peer_stories.size(); i++) {
             TL_stories.PeerStories userStories = storiesResponse.peer_stories.get(i);
             final long dialogId = DialogObject.getPeerDialogId(userStories.peer);
+            if (desu.inugram.helpers.security.ParanoiaHelper.isHidden(currentAccount, dialogId)) continue;
             for (int j = 0; j < userStories.stories.size(); j++) {
                 TL_stories.StoryItem story = userStories.stories.get(j);
                 if (story instanceof TL_stories.TL_storyItemDeleted ||
@@ -725,6 +733,9 @@ public class StoriesController {
     }
 
     public TL_stories.PeerStories getStories(long peerId) {
+        if (desu.inugram.helpers.security.ParanoiaHelper.hidesStoriesOf(currentAccount, peerId)) {
+            return null;
+        }
         return allStoriesMap.get(peerId);
     }
 
@@ -1116,6 +1127,9 @@ public class StoriesController {
     }
 
     public boolean hasSelfStories() {
+        if (desu.inugram.helpers.security.ParanoiaHelper.shouldHideMyStories()) {
+            return false;
+        }
         long clientUserId = UserConfig.getInstance(currentAccount).clientUserId;
         TL_stories.PeerStories storyItem = allStoriesMap.get(clientUserId);
         if (storyItem != null && !storyItem.stories.isEmpty()) {
@@ -1128,6 +1142,9 @@ public class StoriesController {
     }
 
     public int getSelfStoriesCount() {
+        if (desu.inugram.helpers.security.ParanoiaHelper.shouldHideMyStories()) {
+            return 0;
+        }
         int count = 0;
         TL_stories.PeerStories storyItem = allStoriesMap.get(UserConfig.getInstance(currentAccount).clientUserId);
         if (storyItem != null) {
@@ -1369,6 +1386,7 @@ public class StoriesController {
             int maxStoryReadId = Math.max(dialogIdToMaxReadId.get(dialogId, 0), maxStoryId);
             dialogIdToMaxReadId.put(dialogId, maxStoryReadId);
             storiesStorage.updateMaxReadId(dialogId, maxStoryReadId);
+            NotificationsController.getInstance(currentAccount).processReadStories(dialogId, maxStoryReadId);
             TL_stories.PeerStories userStories = getStories(dialogId);
             if (userStories == null) {
                 return;
@@ -1382,6 +1400,9 @@ public class StoriesController {
     }
 
     public boolean hasUnreadStories(long dialogId) {
+        if (desu.inugram.helpers.security.ParanoiaHelper.hidesStoriesOf(currentAccount, dialogId)) {
+            return false;
+        }
         TL_stories.PeerStories userStories = allStoriesMap.get(dialogId);
         if (userStories == null) {
             userStories = getStoriesFromFullPeer(dialogId);
@@ -3392,6 +3413,10 @@ public class StoriesController {
         }
 
         public void fill(ArrayList<MessageObject> arrayList, boolean showPhotos, boolean showVideos) {
+            if (desu.inugram.helpers.security.ParanoiaHelper.hidesStoriesOf(currentAccount, dialogId)) {
+                arrayList.clear();
+                return;
+            }
             tempArr.clear();
             if (type == TYPE_PINNED && albumId <= 0) {
                 for (int id : pinnedIds) {
@@ -3779,6 +3804,9 @@ public class StoriesController {
         }
 
         protected boolean canLoad() {
+            if (desu.inugram.helpers.security.ParanoiaHelper.hidesStoriesOf(currentAccount, dialogId)) {
+                return false;
+            }
             if (lastLoadTime == null) {
                 return true;
             }
@@ -3838,6 +3866,9 @@ public class StoriesController {
         private int reqId = -1;
         public boolean load(boolean force, final int count, List<Integer> ids) {
             if (loading || (done || error || !canLoad()) && !force) {
+                return false;
+            }
+            if (desu.inugram.helpers.security.ParanoiaHelper.hidesStoriesOf(currentAccount, dialogId)) {
                 return false;
             }
             if (preloading) {
@@ -4979,6 +5010,10 @@ public class StoriesController {
 
         public void load() {
             if (loading || loaded) return;
+            if (desu.inugram.helpers.security.ParanoiaHelper.hidesStoriesOf(currentAccount, dialogId)) {
+                loaded = true;
+                return;
+            }
 
             loading = true;
 

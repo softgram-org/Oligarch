@@ -79,6 +79,9 @@ public class TextCheckCell2 extends FrameLayout {
             checkBoxClickArea.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector), 2));
             addView(checkBoxClickArea, LayoutHelper.createFrame(76, LayoutHelper.MATCH_PARENT, LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT));
         }
+        animatedTextView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
+        collapsedArrow.getBackground().setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText), PorterDuff.Mode.MULTIPLY));
+        checkBoxClickArea.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector), 2));
         animatedTextView.setText(text);
         collapsedArrow.animate().cancel();
         collapsedArrow.animate().rotation(collapsed ? 0 : 180).setDuration(340).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
@@ -126,6 +129,12 @@ public class TextCheckCell2 extends FrameLayout {
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        if (collapseViewContainer != null && collapseViewContainer.getVisibility() == VISIBLE) {
+            collapseViewContainer.measure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+            textView.setMaxWidth(MeasureSpec.getSize(widthMeasureSpec) - dp(21 + 76 + 20) - collapseViewContainer.getMeasuredWidth());
+        } else {
+            textView.setMaxWidth(Integer.MAX_VALUE);
+        }
         if (isMultiline) {
             super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
         } else {
@@ -145,11 +154,11 @@ public class TextCheckCell2 extends FrameLayout {
         }
     }
 
-    public void setTextAndCheck(String text, boolean checked, boolean divider) {
+    public void setTextAndCheck(CharSequence text, boolean checked, boolean divider) {
         setTextAndCheck(text, checked, divider, false);
     }
 
-    public void setTextAndCheck(String text, boolean checked, boolean divider, boolean animated) {
+    public void setTextAndCheck(CharSequence text, boolean checked, boolean divider, boolean animated) {
         textView.setText(text);
         isMultiline = false;
         checkBox.setChecked(checked, animated);

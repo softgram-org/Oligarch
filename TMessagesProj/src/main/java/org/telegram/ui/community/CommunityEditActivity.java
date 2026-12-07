@@ -377,10 +377,10 @@ public class CommunityEditActivity extends BaseFragment implements ImageUpdater.
         } else if (id == ROW_ID_ADD_ONLY_ADMINS) {
             setAllowedManageLinkedPeers(false);
         } else if (id == ROW_ID_DELETE_COMMUNITY) {
-            AlertsCreator.createClearOrDeleteDialogAlert(this, false, currentChat, null, false, true, true, false, (param) -> {
+            AlertsCreator.createClearOrDeleteDialogAlert(this, false, currentChat, null, false, true, true, false, (param) -> desu.inugram.helpers.security.BiometricHelper.gate(getParentActivity(), param && desu.inugram.InuConfig.BIOMETRIC_CONFIRM_DELETE_CHAT.getValue(), () -> {
                 finishFragment();
                 getNotificationCenter().postNotificationName(NotificationCenter.needDeleteDialog, -communityId, null, currentChat, param);
-            });
+            }));
         } else if (id == ROW_ID_ADD_CHAT) {
             CommunityUtils.showChatsToAddToCommunity(progressDialog, this, currentAccount, currentChat);
         } else if (item.object instanceof TLRPC.Chat) {

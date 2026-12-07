@@ -86,13 +86,19 @@ public class FiltersListBottomSheet extends BottomSheet implements NotificationC
     }
 
     private final ArrayList<Long> selectedDialogs;
-    private final DialogsActivity fragment;
+    private final BaseFragment fragment;
+    private final TLRPC.Dialog inu_dialog;
 
-    public FiltersListBottomSheet(DialogsActivity baseFragment, ArrayList<Long> selectedDialogs) {
-        super(baseFragment.getParentActivity(), false);
+    public FiltersListBottomSheet(BaseFragment baseFragment, ArrayList<Long> selectedDialogs) {
+        this(baseFragment, selectedDialogs, null);
+    }
+
+    public FiltersListBottomSheet(BaseFragment baseFragment, ArrayList<Long> selectedDialogs, TLRPC.Dialog inu_dialog) {
+        super(baseFragment.getParentActivity(), false, baseFragment.getResourceProvider());
         fixNavigationBar();
         this.selectedDialogs = selectedDialogs;
         this.fragment = baseFragment;
+        this.inu_dialog = inu_dialog;
 //        dialogFilters = getCanAddDialogFilters(baseFragment, selectedDialogs);
         dialogFilters = new ArrayList<>(baseFragment.getMessagesController().dialogFilters);
         for (int i = 0; i < dialogFilters.size(); ++i) {
@@ -166,7 +172,6 @@ public class FiltersListBottomSheet extends BottomSheet implements NotificationC
                 int statusBarHeight = 0;
                 float radProgress = 1.0f;
                 top += AndroidUtilities.statusBarHeight;
-                height -= AndroidUtilities.statusBarHeight;
 
                 if (fullHeight) {
                     if (top + backgroundPaddingTop < AndroidUtilities.statusBarHeight * 2) {
@@ -184,13 +189,13 @@ public class FiltersListBottomSheet extends BottomSheet implements NotificationC
                 shadowDrawable.draw(canvas);
 
                 if (radProgress != 1.0f) {
-                    Theme.dialogs_onlineCirclePaint.setColor(Theme.getColor(Theme.key_dialogBackground));
+                    Theme.dialogs_onlineCirclePaint.setColor(getThemedColor(Theme.key_dialogBackground));
                     rect.set(backgroundPaddingLeft, backgroundPaddingTop + top, getMeasuredWidth() - backgroundPaddingLeft, backgroundPaddingTop + top + AndroidUtilities.dp(24));
                     canvas.drawRoundRect(rect, AndroidUtilities.dp(12) * radProgress, AndroidUtilities.dp(12) * radProgress, Theme.dialogs_onlineCirclePaint);
                 }
 
                 if (statusBarHeight > 0) {
-                    Theme.dialogs_onlineCirclePaint.setColor(Theme.getColor(Theme.key_dialogBackground));
+                    Theme.dialogs_onlineCirclePaint.setColor(getThemedColor(Theme.key_dialogBackground));
                     canvas.drawRect(backgroundPaddingLeft, AndroidUtilities.statusBarHeight - statusBarHeight, getMeasuredWidth() - backgroundPaddingLeft, AndroidUtilities.statusBarHeight, Theme.dialogs_onlineCirclePaint);
                 }
                 updateLightStatusBar(statusBarHeight > AndroidUtilities.statusBarHeight / 2);
@@ -242,7 +247,16 @@ public class FiltersListBottomSheet extends BottomSheet implements NotificationC
             }
         });
         listView.setOnItemClickListener((view, position) -> {
+            if (adapter.getItem(position) == null && !desu.inugram.InuConfig.LOCAL_FOLDERS.getValue() && desu.inugram.helpers.dialogs.FolderHelper.isFolderLimitReached(currentAccount)) {
+                dismiss();
+                fragment.showDialog(new org.telegram.ui.Components.Premium.LimitReachedBottomSheet(fragment, fragment.getParentActivity(), org.telegram.ui.Components.Premium.LimitReachedBottomSheet.TYPE_FOLDERS, currentAccount, null));
+                return;
+            }
             delegate.didSelectFilter(adapter.getItem(position), view instanceof BottomSheet.BottomSheetCell ? ((BottomSheet.BottomSheetCell) view).isChecked() : false);
+            if (inu_dialog != null && adapter.getItem(position) != null) {
+                adapter.notifyItemChanged(position);
+                return;
+            }
             dismiss();
         });
         containerView.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.TOP | Gravity.LEFT, 0, 48, 0, 0));
@@ -266,6 +280,9 @@ public class FiltersListBottomSheet extends BottomSheet implements NotificationC
 
     @Override
     protected boolean canDismissWithSwipe() {
+        if (inu_dialog != null) {
+            return listView != null && !listView.canScrollVertically(-1);
+        }
         return false;
     }
 
@@ -408,7 +425,7 @@ public class FiltersListBottomSheet extends BottomSheet implements NotificationC
         @Override
         public int getItemCount() {
             int count = dialogFilters.size();
-            if (count < 10) {
+            if (desu.inugram.InuConfig.LOCAL_FOLDERS.getValue() || fragment.getMessagesController().getDialogFilters().size() < fragment.getMessagesController().config.dialogFiltersLimitPremium.get()) {
                 count++;
             }
             return count;
@@ -426,7 +443,7 @@ public class FiltersListBottomSheet extends BottomSheet implements NotificationC
 
         @Override
         public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
-            BottomSheet.BottomSheetCell cell = new BottomSheet.BottomSheetCell(context, 0);
+            BottomSheet.BottomSheetCell cell = new BottomSheet.BottomSheetCell(context, 0, resourcesProvider);
             cell.setBackground(null);
             cell.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             return new RecyclerListView.Holder(cell);
@@ -463,7 +480,7 @@ public class FiltersListBottomSheet extends BottomSheet implements NotificationC
                 boolean isChecked = true;
                 for (int i = 0; i < selectedDialogs.size(); ++i) {
                     long did = selectedDialogs.get(i);
-                    if (!filter.includesDialog(AccountInstance.getInstance(currentAccount), did)) {
+                    if (inu_dialog != null && inu_dialog.id == did ? !filter.includesDialog(AccountInstance.getInstance(currentAccount), did, inu_dialog) : !filter.includesDialog(AccountInstance.getInstance(currentAccount), did)) {
                         isChecked = false;
                     }
                 }

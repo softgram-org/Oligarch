@@ -78,7 +78,7 @@ import java.util.ArrayList;
  * keyboard only moves what sits at the sheet's bottom, never the sheet itself. The root dims what is behind the sheet, closes the sheet on a tap
  * outside of it or when a list inside drags it down far enough, and runs the default close animations.
  */
-public abstract class AttachSheetDialog extends Dialog {
+public abstract class AttachSheetDialog extends Dialog implements desu.inugram.helpers.theme.PredictiveBackSheet {
 
     protected int currentAccount = UserConfig.selectedAccount;
     protected final Theme.ResourcesProvider resourcesProvider;
@@ -1293,6 +1293,15 @@ public abstract class AttachSheetDialog extends Dialog {
             if (containerView == null) {
                 return;
             }
+            if (inu_backScale != 1f) {
+                final int alpha = backDrawable.getAlpha();
+                if (alpha > 0) {
+                    dimPaint.setColor(0xFF000000);
+                    dimPaint.setAlpha(alpha);
+                    canvas.drawRect(0, 0, getMeasuredWidth(), getMeasuredHeight(), dimPaint);
+                }
+                return;
+            }
             final float left = containerView.getLeft() + backgroundPaddingLeft;
             final float right = containerView.getRight() - backgroundPaddingLeft;
             if (left > 0) {
@@ -1305,7 +1314,14 @@ public abstract class AttachSheetDialog extends Dialog {
 
         @Override
         protected void dispatchDraw(Canvas canvas) {
+            final int inu_saveCount = inu_backScale != 1f && containerView != null ? canvas.save() : -1;
+            if (inu_saveCount >= 0) {
+                canvas.scale(inu_backScale, inu_backScale, containerView.getLeft() + containerView.getWidth() / 2f, getHeight());
+            }
             super.dispatchDraw(canvas);
+            if (inu_saveCount >= 0) {
+                canvas.restoreToCount(inu_saveCount);
+            }
             if (containerView == null) {
                 return;
             }
@@ -1368,7 +1384,7 @@ public abstract class AttachSheetDialog extends Dialog {
     /** Draws the dim (black with the animated alpha) over {@code l, t, r, b} of {@code canvas}. */
     protected final void drawDim(@NonNull Canvas canvas, float l, float t, float r, float b) {
         final int alpha = backDrawable.getAlpha();
-        if (alpha <= 0 || r <= l || b <= t || AndroidUtilities.makingGlobalBlurBitmap) {
+        if (alpha <= 0 || r <= l || b <= t || AndroidUtilities.makingGlobalBlurBitmap || inu_backScale != 1f) {
             return;
         }
         dimPaint.setColor(0xFF000000);
@@ -1604,8 +1620,8 @@ public abstract class AttachSheetDialog extends Dialog {
             }
             animators.add(ObjectAnimator.ofInt(backDrawable, AnimationProperties.COLOR_DRAWABLE_ALPHA, 0));
             currentSheetAnimation.playTogether(animators);
-            currentSheetAnimation.setDuration(duration = 250);
-            currentSheetAnimation.setInterpolator(CubicBezierInterpolator.EASE_OUT);
+            currentSheetAnimation.setDuration(duration = inu_backDismissDuration > 0 ? inu_backDismissDuration : 250);
+            currentSheetAnimation.setInterpolator(inu_backDismissDuration > 0 ? new androidx.interpolator.view.animation.FastOutSlowInInterpolator() : CubicBezierInterpolator.EASE_OUT);
             currentSheetAnimation.addListener(new AnimatorListenerAdapter() {
                 @Override
                 public void onAnimationEnd(Animator animation) {
@@ -1748,6 +1764,58 @@ public abstract class AttachSheetDialog extends Dialog {
 
     public boolean isDismissed() {
         return dismissed;
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        if (Build.VERSION.SDK_INT >= 34 && inu_backCallback == null) {
+            inu_backCallback = desu.inugram.helpers.theme.BottomSheetPredictiveBack.register(this);
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (Build.VERSION.SDK_INT >= 34 && inu_backCallback != null) {
+            desu.inugram.helpers.theme.BottomSheetPredictiveBack.unregister(this, inu_backCallback);
+            inu_backCallback = null;
+        }
+    }
+
+    private Object inu_backCallback;
+    private long inu_backDismissDuration;
+    private boolean inu_cancelable = true;
+    private float inu_backScale = 1f;
+
+    @Override
+    public void setCancelable(boolean flag) {
+        super.setCancelable(flag);
+        inu_cancelable = flag;
+    }
+
+    @Override
+    public void inu_setBackDismissDuration(long duration) {
+        inu_backDismissDuration = duration;
+    }
+
+    @Override
+    public void inu_setBackScale(float scale) {
+        inu_backScale = scale;
+        container.invalidate();
+        if (containerView != null) {
+            containerView.invalidate();
+        }
+    }
+
+    @Override
+    public boolean inu_canPredictiveBack() {
+        return inu_canPredictiveBack(Dialog.class);
+    }
+
+    protected boolean inu_canPredictiveBack(Class<?> onBackPressedOwner) {
+        return Build.VERSION.SDK_INT >= 34 && inu_cancelable && !dismissed && currentSheetAnimation == null && containerView != null
+            && desu.inugram.helpers.theme.BottomSheetPredictiveBack.isOnBackPressedOwnedBy(this, onBackPressedOwner);
     }
 
     @Override
