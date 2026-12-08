@@ -1,0 +1,572 @@
+name: 9 - Polish Oligarch
+
+# Run once, AFTER "8 - Brand Oligarch". Before running, upload these into the "branding" folder of your repository:
+#   oligarch.attheme   (your default theme)
+#   background.png     (your default chat background)
+#   defaults.json      (your default settings export)
+# It: replaces every old logo (settings row, header, menus, splash), builds the 5-group settings list,
+# removes Design / What's new / removed-features rows, rebuilds the About page, shortens the version footer,
+# removes the word "beta", gives professional names and one-line descriptions, and sets your default settings,
+# default theme + chat background and the power-saving defaults.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  polish:
+    name: Polish Oligarch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.ref }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install picture tools
+        run: pip install pillow numpy
+
+      - name: Polish
+        run: |
+          cat > /tmp/polish.py <<'PYEOF'
+          #!/usr/bin/env python3
+          """Oligarch polish step (run after the branding step), from the repository root.
+           - every old logo -> Oligarch (settings row, header, menus, splash)
+           - settings list: 5 groups, 13 entries, no Design / What's new / removed-features rows
+           - About page rebuilt, version footer shortened, subtitle changed, the word "beta" removed
+           - professional names and one-line descriptions
+           - your default settings, default theme and default chat background
+           - power saving: animated stickers, animated emoji and chat effects on by default
+          Safe to run again."""
+          import glob, io, json, os, re, sys
+
+          KT = "TMessagesProj/src/inu/kotlin/desu/inugram"
+          JAVA = "TMessagesProj/src/main/java"
+          RES = "TMessagesProj/src/main/res"
+          ASSETS = "TMessagesProj/src/main/assets"
+          MARKER = ".oligarch-polish-applied"
+
+
+          def die(msg):
+              sys.exit("ERROR: " + msg)
+
+
+          def read(p):
+              return open(p, encoding="utf-8", errors="surrogateescape").read()
+
+
+          def write(p, s):
+              d = os.path.dirname(p)
+              if d:
+                  os.makedirs(d, exist_ok=True)
+              open(p, "w", encoding="utf-8", errors="surrogateescape").write(s)
+
+
+          if os.path.exists(MARKER):
+              print("Polish already applied - nothing to do.")
+              sys.exit(0)
+          if not os.path.exists(".oligarch-brand-applied"):
+              die("run '8 - Brand Oligarch' first")
+          for need in ("branding/logo.png", "branding/oligarch.attheme", "branding/background.png", "branding/defaults.json"):
+              if not os.path.exists(need):
+                  die("missing " + need + " (upload it into the branding folder)")
+
+          texts = {}
+
+
+          def T(path):
+              if path not in texts:
+                  if not os.path.exists(path):
+                      die("missing file " + path)
+                  texts[path] = read(path)
+              return texts[path]
+
+
+          def edit(path, old, new, count=1):
+              s = T(path)
+              n = s.count(old)
+              if n != count:
+                  die("expected %d place(s) but found %d in %s for: %s" % (count, n, path, old[:90].replace("\n", "\\n")))
+              texts[path] = s.replace(old, new)
+
+
+          def edit_re(path, pattern, repl, count=1, flags=re.S):
+              s = T(path)
+              found = re.findall(pattern, s, flags)
+              if len(found) != count:
+                  die("expected %d match(es) but found %d in %s for: %s" % (count, len(found), path, pattern[:90]))
+              texts[path] = re.sub(pattern, repl, s, flags=flags)
+
+
+          # ------------------------------------------------------------------ string helpers
+          def xesc(t):
+              t = t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+              t = t.replace("\\", "\\\\").replace("'", "\\'").replace('"', '\\"').replace("\n", "\\n")
+              return ("\\" + t) if t[:1] in "?@" else t
+
+
+          def string_files(lang):
+              d = RES + ("/values" if lang == "en" else "/values-fa")
+              return sorted(glob.glob(d + "/strings*.xml"))
+
+
+          def set_str(name, en=None, fa=None):
+              for lang, val in (("en", en), ("fa", fa)):
+                  if val is None:
+                      continue
+                  done = False
+                  for f in string_files(lang):
+                      s = T(f)
+                      pat = re.compile(r'(<string name="%s"[^>]*>)(.*?)(</string>)' % re.escape(name), re.S)
+                      if pat.search(s):
+                          texts[f] = pat.sub(lambda m: m.group(1) + xesc(val) + m.group(3), s, count=1)
+                          done = True
+                          break
+                  if not done:
+                      f = RES + ("/values" if lang == "en" else "/values-fa") + "/strings_oligarch.xml"
+                      if f not in texts:
+                          texts[f] = read(f) if os.path.exists(f) else '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n</resources>\n'
+                      texts[f] = texts[f].replace("</resources>", '    <string name="%s">%s</string>\n</resources>' % (name, xesc(val)))
+
+
+          # ------------------------------------------------------------------ 1. logos
+          import numpy as np
+          from PIL import Image
+
+          src = Image.open("branding/logo.png").convert("RGB")
+          sa = np.asarray(src).astype(np.float64)
+          bg = np.median(np.concatenate([sa[0], sa[-1], sa[:, 0], sa[:, -1]]), axis=0)
+          if bg.max() > 40:
+              die("logo.png must be a white symbol on a black page")
+          v = sa.mean(axis=2)
+          al = np.clip(v / 255.0, 0, 1)
+          al[al < 0.06] = 0
+          alpha = Image.fromarray((al * 255).round().astype(np.uint8), "L")
+          bb = alpha.point(lambda p: 255 if p > 128 else 0).getbbox()
+          symbol = alpha.crop(bb)
+
+
+          def glyph(w, h, ratio, color=(255, 255, 255)):
+              pw, ph = symbol.size
+              k = min(w * ratio / pw, h * ratio / ph)
+              a = symbol.resize((max(1, round(pw * k)), max(1, round(ph * k))), Image.LANCZOS)
+              layer = Image.new("RGBA", a.size, color + (255,))
+              layer.putalpha(a)
+              out = Image.new("RGBA", (w, h), color + (0,))
+              out.alpha_composite(layer, ((w - a.size[0]) // 2, (h - a.size[1]) // 2))
+              return out
+
+
+          def save(img, path):
+              os.makedirs(os.path.dirname(path), exist_ok=True)
+              img.save(path, "PNG", optimize=True)
+
+
+          for folder, px in (("mdpi", 24), ("hdpi", 36), ("xhdpi", 48), ("xxhdpi", 72), ("xxxhdpi", 96)):
+              save(glyph(px, px, 0.92), "%s/drawable-%s/oligarch_glyph.png" % (RES, folder))
+          BM = '<?xml version="1.0" encoding="utf-8"?>\n<bitmap xmlns:android="http://schemas.android.com/apk/res/android" android:src="@drawable/%s" />\n'
+          write(RES + "/drawable/icon_settings_inu.xml", BM % "oligarch_glyph")
+
+          # splash: black round badge with the symbol, for every splash style
+          S = 768
+          badge = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+          big = Image.new("L", (S * 2, S * 2), 0)
+          from PIL import ImageDraw
+          ImageDraw.Draw(big).ellipse((0, 0, S * 2 - 1, S * 2 - 1), fill=255)
+          disc = Image.new("RGBA", (S, S), (0, 0, 0, 255))
+          disc.putalpha(big.resize((S, S), Image.LANCZOS))
+          badge.alpha_composite(disc)
+          badge.alpha_composite(glyph(S, S, 0.62))
+          save(badge, RES + "/drawable-nodpi/oligarch_splash.png")
+          n_splash = 0
+          for f in glob.glob(RES + "/drawable/inu_splash_*.xml"):
+              if "_art_" in os.path.basename(f):
+                  continue
+              write(f, BM % "oligarch_splash")
+              n_splash += 1
+          print("splash drawables replaced:", n_splash)
+          edit("TMessagesProj/src/main/java/org/telegram/ui/Components/IconBackgroundColors.java",
+               "ENTINY(0xFFFF4A66, 0xFFE80A38);", "ENTINY(0xFF3A3A3C, 0xFF000000);")
+          edit(KT + "/ui/settings/InuSettingsHeader.kt",
+               '''        text = if (BuildVars.isBetaApp()) {
+                      "Oligarch ${LocaleController.getString(R.string.InuVersionBetaSuffix)}"
+                  } else {
+                      "Oligarch"
+                  }''', '        text = "Oligarch"')
+
+          # ------------------------------------------------------------------ 2. settings list
+          IS = KT + "/ui/settings/InuSettingsActivity.kt"
+          edit_re(IS, r"        val whatsNewTitle = .*?        items\.add\(mkSubPageButton\(CAT_ABOUT, R\.drawable\.entiny_about, LocaleController\.getString\(R\.string\.InuAbout\)\)\)\n        items\.add\(UItem\.asShadow\(null\)\)\n",
+          '''        items.add(UItem.asHeader(LocaleController.getString(R.string.OlgGroupAppearance)))
+                  items.add(mkSubPageButton(CAT_HOME, R.drawable.msg_home, LocaleController.getString(R.string.InuHomeAndChatList)))
+                  items.add(mkSubPageButton(CAT_ANNOYANCES, R.drawable.msg_customize, LocaleController.getString(R.string.InuAnnoyances)))
+                  items.add(UItem.asShadow(null))
+
+                  items.add(UItem.asHeader(LocaleController.getString(R.string.OlgGroupCommunication)))
+                  items.add(mkSubPageButton(CAT_CHATS, R.drawable.msg_msgbubble, LocaleController.getString(R.string.InuChatsAndMessages)))
+                  items.add(mkSubPageButton(CAT_MEDIA, R.drawable.msg_calls, LocaleController.getString(R.string.InuMediaAndCalls)))
+                  items.add(mkSubPageButton(CAT_NETWORK, R.drawable.msg_notifications, LocaleController.getString(R.string.InuNetworkAndNotifications)))
+                  items.add(UItem.asShadow(null))
+
+                  items.add(UItem.asHeader(LocaleController.getString(R.string.OlgGroupAccount)))
+                  items.add(mkSubPageButton(CAT_PROFILE_ACCOUNTS, R.drawable.msg_contacts, LocaleController.getString(R.string.InuProfileAndAccounts)))
+                  items.add(mkSubPageButton(CAT_PRIVACY, R.drawable.msg_secret, LocaleController.getString(R.string.InuPrivacyAndFreedom)))
+                  items.add(mkSubPageButton(CAT_RESTRICTED, R.drawable.msg_block, LocaleController.getString(R.string.InuRestrictedFeatures)))
+                  items.add(UItem.asShadow(null))
+
+                  items.add(UItem.asHeader(LocaleController.getString(R.string.OlgGroupIntelligence)))
+                  items.add(mkSubPageButton(BUTTON_AI, R.drawable.msg_bot, LocaleController.getString(R.string.InuAiAndTranslator)))
+                  items.add(mkSubPageButton(BUTTON_TRANSLATION, R.drawable.msg_translate, LocaleController.getString(R.string.OlgTranslation)))
+                  items.add(UItem.asShadow(null))
+
+                  items.add(UItem.asHeader(LocaleController.getString(R.string.OlgGroupApplication)))
+                  items.add(mkSubPageButton(CAT_SYSTEM, R.drawable.msg_settings, LocaleController.getString(R.string.InuRootSystem)))
+                  items.add(mkSubPageButton(CAT_ABOUT, R.drawable.msg_info, LocaleController.getString(R.string.InuAbout)))
+                  items.add(UItem.asShadow(null))
+          ''')
+          edit(IS, "            CAT_ABOUT -> presentFragment(AdditionalSettingsActivity())\n",
+               "            CAT_ABOUT -> presentFragment(OligarchAboutActivity())\n            BUTTON_TRANSLATION -> presentFragment(TranslatorSettingsActivity())\n")
+          edit(IS, "        private val BUTTON_WHATS_NEW = InuUtils.generateId()\n",
+               "        private val BUTTON_WHATS_NEW = InuUtils.generateId()\n        private val BUTTON_TRANSLATION = InuUtils.generateId()\n")
+          edit(IS, '                SearchRegistry.Entry("whats-new", R.string.InuWhatsNew, BUTTON_WHATS_NEW),\n', "")
+
+          # ------------------------------------------------------------------ 3. About page
+          ABOUT = '''package desu.inugram.ui.settings
+
+          import android.content.Context
+          import android.view.Gravity
+          import android.widget.ImageView
+          import android.widget.LinearLayout
+          import android.widget.TextView
+          import org.telegram.messenger.AndroidUtilities
+          import org.telegram.messenger.BuildVars
+          import org.telegram.messenger.LocaleController
+          import org.telegram.messenger.R
+          import org.telegram.messenger.browser.Browser
+          import org.telegram.ui.ActionBar.AlertDialog
+          import org.telegram.ui.ActionBar.Theme
+          import org.telegram.ui.Components.LayoutHelper
+          import org.telegram.ui.Components.UItem
+          import org.telegram.ui.Components.UniversalAdapter
+
+          class OligarchAboutActivity : SettingsPageActivity() {
+              override fun getTitle(): CharSequence = LocaleController.getString(R.string.InuAbout)
+
+              private class Header(context: Context) : LinearLayout(context) {
+                  init {
+                      orientation = VERTICAL
+                      gravity = Gravity.CENTER_HORIZONTAL
+                      setPadding(0, AndroidUtilities.dp(18f), 0, AndroidUtilities.dp(16f))
+                      val logo = ImageView(context).apply { setImageResource(R.drawable.oligarch_splash) }
+                      addView(logo, LayoutHelper.createLinear(96, 96, Gravity.CENTER_HORIZONTAL))
+                      val name = TextView(context).apply {
+                          text = "Oligarch"
+                          setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 22f)
+                          setTypeface(AndroidUtilities.bold())
+                          setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText))
+                          gravity = Gravity.CENTER
+                      }
+                      addView(name, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 0, 12, 0, 0))
+                      val tagline = TextView(context).apply {
+                          text = LocaleController.getString(R.string.OlgAboutTagline)
+                          setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14f)
+                          setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2))
+                          gravity = Gravity.CENTER
+                      }
+                      addView(tagline, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 0, 4, 0, 0))
+                  }
+              }
+
+              override fun fillItems(items: ArrayList<UItem>, adapter: UniversalAdapter) {
+                  items.add(UItem.asCustomShadow(Header(context)))
+                  items.add(UItem.asShadow(null))
+                  items.add(UItem.asButton(ID_VERSION, R.drawable.msg_info, LocaleController.getString(R.string.OlgAboutVersion),
+                      "${BuildVars.BUILD_VERSION_STRING} (${BuildVars.BUILD_VERSION})"))
+                  items.add(mkSubPageButton(ID_ABOUT, R.drawable.msg_help, LocaleController.getString(R.string.OlgAboutOligarch)))
+                  items.add(UItem.asButton(ID_CHANNEL, R.drawable.msg_channel, LocaleController.getString(R.string.OlgAboutChannel), "@Oligarch_org"))
+                  items.add(mkSubPageButton(ID_PRIVACY, R.drawable.msg_policy, LocaleController.getString(R.string.OlgPrivacyPolicy)))
+                  items.add(mkSubPageButton(ID_LICENSES, R.drawable.msg_permissions, LocaleController.getString(R.string.OlgLicenses)))
+                  items.add(mkSubPageButton(ID_CREDITS, R.drawable.msg_contacts, LocaleController.getString(R.string.OlgCredits)))
+                  items.add(UItem.asShadow(null))
+              }
+
+              private fun showText(title: Int, message: Int) {
+                  val ctx = context ?: return
+                  showDialog(
+                      AlertDialog.Builder(ctx)
+                          .setTitle(LocaleController.getString(title))
+                          .setMessage(LocaleController.getString(message))
+                          .setPositiveButton(LocaleController.getString(R.string.OK), null)
+                          .create()
+                  )
+              }
+
+              override fun onClick(item: UItem, view: android.view.View, position: Int, x: Float, y: Float) {
+                  when (item.id) {
+                      ID_ABOUT -> showText(R.string.OlgAboutOligarch, R.string.OlgAboutText)
+                      ID_CHANNEL -> Browser.openUrl(context ?: return, "https://t.me/Oligarch_org")
+                      ID_PRIVACY -> Browser.openUrl(context ?: return, LocaleController.getString(R.string.PrivacyPolicyUrl))
+                      ID_LICENSES -> showText(R.string.OlgLicenses, R.string.OlgLicensesText)
+                      ID_CREDITS -> showText(R.string.OlgCredits, R.string.OlgCreditsText)
+                  }
+              }
+
+              companion object {
+                  private val ID_VERSION = desu.inugram.helpers.InuUtils.generateId()
+                  private val ID_ABOUT = desu.inugram.helpers.InuUtils.generateId()
+                  private val ID_CHANNEL = desu.inugram.helpers.InuUtils.generateId()
+                  private val ID_PRIVACY = desu.inugram.helpers.InuUtils.generateId()
+                  private val ID_LICENSES = desu.inugram.helpers.InuUtils.generateId()
+                  private val ID_CREDITS = desu.inugram.helpers.InuUtils.generateId()
+              }
+          }
+          '''
+          write(KT + "/ui/settings/OligarchAboutActivity.kt", ABOUT)
+
+          # ------------------------------------------------------------------ 4. version footer
+          edit(KT + "/helpers/update/UpdateHelper.kt", 'return "${getVersionInfoString()}\\nBuilt on: ${BuildVars.BUILD_DATE}"',
+               'return "Oligarch $stockVersionName \\u00b7 Release"')
+
+          # ------------------------------------------------------------------ 5. names, texts (English / Persian)
+          ABOUT_EN = ("Oligarch is an exclusive messaging experience where refined design meets uncompromising functionality.\n\n"
+                      "Crafted with precision and a distinct philosophy, it brings together privacy, sophistication, and complete control "
+                      "in an environment designed for those who expect more from their digital experience.\n\n"
+                      "Not just another messaging client. A standard of its own.")
+          ABOUT_FA = ("اولیگارش یک تجربه‌ی پیام‌رسانی اختصاصی است؛ جایی که طراحی پالوده با کارکردی بی‌مصالحه یکی می‌شود.\n\n"
+                      "اولیگارش با دقت و فلسفه‌ای متمایز ساخته شده و حریم خصوصی، شکوه و کنترل کامل را در محیطی گرد هم می‌آورد "
+                      "که برای کسانی طراحی شده که از تجربه‌ی دیجیتال خود انتظار بیشتری دارند.\n\n"
+                      "فقط یک پیام‌رسان دیگر نیست؛ استانداردی مستقل است.")
+          LIC_EN = ("Oligarch is built on the open-source Telegram for Android (GNU GPL v2 or later) and on other open-source work "
+                    "released under the GPL and MIT licenses. The original copyright notices and license texts stay in the project "
+                    "repository, as the licenses require.")
+          LIC_FA = ("اولیگارش بر پایه‌ی کد متن‌باز تلگرام برای اندروید (مجوز GNU GPL نسخه‌ی ۲ یا بالاتر) و کارهای متن‌باز دیگری با مجوزهای GPL و MIT ساخته شده است. "
+                    "اعلان‌های حق نشر و متن مجوزها، مطابق الزام خود مجوزها، در مخزن پروژه نگه داشته می‌شوند.")
+          CRED_EN = "Designed and developed by the Oligarch team. Thanks to the open-source community whose work makes this possible."
+          CRED_FA = "طراحی و توسعه: تیم اولیگارش. سپاس از جامعه‌ی متن‌باز که این کار بر پایه‌ی کار آن‌هاست."
+
+          NEW = {
+              "OlgGroupAppearance": ("Appearance & Experience", "ظاهر و تجربه کاربری"),
+              "OlgGroupCommunication": ("Communication", "ارتباطات"),
+              "OlgGroupAccount": ("Account & Security", "حساب و امنیت"),
+              "OlgGroupIntelligence": ("Intelligence & Tools", "هوش و ابزارها"),
+              "OlgGroupApplication": ("Application", "برنامه"),
+              "OlgTranslation": ("Translation", "ترجمه"),
+              "OlgAboutTagline": ("The Oligarch Experience.", "تجربه‌ی اولیگارش."),
+              "OlgAboutVersion": ("Version & Build", "نسخه و ساخت"),
+              "OlgAboutOligarch": ("About Oligarch", "درباره اولیگارش"),
+              "OlgAboutChannel": ("Official Channel", "کانال رسمی"),
+              "OlgPrivacyPolicy": ("Privacy Policy", "سیاست حریم خصوصی"),
+              "OlgLicenses": ("Open-source Licenses", "مجوزهای متن‌باز"),
+              "OlgCredits": ("Credits", "سازندگان"),
+              "OlgAboutText": (ABOUT_EN, ABOUT_FA),
+              "OlgLicensesText": (LIC_EN, LIC_FA),
+              "OlgCreditsText": (CRED_EN, CRED_FA),
+          }
+          for k, (e, f) in NEW.items():
+              set_str(k, e, f)
+
+          RENAME = {
+              "InuSettingsInfo": ("Interface, Privacy, Advanced Controls", "رابط کاربری، حریم خصوصی، کنترل‌های پیشرفته"),
+              "InuHomeAndChatList": ("Chat List & Home Screen", "فهرست گفتگو و صفحه اصلی"),
+              "InuAnnoyances": ("Interface & Layout", "رابط و چیدمان"),
+              "InuChatsAndMessages": ("Chats & Messages", "گفتگوها و پیام‌ها"),
+              "InuMediaAndCalls": ("Media & Calls", "رسانه و تماس‌ها"),
+              "InuNetworkAndNotifications": ("Network & Notifications", "شبکه و اعلان‌ها"),
+              "InuProfileAndAccounts": ("Profile & Accounts", "نمایه و حساب‌ها"),
+              "InuPrivacyAndFreedom": ("Privacy & Security", "حریم خصوصی و امنیت"),
+              "InuRestrictedFeatures": ("Content Restrictions", "محدودیت‌های محتوا"),
+              "InuAiAndTranslator": ("AI & Assistant", "هوش مصنوعی و دستیار"),
+              "InuRootSystem": ("App Management", "مدیریت برنامه"),
+              "InuAbout": ("About Oligarch", "درباره اولیگارش"),
+              "InuGhostMode": ("Discretion Mode", "حالت محرمانه"),
+              "InuGhostModeMaster": ("Discretion Mode", "حالت محرمانه"),
+              "InuGhostEnabled": ("Discretion Mode enabled", "حالت محرمانه فعال شد"),
+              "InuGhostDisabled": ("Discretion Mode disabled", "حالت محرمانه غیرفعال شد"),
+              "InuGhostFeatures": ("Concealed Activity", "فعالیت پنهان‌شده"),
+              "InuGhostSilentSendGhost": ("In Discretion Mode", "در حالت محرمانه"),
+              "InuStoryGhostAlertTitle": ("Discretion Mode is not hiding this view", "حالت محرمانه این بازدید را پنهان نمی‌کند"),
+              "InuParanoiaMode": ("Sentinel Mode", "حالت نگهبان"),
+              "InuParanoiaEnable": ("Enter Sentinel Mode", "ورود به حالت نگهبان"),
+              "InuParanoiaExit": ("Exit Sentinel Mode", "خروج از حالت نگهبان"),
+              "InuDeviceSpoof": ("Device Identity", "هویت دستگاه"),
+              "InuTypingSpoof": ("Simulated Typing", "تایپ شبیه‌سازی‌شده"),
+              "InuLocalPremium": ("Local Premium", "پریمیوم محلی"),
+              "InuVersionBetaSuffix": ("", ""),
+              "InuUpdatesIncludeBeta": ("Pre-release builds", "نسخه‌های پیش‌انتشار"),
+              "StakeDiceTitleBeta": ("New", "جدید"),
+              "AppNameBeta": ("Oligarch", "اولیگارش"),
+              "AppUpdateBeta": ("Update Oligarch", "به‌روزرسانی اولیگارش"),
+              "InuBottomTabsStyleTelegram": ("Classic", "کلاسیک"),
+              "InuChatMenuEntinyGram": ("Oligarch", "اولیگارش"),
+              "InuDisguiseName": ("Oligarch", "اولیگارش"),
+          }
+          for k, (e, f) in RENAME.items():
+              if k in ("InuBottomTabsStyleTelegram", "InuChatMenuEntinyGram", "InuDisguiseName"):
+                  set_str(k, None, f)
+              else:
+                  set_str(k, e, f)
+
+          # the word "beta" is not shown anywhere
+          edit(KT + "/helpers/update/UpdateHelper.kt",
+               'val withBeta = if (BuildVars.isBetaApp()) "$base ${LocaleController.getString(R.string.InuVersionBetaSuffix)}" else base',
+               "val withBeta = base")
+          edit(JAVA + "/org/telegram/ui/ThemePreviewActivity.java", '"Oligarch Beta Chat"', '"Oligarch Chat"')
+          for f in glob.glob(RES + "/values*/strings*.xml"):
+              s = T(f)
+              n = re.sub(r"(>[^<]*?)\s*\(?\bBeta\b\)?([^<]*<)", lambda m: m.group(1) + m.group(2), s) if "Beta" in s else s
+              if "/values-fa/" in f:
+                  n = re.sub(r"\s*بتا(?![\u0600-\u06FF])", "", n)
+              texts[f] = n
+
+          # one short professional line instead of a paragraph
+          SENT = re.compile(r"(?<=[.!?\u061f])\s+|\n")
+          STR = re.compile(r'(<string name="([A-Za-z0-9_]+)"[^>]*>)([^<]*)(</string>)')
+          shortened = []
+
+
+          def make_short(m):
+              name, body = m.group(2), m.group(3)
+              if not re.search(r"(Info|Desc)$", name) or len(body) < 80:
+                  return m.group(0)
+              plain = body.replace("\\n", "\n").strip()
+              first = SENT.split(plain)[0].strip()
+              if len(first) < 12 or len(first) >= len(plain):
+                  return m.group(0)
+              if first[-1] in ":\u060c,;":
+                  first = first[:-1]
+              shortened.append(name)
+              return m.group(1) + first.replace("\n", "\\n") + m.group(4)
+
+
+          for lang in ("en", "fa"):
+              for f in string_files(lang):
+                  texts[f] = STR.sub(make_short, T(f))
+          n_short = len(shortened)
+          print("descriptions shortened:", n_short)
+
+          # ------------------------------------------------------------------ 6. your default settings
+          d = json.load(open("branding/defaults.json", encoding="utf-8"))
+          SKIP = {"icon_packs", "icon_packs_order", "mono_font"}
+          applied, missing = 0, []
+          kfiles = [p for p in glob.glob(KT + "/**/*.kt", recursive=True)]
+          for key, val in d["values"].items():
+              if key in SKIP:
+                  continue
+              if isinstance(val, bool):
+                  lit, kind = ("true" if val else "false"), "Bool"
+              elif isinstance(val, int):
+                  lit, kind = str(val), "Int|Long"
+              elif isinstance(val, float):
+                  lit, kind = repr(val) + "f", "Float"
+              else:
+                  sv = str(val)
+                  for old in ("entinyGram", "entinygram"):
+                      sv = sv.replace(old, "Oligarch")
+                  lit, kind = '"' + sv.replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$") + '"', "String"
+              pat = re.compile(r'(\b(?:%s)Item\(\s*"%s"\s*,\s*)(true|false|-?\d+(?:\.\d+)?[fFL]?|"(?:[^"\\]|\\.)*")' % (kind, re.escape(key)))
+              hit = False
+              for p in kfiles:
+                  s = T(p)
+                  n, c = pat.subn(lambda m: m.group(1) + lit, s)
+                  if c:
+                      texts[p] = n
+                      hit = True
+              if hit:
+                  applied += 1
+              else:
+                  missing.append(key)
+          print("default settings applied:", applied, "| keys not found as simple items:", len(missing))
+          SC = JAVA + "/org/telegram/messenger/SharedConfig.java"
+          edit(SC, 'allowBigEmoji = preferences.getBoolean("allowBigEmoji", true);', 'allowBigEmoji = preferences.getBoolean("allowBigEmoji", false);')
+          edit(SC, 'suggestStickers = preferences.getInt("suggestStickers", 0);', 'suggestStickers = preferences.getInt("suggestStickers", 2);')
+          edit(SC, 'useThreeLinesLayout = preferences.getBoolean("useThreeLinesLayout", false);', 'useThreeLinesLayout = preferences.getBoolean("useThreeLinesLayout", true);')
+          edit(SC, 'archiveHidden = preferences.getBoolean("archiveHidden", false);', 'archiveHidden = preferences.getBoolean("archiveHidden", true);')
+          edit(JAVA + "/org/telegram/messenger/LiteMode.java",
+               '        final SharedPreferences preferences = MessagesController.getGlobalMainSettings();\n        if (!preferences.contains("lite_mode6")) {\n',
+               '        defaultValue |= FLAGS_ANIMATED_STICKERS | FLAGS_ANIMATED_EMOJI | FLAGS_CHAT;\n        final SharedPreferences preferences = MessagesController.getGlobalMainSettings();\n        if (!preferences.contains("lite_mode6")) {\n')
+
+          # ------------------------------------------------------------------ 7. default theme + chat background
+          raw = open("branding/oligarch.attheme", "rb").read()
+          if b"WPS\n" in raw:
+              raw = raw[:raw.index(b"WPS\n")]
+          if not raw.endswith(b"\n"):
+              raw += b"\n"
+          img = Image.open("branding/background.png").convert("RGB")
+          if img.size[0] > 1080:
+              img = img.resize((1080, round(img.size[1] * 1080 / img.size[0])), Image.LANCZOS)
+          buf = io.BytesIO()
+          img.save(buf, "JPEG", quality=88, optimize=True)
+          os.makedirs(ASSETS, exist_ok=True)
+          open(ASSETS + "/oligarch.attheme", "wb").write(raw + b"WPS\n" + buf.getvalue() + b"\nWPE\n")
+          DEFAULTS_JAVA = '''package org.telegram.messenger;
+
+          import android.content.Context;
+          import android.content.SharedPreferences;
+
+          import org.telegram.ui.ActionBar.Theme;
+
+          import java.io.File;
+          import java.io.FileOutputStream;
+          import java.io.InputStream;
+
+          public final class OligarchDefaults {
+
+              private OligarchDefaults() {
+              }
+
+              public static void applyOnFirstRun(Context context) {
+                  SharedPreferences prefs = context.getSharedPreferences("oligarch_defaults", Context.MODE_PRIVATE);
+                  if (prefs.getBoolean("theme_applied_v1", false)) {
+                      return;
+                  }
+                  prefs.edit().putBoolean("theme_applied_v1", true).apply();
+                  try {
+                      File out = new File(ApplicationLoader.getFilesDirFixed(), "oligarch_default.attheme");
+                      InputStream in = context.getAssets().open("oligarch.attheme");
+                      FileOutputStream os = new FileOutputStream(out);
+                      byte[] buffer = new byte[16384];
+                      int read;
+                      while ((read = in.read(buffer)) > 0) {
+                          os.write(buffer, 0, read);
+                      }
+                      os.close();
+                      in.close();
+                      Theme.ThemeInfo info = Theme.applyThemeFile(out, "Oligarch", null, false);
+                      if (info != null) {
+                          Theme.applyTheme(info, false);
+                          Theme.applyTheme(info, true);
+                          Theme.selectedAutoNightType = Theme.AUTO_NIGHT_TYPE_NONE;
+                          Theme.saveAutoNightThemeConfig();
+                      }
+                  } catch (Throwable t) {
+                      FileLog.e(t);
+                  }
+              }
+          }
+          '''
+          write(JAVA + "/org/telegram/messenger/OligarchDefaults.java", DEFAULTS_JAVA)
+          edit(JAVA + "/org/telegram/ui/LaunchActivity.java",
+               "        instance = this;\n        ApplicationLoader.postInitApplication();\n",
+               "        instance = this;\n        ApplicationLoader.postInitApplication();\n        org.telegram.messenger.OligarchDefaults.applyOnFirstRun(this);\n")
+
+          for p, t in texts.items():
+              write(p, t)
+          write(MARKER, "applied\n")
+          print("Polish applied.")
+          PYEOF
+          python3 /tmp/polish.py
+
+      - name: Save to your repository
+        run: |
+          set -e
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -f
+          git commit -m "Polish Oligarch: logos, settings list, About, defaults" || { echo "Nothing to commit"; exit 0; }
+          git push
