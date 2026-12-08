@@ -6,7 +6,8 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import org.telegram.messenger.AndroidUtilities
-import org.telegram.messenger.BuildVars
+import desu.inugram.helpers.update.UpdateHelper
+import org.telegram.messenger.BuildConfig
 import org.telegram.messenger.LocaleController
 import org.telegram.messenger.R
 import org.telegram.messenger.browser.Browser
@@ -48,7 +49,7 @@ class OligarchAboutActivity : SettingsPageActivity() {
         items.add(UItem.asCustomShadow(Header(context)))
         items.add(UItem.asShadow(null))
         items.add(UItem.asButton(ID_VERSION, R.drawable.msg_info, LocaleController.getString(R.string.OlgAboutVersion),
-            "${BuildVars.BUILD_VERSION_STRING} (${BuildVars.BUILD_VERSION})"))
+            "${UpdateHelper.stockVersionName} (${BuildConfig.STOCK_VERSION_CODE})"))
         items.add(mkSubPageButton(ID_ABOUT, R.drawable.msg_help, LocaleController.getString(R.string.OlgAboutOligarch)))
         items.add(UItem.asButton(ID_CHANNEL, R.drawable.msg_channel, LocaleController.getString(R.string.OlgAboutChannel), "@Oligarch_org"))
         items.add(mkSubPageButton(ID_PRIVACY, R.drawable.msg_policy, LocaleController.getString(R.string.OlgPrivacyPolicy)))
