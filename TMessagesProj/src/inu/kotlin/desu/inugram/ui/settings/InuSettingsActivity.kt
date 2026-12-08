@@ -80,28 +80,31 @@ class InuSettingsActivity : SettingsPageActivity() {
         items.add(UItem.asCustomShadow(createHeaderView()))
         items.add(UItem.asShadow(null))
 
-        val whatsNewTitle = LocaleController.getString(R.string.InuWhatsNew)
-        items.add(mkSubPageButton(BUTTON_WHATS_NEW, R.drawable.entiny_sparkles, SettingsBadge.title(whatsNewTitle, isNew = NewFeatureBadges.active)))
+        items.add(UItem.asHeader(LocaleController.getString(R.string.OlgGroupAppearance)))
+        items.add(mkSubPageButton(CAT_HOME, R.drawable.msg_home, LocaleController.getString(R.string.InuHomeAndChatList)))
+        items.add(mkSubPageButton(CAT_ANNOYANCES, R.drawable.msg_customize, LocaleController.getString(R.string.InuAnnoyances)))
         items.add(UItem.asShadow(null))
 
-        items.add(mkSubPageButton(CAT_APPEARANCE, R.drawable.entiny_appearance, LocaleController.getString(R.string.InuCategoryAppearance)))
-        items.add(mkSubPageButton(CAT_HOME, R.drawable.entiny_home, LocaleController.getString(R.string.InuHomeAndChatList)))
-        items.add(mkSubPageButton(CAT_CHATS, R.drawable.entiny_message_menu, LocaleController.getString(R.string.InuChatsAndMessages)))
-        items.add(mkSubPageButton(CAT_MEDIA, R.drawable.entiny_phone, LocaleController.getString(R.string.InuMediaAndCalls)))
-        items.add(mkSubPageButton(CAT_PROFILE_ACCOUNTS, R.drawable.entiny_profile_accounts, LocaleController.getString(R.string.InuProfileAndAccounts)))
-        items.add(mkSubPageButton(CAT_PRIVACY, R.drawable.entiny_privacy, LocaleController.getString(R.string.InuPrivacyAndFreedom)))
-        items.add(mkSubPageButton(CAT_RESTRICTED, R.drawable.entiny_ghost, LocaleController.getString(R.string.InuRestrictedFeatures)))
-        items.add(mkSubPageButton(CAT_ANNOYANCES, R.drawable.entiny_hide_clutter, LocaleController.getString(R.string.InuAnnoyances)))
-        items.add(mkSubPageButton(CAT_NETWORK, R.drawable.entiny_network_notifications, LocaleController.getString(R.string.InuNetworkAndNotifications)))
-        items.add(mkSubPageButton(BUTTON_AI, R.drawable.entiny_ai_translation, LocaleController.getString(R.string.InuAiAndTranslator)))
-        items.add(mkSubPageButton(CAT_SLOP, R.drawable.entiny_ai_slop, LocaleController.getString(R.string.InuSlopFeatures)))
+        items.add(UItem.asHeader(LocaleController.getString(R.string.OlgGroupCommunication)))
+        items.add(mkSubPageButton(CAT_CHATS, R.drawable.msg_msgbubble, LocaleController.getString(R.string.InuChatsAndMessages)))
+        items.add(mkSubPageButton(CAT_MEDIA, R.drawable.msg_calls, LocaleController.getString(R.string.InuMediaAndCalls)))
+        items.add(mkSubPageButton(CAT_NETWORK, R.drawable.msg_notifications, LocaleController.getString(R.string.InuNetworkAndNotifications)))
         items.add(UItem.asShadow(null))
 
-        items.add(mkSubPageButton(CAT_SYSTEM, R.drawable.entiny_app_controls, LocaleController.getString(R.string.InuRootSystem)))
-        // #if PLUGINS
-        items.add(mkSubPageButton(BUTTON_PLUGINS, R.drawable.entiny_plugins, SettingsBadge.title(LocaleController.getString(R.string.InuPlugins), experimental = true)))
-        // #endif
-        items.add(mkSubPageButton(CAT_ABOUT, R.drawable.entiny_about, LocaleController.getString(R.string.InuAbout)))
+        items.add(UItem.asHeader(LocaleController.getString(R.string.OlgGroupAccount)))
+        items.add(mkSubPageButton(CAT_PROFILE_ACCOUNTS, R.drawable.msg_contacts, LocaleController.getString(R.string.InuProfileAndAccounts)))
+        items.add(mkSubPageButton(CAT_PRIVACY, R.drawable.msg_secret, LocaleController.getString(R.string.InuPrivacyAndFreedom)))
+        items.add(mkSubPageButton(CAT_RESTRICTED, R.drawable.msg_block, LocaleController.getString(R.string.InuRestrictedFeatures)))
+        items.add(UItem.asShadow(null))
+
+        items.add(UItem.asHeader(LocaleController.getString(R.string.OlgGroupIntelligence)))
+        items.add(mkSubPageButton(BUTTON_AI, R.drawable.msg_bot, LocaleController.getString(R.string.InuAiAndTranslator)))
+        items.add(mkSubPageButton(BUTTON_TRANSLATION, R.drawable.msg_translate, LocaleController.getString(R.string.OlgTranslation)))
+        items.add(UItem.asShadow(null))
+
+        items.add(UItem.asHeader(LocaleController.getString(R.string.OlgGroupApplication)))
+        items.add(mkSubPageButton(CAT_SYSTEM, R.drawable.msg_settings, LocaleController.getString(R.string.InuRootSystem)))
+        items.add(mkSubPageButton(CAT_ABOUT, R.drawable.msg_info, LocaleController.getString(R.string.InuAbout)))
         items.add(UItem.asShadow(null))
     }
 
@@ -129,7 +132,8 @@ class InuSettingsActivity : SettingsPageActivity() {
             CAT_ANNOYANCES -> presentFragment(SchemaPageActivity(Schemas.ANNOYANCES))
             CAT_SYSTEM -> presentFragment(SchemaPageActivity(Schemas.SYSTEM))
             BUTTON_WHATS_NEW -> presentFragment(WhatsNewActivity())
-            CAT_ABOUT -> presentFragment(AdditionalSettingsActivity())
+            CAT_ABOUT -> presentFragment(OligarchAboutActivity())
+            BUTTON_TRANSLATION -> presentFragment(TranslatorSettingsActivity())
             // #if PLUGINS
             BUTTON_PLUGINS -> presentFragment(PluginsActivity())
             // #endif
@@ -153,6 +157,7 @@ class InuSettingsActivity : SettingsPageActivity() {
         private val BUTTON_PLUGINS = InuUtils.generateId()
         private val CAT_ABOUT = InuUtils.generateId()
         private val BUTTON_WHATS_NEW = InuUtils.generateId()
+        private val BUTTON_TRANSLATION = InuUtils.generateId()
 
         @JvmField
         val PAGE = SearchRegistry.Page(
@@ -163,7 +168,6 @@ class InuSettingsActivity : SettingsPageActivity() {
             entries = listOf(
                 SearchRegistry.Entry("ai-settings-open", R.string.InuAiAndTranslator, BUTTON_AI),
                 SearchRegistry.Entry("plugins-open", R.string.InuPlugins, BUTTON_PLUGINS),
-                SearchRegistry.Entry("whats-new", R.string.InuWhatsNew, BUTTON_WHATS_NEW),
             ),
         )
     }

@@ -61,7 +61,7 @@ object UpdateHelper {
     fun getVersionInfoString(): String {
         // entiny: STOCK_VERSION_CODE is upstream Telegram's build number, not ours -- releases are tagged by packageInfo.versionCode
         val base = LocaleController.formatString(R.string.InuVersion, stockVersionName, packageInfo.versionCode)
-        val withBeta = if (BuildVars.isBetaApp()) "$base ${LocaleController.getString(R.string.InuVersionBetaSuffix)}" else base
+        val withBeta = base
         val commitSuffix = commitSha?.let { " @$it" } ?: ""
         return "$withBeta$commitSuffix [${BuildConfig.INU_BUILD_TYPE}]"
     }
@@ -72,7 +72,7 @@ object UpdateHelper {
             val abis = Build.SUPPORTED_ABIS
             return "Telegram for Android v${stockVersionName} (${BuildConfig.STOCK_VERSION_CODE})\ndirect ${abis.getOrNull(0)} ${abis.getOrNull(1)}"
         }
-        return "${getVersionInfoString()}\nBuilt on: ${BuildVars.BUILD_DATE}"
+        return "Oligarch $stockVersionName \u00b7 Release"
     }
 
     @Volatile

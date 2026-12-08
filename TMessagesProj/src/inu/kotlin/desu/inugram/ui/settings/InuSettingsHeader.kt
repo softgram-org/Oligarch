@@ -35,11 +35,7 @@ class InuSettingsHeader(context: Context) : LinearLayout(context) {
     }
 
     private val title = TextView(context).apply {
-        text = if (BuildVars.isBetaApp()) {
-            "Oligarch ${LocaleController.getString(R.string.InuVersionBetaSuffix)}"
-        } else {
-            "Oligarch"
-        }
+        text = "Oligarch"
         setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 18f)
         setTypeface(AndroidUtilities.bold())
         setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText))

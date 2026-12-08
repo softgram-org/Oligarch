@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="OlgGroupAppearance">Appearance &amp; Experience</string>
+    <string name="OlgGroupCommunication">Communication</string>
+    <string name="OlgGroupAccount">Account &amp; Security</string>
+    <string name="OlgGroupIntelligence">Intelligence &amp; Tools</string>
+    <string name="OlgGroupApplication">Application</string>
+    <string name="OlgTranslation">Translation</string>
+    <string name="OlgAboutTagline">The Oligarch Experience.</string>
+    <string name="OlgAboutVersion">Version &amp; Build</string>
+    <string name="OlgAboutOligarch">About Oligarch</string>
+    <string name="OlgAboutChannel">Official Channel</string>
+    <string name="OlgPrivacyPolicy">Privacy Policy</string>
+    <string name="OlgLicenses">Open-source Licenses</string>
+    <string name="OlgCredits">Credits</string>
+    <string name="OlgAboutText">Oligarch is an exclusive messaging experience where refined design meets uncompromising functionality.\n\nCrafted with precision and a distinct philosophy, it brings together privacy, sophistication, and complete control in an environment designed for those who expect more from their digital experience.\n\nNot just another messaging client. A standard of its own.</string>
+    <string name="OlgLicensesText">Oligarch is built on the open-source Telegram for Android (GNU GPL v2 or later) and on other open-source work released under the GPL and MIT licenses. The original copyright notices and license texts stay in the project repository, as the licenses require.</string>
+    <string name="OlgCreditsText">Designed and developed by the Oligarch team. Thanks to the open-source community whose work makes this possible.</string>
+</resources>

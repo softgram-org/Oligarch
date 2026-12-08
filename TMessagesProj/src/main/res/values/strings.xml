@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="AppName">Oligarch</string>
-    <string name="AppNameBeta">Oligarch Beta</string>
+    <string name="AppNameBeta">Oligarch</string>
     <string name="LanguageName">English</string>
     <string name="English">English</string>
     <string name="LanguageNameInEnglish">English</string>
@@ -26,9 +26,9 @@
     <string name="SyncContactsAdded">Contacts from this device were added to your account.</string>
     <string name="ConfirmCorrectNumber">Is this the correct number?</string>
     <string name="WrongNumberFormat">Wrong format</string>
-    <string name="ShortNumberInfo">The number you provided is too short for **%1$s**:\n\n**%2$s**\n\nPlease enter the correct number including your country code.</string>
+    <string name="ShortNumberInfo">The number you provided is too short for **%1$s**</string>
     <string name="EditNumber">Edit number</string>
-    <string name="DidNotGetTheCodeInfo">If you didn\'t get the code by SMS or call, please check your **cellular data settings** and phone number:\n\n**%1$s**\n\nYour remaining options are to try another number or to contact Oligarch Support. Tap **Help** to send us the technical details so that we can identify the problem.</string>
+    <string name="DidNotGetTheCodeInfo">If you didn\'t get the code by SMS or call, please check your **cellular data settings** and phone number</string>
     <string name="DidNotGetTheCodeHelpButton">Help</string>
     <string name="DidNotGetTheCodeEditNumberButton">Edit number</string>
     <!--code enter view-->
@@ -55,7 +55,7 @@
     <string name="CancelAccountReset">Cancel account reset</string>
     <string name="CancelAccountResetInfo2">Somebody with access to **%1$s** has requested to delete your Oligarch account and reset your 2-Step Verification password.\n\nIf this wasn\'t you, please enter the code we\'ve just sent you via SMS. You can also cancel this by *changing your phone number*.</string>
     <string name="ResetAccount">Reset account</string>
-    <string name="ResetAccountInfo">Since the account **%1$s** is active and protected by a password, we will delete it in 1 week for security purposes.\n\nYou can cancel this process at any time.</string>
+    <string name="ResetAccountInfo">Since the account **%1$s** is active and protected by a password, we will delete it in 1 week for security purposes.</string>
     <string name="ResetAccountStatus">You\'ll be able to reset your account in:</string>
     <string name="ResetAccountCancelledAlert">Your recent attempts to reset this account have been cancelled by its active user. Please try again in 7 days.</string>
     <string name="CancelLinkExpired">Link is invalid or expired.</string>
@@ -147,10 +147,10 @@
     <string name="PaymentPasswordTitle">Password</string>
     <string name="PaymentPasswordEnter">Enter a password</string>
     <string name="PaymentPasswordReEnter">Re-enter your password</string>
-    <string name="PaymentPasswordInfo">Please create a password to protect your payment info. You\'ll be asked to enter it when you log in.</string>
+    <string name="PaymentPasswordInfo">Please create a password to protect your payment info.</string>
     <string name="PaymentPasswordEmailTitle">Recovery email</string>
     <string name="PaymentPasswordEmail">Your email address</string>
-    <string name="PaymentPasswordEmailInfo">Please enter a valid email address. It is the only way to recover a forgotten password.</string>
+    <string name="PaymentPasswordEmailInfo">Please enter a valid email address.</string>
     <string name="PaymentPhoneToProvider">Phone will be passed to %1$s as billing info.</string>
     <string name="PaymentEmailToProvider">Email address will be passed to %1$s as billing info.</string>
     <string name="PaymentPhoneEmailToProvider">Phone and email address will be passed to %1$s as billing info.</string>
@@ -434,8 +434,8 @@
     <string name="DiscardSelectionAlertMessage">Do you want to close the attach menu?</string>
     <!--widgets-->
     <string name="EditWidget">Edit Widget</string>
-    <string name="EditWidgetContactsInfo">Display shortcuts to your most important chats for quick access.\n\nIf nobody is selected, your most frequent contacts will be shown in this widget.</string>
-    <string name="EditWidgetChatsInfo">Display the latest message from the chats you choose.\n\nIf no specific chats are selected, your most recent chats will be shown in this widget.</string>
+    <string name="EditWidgetContactsInfo">Display shortcuts to your most important chats for quick access.</string>
+    <string name="EditWidgetChatsInfo">Display the latest message from the chats you choose.</string>
     <string name="WidgetPasscode2">Note: Your passcode will be **ignored** for widgets.</string>
     <string name="SearchForChats">Search for chats...</string>
     <string name="WidgetPreview">Preview of the widget</string>
@@ -454,7 +454,7 @@
     <string name="LeaveMegaMenu">Leave Group</string>
     <string name="LeaveConversationMenu">Leave Conversation</string>
     <string name="DeleteMegaMenu">Delete Group</string>
-    <string name="MegaAdminsInfo">You can add administrators to help you manage your group. Tap and hold to remove them.</string>
+    <string name="MegaAdminsInfo">You can add administrators to help you manage your group.</string>
     <string name="DeleteGroupForAll">Delete the group for all members</string>
     <string name="DeleteChannelForAll">Delete for all subscribers</string>
     <string name="ActionCreateMega">Group created</string>
@@ -650,16 +650,16 @@
     <string name="ChannelEditPermissions">Edit permissions</string>
     <string name="ChannelAntiSpamUser">Oligarch Anti-Spam</string>
     <string name="ChannelAntiSpam">Aggressive Anti-Spam</string>
-    <string name="ChannelAntiSpamInfo">Oligarch will filter more spam, but may occasionally affect ordinary messages. You can report False Positives in Recent Actions.</string>
+    <string name="ChannelAntiSpamInfo">Oligarch will filter more spam, but may occasionally affect ordinary messages.</string>
     <string name="ChannelAntiSpamInfo2">You can manage anti-spam settings in %s</string>
     <string name="ChannelHideMembers">Hide Members</string>
-    <string name="ChannelHideMembersInfo">Switch on to hide the list of members in this group. Admins will remain visible.</string>
+    <string name="ChannelHideMembersInfo">Switch on to hide the list of members in this group.</string>
     <string name="ChannelMemberTags">Allow Member Tags</string>
     <string name="ChannelMemberTagsInfo">Turn this on to let members of the group to add short tags next to their names.</string>
     <string name="ChannelAntiSpamFalsePositiveReported">Oligarch moderators will review your report. Thank you!</string>
     <string name="ChannelMembersInfo">Only channel administrators can see this list.</string>
     <string name="ChannelLinkInfo">Anyone on Oligarch will be able to join your channel by following this link.</string>
-    <string name="ChannelAdminsInfo">You can add administrators to help you manage your channel. Tap and hold to remove admins.</string>
+    <string name="ChannelAdminsInfo">You can add administrators to help you manage your channel.</string>
     <string name="ChannelCantOpenPrivate">Sorry, this channel is private, so you can’t view its content.</string>
     <string name="ChannelCantOpenPrivate2">Sorry, this channel is private.</string>
     <string name="ChannelCantOpenBannedByAdminTitle">Can\'t access the chat</string>
@@ -2042,7 +2042,7 @@
     <string name="AddToExistingContact">Add to Existing Contact</string>
     <string name="UserBio">Bio</string>
     <string name="UserBioDetail">Add a few words about yourself</string>
-    <string name="UserBioInfo">You can add a few lines about yourself. Anyone who opens your profile will see this text.</string>
+    <string name="UserBioInfo">You can add a few lines about yourself.</string>
     <string name="StartEncryptedChat">Start Secret Chat</string>
     <string name="NoGroupsInCommon">No common groups</string>
     <string name="CreateEncryptedChatError">An error occurred.</string>
@@ -2183,10 +2183,10 @@
     <string name="NoReactionsFound">No reactions found</string>
     <string name="NoEffectsFound">No effects found</string>
     <string name="EmojiSuggestions">Emoji suggestions</string>
-    <string name="EmojiSuggestionsInfo">**Oligarch** lets you find emoji by thousands of keywords, but there is always something missing. If you want to suggest a new emoji replacement, you can help us by visiting:</string>
+    <string name="EmojiSuggestionsInfo">**Oligarch** lets you find emoji by thousands of keywords, but there is always something missing.</string>
     <string name="EmojiSuggestionsUrl">https://translations.telegram.org/%1$s/emoji</string>
     <string name="Masks">Masks</string>
-    <string name="MasksInfo">You can add masks to photos you send. To do this, open the photo editor before sending a photo.</string>
+    <string name="MasksInfo">You can add masks to photos you send.</string>
     <string name="FeaturedStickers">Trending Stickers</string>
     <string name="FeaturedEmojiPacks">Trending Emoji Packs</string>
     <string name="FeaturedGifs">Trending GIFs</string>
@@ -2205,14 +2205,14 @@
     <string name="ArchivedEmojiPacks">Archived Emoji Packs</string>
     <string name="ArchivedStickersEmpty">No archived stickers</string>
     <string name="ArchivedMasksEmpty">No archived masks</string>
-    <string name="ArchivedStickersInfo">You can add up to 200 sticker sets.\nUnused sets are archived when you add more.</string>
-    <string name="ArchivedEmojiInfo">You can add up to 200 emoji packs.\nUnused packs are archived when you add more.</string>
-    <string name="ArchivedMasksInfo">You can have up to 200 sets of masks.\nUnused sets are archived when you add more.</string>
+    <string name="ArchivedStickersInfo">You can add up to 200 sticker sets.</string>
+    <string name="ArchivedEmojiInfo">You can add up to 200 emoji packs.</string>
+    <string name="ArchivedMasksInfo">You can have up to 200 sets of masks.</string>
     <string name="SendSticker">SEND STICKER</string>
     <string name="ArchivedStickersAlertTitle">Archived stickers</string>
-    <string name="ArchivedStickersAlertInfo">Some of your older sticker sets have been archived. You can reactivate them in the Stickers Settings.</string>
+    <string name="ArchivedStickersAlertInfo">Some of your older sticker sets have been archived.</string>
     <string name="ArchivedMasksAlertTitle">Archived masks</string>
-    <string name="ArchivedMasksAlertInfo">Some of your older masks sets have been archived. You can reactivate them in the Masks Settings.</string>
+    <string name="ArchivedMasksAlertInfo">Some of your older masks sets have been archived.</string>
     <string name="DeleteStickerSetsAlertTitle">Delete %1$s</string>
     <string name="DeleteStickersAlertMessage">Are you sure you want to delete the selected sticker sets?</string>
     <string name="ArchiveStickerSetsAlertTitle">Archive %1$s</string>
@@ -2244,7 +2244,7 @@
     <string name="AutoNightSystemDefault">System Default</string>
     <string name="AutoNightLocation">Use Local Sunset &amp; Sunrise</string>
     <string name="AutoNightUpdateLocation">Update Location</string>
-    <string name="AutoNightUpdateLocationInfo">Calculating sunset &amp; sunrise times requires a one-time check of your approximate location. Note that this location is only stored locally on your device.\n\nSunset: %1$s\nSunrise: %2$s</string>
+    <string name="AutoNightUpdateLocationInfo">Calculating sunset &amp; sunrise times requires a one-time check of your approximate location.</string>
     <string name="AutoNightFrom">From</string>
     <string name="AutoNightTo">To</string>
     <string name="AutoNightPreferred">Preferred night theme</string>
@@ -2633,7 +2633,7 @@
     <string name="SmartNotificationsInfo">%1$d / %2$s</string>
     <string name="SmartNotificationsDisabled">Disabled</string>
     <string name="SecretWebPage">Link Previews</string>
-    <string name="SecretWebPageInfo">Link previews will be generated on Oligarch servers. We do not store data about the links you send.</string>
+    <string name="SecretWebPageInfo">Link previews will be generated on Oligarch servers.</string>
     <string name="SecretChat">Secret chats</string>
     <string name="DirectShare">Direct Share</string>
     <string name="DirectShareInfo">Show recent chats in Android share menu</string>
@@ -2702,11 +2702,11 @@
     <string name="UseProxyWeb">WEB Proxy</string>
     <string name="UseProxyTelegramError">The proxy you are using is not configured correctly and will be disabled. Please find another one.</string>
     <string name="UseProxySponsor">Proxy sponsor</string>
-    <string name="UseProxySponsorInfo">This channel is shown by your proxy server. To remove this channel from your chat list, disable the proxy in Oligarch Settings.</string>
+    <string name="UseProxySponsorInfo">This channel is shown by your proxy server.</string>
     <string name="UseProxyInfo">SOCKS5 proxy settings.</string>
     <string name="UseProxyTelegramInfo">MTProto proxy settings.</string>
     <string name="UseProxyTelegramInfo2">This proxy may display a sponsored channel in your chat list. This doesn\'t reveal any of your Oligarch traffic.</string>
-    <string name="UseProxyWebInfo">WEB proxy uses an HTTPS page inside a private WebView. Enter a hostname without a scheme or path and a 16-byte MTProxy secret. This proof of concept requires a current Android System WebView and is intended for foreground testing.</string>
+    <string name="UseProxyWebInfo">WEB proxy uses an HTTPS page inside a private WebView.</string>
     <string name="ConnectingToProxyEnable">Enable</string>
     <string name="LowDiskSpaceTitle">Attention</string>
     <string name="LowDiskSpaceMessage">Your device is almost out of disk space. To free some space, you can set up Oligarch to cache only recent media.</string>
@@ -2776,7 +2776,7 @@
     <string name="QRCodePermissionNoCameraWithHint">**Oligarch** needs camera access so that you can scan QR codes. Tap Settings -> Permissions, and turn **Camera** on.</string>
     <string name="SetProfilePhoto">Set Profile Photo</string>
     <string name="AppUpdate">Update Oligarch</string>
-    <string name="AppUpdateBeta">Update Oligarch Beta</string>
+    <string name="AppUpdateBeta">Update Oligarch</string>
     <string name="AppUpdateVersionAndSize">Version %1$s • %2$s</string>
     <string name="AppBetaUpdateVersion">Version %1$s (%2$s)</string>
     <string name="AppUpdateDownloading">Downloading %1$d%%...</string>
@@ -2814,7 +2814,7 @@
     <string name="ChannelTitleChanged">Channel title updated.</string>
     <string name="ChannelDescriptionChanged">Channel description updated.</string>
     <string name="CheckPhoneNumber">Is %1$s still your number?</string>
-    <string name="CheckPhoneNumberInfo">Keep your number up to date to ensure you can always log into Oligarch. **Learn more**</string>
+    <string name="CheckPhoneNumberInfo">Keep your number up to date to ensure you can always log into Oligarch.</string>
     <string name="CheckPhoneNumberLearnMoreUrl">https://telegram.org/faq#q-i-have-a-new-phone-number-what-do-i-do</string>
     <string name="CheckPhoneNumberYes">Yes</string>
     <string name="CheckPhoneNumberYes2">👍 Yes</string>
@@ -2824,7 +2824,7 @@
     <string name="LocalDatabaseClearTextTitle">Clear local database</string>
     <string name="LocalDatabaseClearText">Are you sure you want to clear cached text messages?</string>
     <string name="LocalDatabaseClearText2">This operation can take a few minutes to complete.\n\nLocal database size: **%s**</string>
-    <string name="LocalDatabaseInfo">Clearing the local database will delete the texts of cached messages and compress the database to save internal disk space. Oligarch needs some data to work, so database size will not reach zero.\n\nThis operation can take a few minutes to complete.</string>
+    <string name="LocalDatabaseInfo">Clearing the local database will delete the texts of cached messages and compress the database to save internal disk space.</string>
     <string name="ClearMediaCache">Clear Cache</string>
     <string name="CacheClear">Clear</string>
     <string name="CalculatingSize">Calculating...</string>
@@ -2849,7 +2849,7 @@
     <string name="PassportInfoTitle">What is Oligarch Passport?</string>
     <string name="PassportInfo2">With Oligarch Passport you can easily sign up for websites and services that require identity verification.\n\nYour information, personal data, and documents are protected by end-to-end encryption. Nobody, including Oligarch, can access them without your permission.\n\nYou can visit our *FAQ* to learn more.</string>
     <string name="PassportInfoUrl">https://telegram.org/faq#passport</string>
-    <string name="TelegramPassportCreatePasswordInfo">Please create a password to secure your personal data with end-to-end encryption.\n\nThis password will also be required whenever you log in to Oligarch on a new device.</string>
+    <string name="TelegramPassportCreatePasswordInfo">Please create a password to secure your personal data with end-to-end encryption.</string>
     <string name="TelegramPassportCreatePassword">CREATE A PASSWORD</string>
     <string name="TelegramPassportDelete">Delete Oligarch Passport</string>
     <string name="TelegramPassportDeleteTitle">Delete Oligarch passport</string>
@@ -3052,7 +3052,7 @@
     <string name="AreYouSureWebSessions">Are you sure you want to disconnect all websites where you used Oligarch to log in?</string>
     <string name="ClearOtherWebSessionsHelp">You can log in on websites that support signing in with Oligarch.</string>
     <string name="LoginAttempts">Incomplete login attempts</string>
-    <string name="LoginAttemptsInfo">The devices above have no access to your messages. The code was entered correctly, but no correct password was given.</string>
+    <string name="LoginAttemptsInfo">The devices above have no access to your messages.</string>
     <!--filters-->
     <string name="Filters">Folders</string>
     <string name="CreateNewFilter">Create New Folder</string>
@@ -3140,7 +3140,7 @@
     <!--passcode view-->
     <string name="Passcode">Passcode Lock</string>
     <string name="ChangePasscode">Change Passcode</string>
-    <string name="ChangePasscodeInfo">When you set up an additional passcode, a lock icon will appear on the chats page. Tap it to lock and unlock your Oligarch app.\n\nNote: if you forget the passcode, you\'ll need to delete and reinstall the app. All secret chats will be lost.</string>
+    <string name="ChangePasscodeInfo">When you set up an additional passcode, a lock icon will appear on the chats page.</string>
     <string name="ChangePasscodeInfoShort">When you set up a passcode, a lock icon will apear on the chats page. Tap it to lock and unlock the app.</string>
     <string name="EnablePasscode">Enable passcode</string>
     <string name="ConfirmCreatePasscode">Re-enter your passcode</string>
@@ -3150,7 +3150,7 @@
     <string name="EnterYourPasscode">Enter your passcode</string>
     <string name="EnterYourPasscodeInfo">Please enter your current Oligarch passcode to manage this option.</string>
     <string name="ForgotPasscode">Forgot passcode?</string>
-    <string name="ForgotPasscodeInfo">If you forgot your passcode, you\'ll need to delete and reinstall the app.\n\nAll secret chats will be lost.</string>
+    <string name="ForgotPasscodeInfo">If you forgot your passcode, you\'ll need to delete and reinstall the app.</string>
     <string name="PasscodeScreenHint">Tap a lock icon on the chats page to lock and unlock the app.</string>
     <string name="DisablePasscode">Turn Passcode Off</string>
     <string name="DisablePasscodeConfirmMessage">Are you sure you want to turn off passcode?</string>
@@ -3478,7 +3478,7 @@
     <string name="YourEmail">Your email</string>
     <string name="YourNewEmail">Your new email</string>
     <string name="YourLoginEmailChangedSuccess">Your email has been changed.</string>
-    <string name="YourEmailInfo">Please add your valid email. It is the only way to recover a forgotten password.</string>
+    <string name="YourEmailInfo">Please add your valid email.</string>
     <string name="YourEmailSkip">Skip</string>
     <string name="YourEmailSkipWarning">Warning</string>
     <string name="YourEmailSkipWarningText">No, seriously.\n\nIf you forget your password, you will lose access to your Oligarch account. There will be no way to restore it.</string>
@@ -3612,7 +3612,7 @@
     <string name="PrivacyLastSeen">Last Seen &amp; Online</string>
     <string name="PrivacyMessagesContactsAndPremium">My Contacts and Premium users</string>
     <string name="PrivacyMessages">Messages</string>
-    <string name="PrivacyMessagesInfo">You can restrict incoming messages to only contacts and Premium users.\n\n**What is Oligarch Premium?**</string>
+    <string name="PrivacyMessagesInfo">You can restrict incoming messages to only contacts and Premium users.</string>
     <string name="PrivacyVoiceMessages">Voice Messages</string>
     <string name="PrivacyMessagesTitle">Who can send me messages?</string>
     <string name="PrivacyVoiceMessagesTitle">Who can send me voice messages?</string>
@@ -5571,7 +5571,7 @@
     <string name="CreatePasscodeInfoPIN">Please enter any 4 digits that you will use to unlock Oligarch.</string>
     <string name="CreatePasscodeInfoPassword">Please enter the password you will use to unlock Oligarch.</string>
     <string name="PasscodeReinstallNotice">If you forget your passcode, you\'ll need to **reinstall** the app. All secret chats will be lost.</string>
-    <string name="EditNumberInfo">Do you want to edit your number?\n\n**%1$s**\n\nIf the number above is correct, please wait for the verification code.</string>
+    <string name="EditNumberInfo">Do you want to edit your number?</string>
     <string name="ReportChatIllegalDrugs">Illegal Drugs</string>
     <string name="ReportChatPersonalDetails">Personal Details</string>
     <string name="PrivacyPhoneInfo4">This public link opens a chat with you:</string>
@@ -6075,7 +6075,7 @@
     <string name="AnonymousNumberNotice">This number is not tied to a SIM card and was acquired on *Fragment.*</string>
     <string name="AutoDeleteMessages">Auto-Delete Messages</string>
     <string name="SetCustomTime">Set Custom Time</string>
-    <string name="GlobalAutoDeleteInfo">If enabled, all new messages in chats you start will be automatically deleted for everyone at some point after they have been sent. You can also **apply this setting for your existing chats.**</string>
+    <string name="GlobalAutoDeleteInfo">If enabled, all new messages in chats you start will be automatically deleted for everyone at some point after they have been sent.</string>
     <string name="AutoDeleteDisabled">auto-deletion disabled</string>
     <string name="AutoDeleteConfirmMessage">Are you sure you want all messages in new chats started by you to be automatically deleted for everyone %s after they have been sent?</string>
     <string name="SelectChatsForDisableAutoDelete">to disable the self-destruct timer</string>
@@ -7703,7 +7703,7 @@
     <string name="SavedMessagesHint">Tap to view your **Saved Messages** organized by type or source.</string>
     <string name="AuthorHiddenDescription">Senders of these messages restricted to link their name when forwarding.</string>
     <string name="HideReadTime">Hide Read Time</string>
-    <string name="HideReadTimeInfo">Hide the time when you read messages from people who can’t see your last seen. If you turn this on, their read time will also be hidden from you.\nThis setting does not affect group chats.</string>
+    <string name="HideReadTimeInfo">Hide the time when you read messages from people who can’t see your last seen.</string>
     <string name="PmRead">read</string>
     <string name="PmReadShowWhen">show when</string>
     <string name="PmReadTodayAt">read at %s</string>
@@ -8069,9 +8069,9 @@
     <string name="MonetizationInfoTONTitle">What is 💎 TON?</string>
     <string name="MonetizationInfoTONText">**TON** is a blockchain platform and cryptocurrency that Oligarch uses for its high speed and low commisions on transactions.</string>
     <string name="MonetizationInfoTONLink">https://telegram.org/privacy</string>
-    <string name="MonetizationInfo">Oligarch shares %1$d%% of the revenue from ads displayed in your channel. **Learn more >**</string>
+    <string name="MonetizationInfo">Oligarch shares %1$d%% of the revenue from ads displayed in your channel.</string>
     <string name="MonetizationBalance">Available balance</string>
-    <string name="MonetizationBalanceInfo">You can collect your reward using Fragment, a third-party platform used by advertisers to pay for ads. **Learn more >**</string>
+    <string name="MonetizationBalanceInfo">You can collect your reward using Fragment, a third-party platform used by advertisers to pay for ads.</string>
     <string name="MonetizationBalanceInfoLink">https://telegram.org/tos/content-creator-rewards</string>
     <string name="MonetizationBalanceInfoNotAvailable">In the coming weeks you will be able to collect your reward using Fragment, a third-party platform used by advertisers to pay ads. **Learn more >**</string>
     <string name="MonetizationProceedsStarsInfo">Stars from your total balance become available for spending on ads and rewards 21 days after they are earned.</string>
@@ -8103,7 +8103,7 @@
     <string name="MonetizationWithdraw">Withdraw via Fragment</string>
     <string name="MonetizationSelfWithdraw">Withdraw via Fragment</string>
     <string name="MonetizationStarsBalance">Stars balance</string>
-    <string name="MonetizationStarsInfo">You can withdraw Stars using Fragment, or use Stars to advertise your channel. **Learn more >**</string>
+    <string name="MonetizationStarsInfo">You can withdraw Stars using Fragment, or use Stars to advertise your channel.</string>
     <string name="MonetizationStarsInfoGroup">By withdrawing Stars using Fragment, you accept the **Terms of Service**.</string>
     <string name="MonetizationStarsInfoLink">https://telegram.org/tos/stars</string>
     <string name="MonetizationStarsWithdraw_other">Withdraw ⭐️%d</string>
@@ -8529,7 +8529,7 @@
     <string name="BotStarsAvailableBalance">Available balance</string>
     <string name="BotStarsOverviewInfo">Stars from your total balance become available for spending on ads and rewards 21 days after they are earned.</string>
     <string name="SelfStarsOverviewInfo">Stars from your total balance will become available 21 days after they are earned.</string>
-    <string name="BotStarsWithdrawInfo">You can withdraw Stars using Fragment, or use Stars to advertise your bot. **Learn more >**</string>
+    <string name="BotStarsWithdrawInfo">You can withdraw Stars using Fragment, or use Stars to advertise your bot.</string>
     <string name="SelfStarsWithdrawInfo_one">You can withdraw from %d Stars using Fragment. **Learn more >**</string>
     <string name="SelfStarsWithdrawInfo_other">You can withdraw from %d Stars using Fragment. **Learn more >**</string>
     <string name="BotStarsWithdrawInfoLink">https://telegram.org/privacy</string>
@@ -8573,7 +8573,7 @@
     <string name="StarsTransactionMessage">Post</string>
     <string name="PaidContentTitle">Paid Content</string>
     <string name="PaidContentPriceTitle">Enter unlock cost</string>
-    <string name="PaidContentInfo">Users will have to transfer this amount of Stars to your channel in order to view this media. **Learn more >**</string>
+    <string name="PaidContentInfo">Users will have to transfer this amount of Stars to your channel in order to view this media.</string>
     <string name="PaidContentInfoLink">https://telegram.org/tos/stars</string>
     <string name="PaidContentButton">Make This Media Paid</string>
     <string name="PaidContentUpdateButton">Save Price</string>
@@ -8947,7 +8947,7 @@
     <string name="Gift2MessageStarsInfoLink">**Get More Stars >**</string>
     <string name="TitleSetupProxy">set up proxy ></string>
     <string name="Gift2Hide">Hide My Name</string>
-    <string name="Gift2HideInfo">You can hide your name and message from visitors to %1$s`s profile. %1$s will still see your name and message.</string>
+    <string name="Gift2HideInfo">You can hide your name and message from visitors to %1$s`s profile.</string>
     <string name="Gift2HideChannelInfo">You can hide your name and message from all visitors of this channel except its admins.</string>
     <string name="Gift2HideSelf">Hide My Name</string>
     <string name="Gift2HideSelfInfo">Hide my name and message from visitors to my profile</string>
@@ -9005,8 +9005,8 @@
     <string name="Gift2AuctionAlreadyParticipate">You are already participating in an auction for **%s**. You can only participate in one auction. Win the current round or wait until you are removed from the list of participants.</string>
     <string name="Gift2AuctionAlreadyParticipateSelf">You are already participating in an auction. You can only participate in one auction. Win the current round or wait until you are removed from the list of participants.</string>
     <string name="Gift2Upgrade">Make Unique for ⭐️%d</string>
-    <string name="Gift2UpgradeInfo">Enable this to let %s turn your gift into a unique collectible. **Learn More >**</string>
-    <string name="Gift2UpgradeChannelInfo">Enable this to let the admins of %s to turn your gift into a unique collectible. **Learn More >**</string>
+    <string name="Gift2UpgradeInfo">Enable this to let %s turn your gift into a unique collectible.</string>
+    <string name="Gift2UpgradeChannelInfo">Enable this to let the admins of %s to turn your gift into a unique collectible.</string>
     <string name="Gift2UpgradeForcedInfo">%s only accepts unique gifts.</string>
     <string name="Gift2UpgradeChannelForcedInfo">%s only accepts unique gifts.</string>
     <string name="Gift2NoUpgradeForcedInfo">%s only accepts limited gifts.</string>
@@ -9058,7 +9058,7 @@
     <string name="ProfileGifts">Gifts</string>
     <string name="ProfileGiftsNotFoundTitle">No matching gifts</string>
     <string name="ProfileGiftsNotFoundButton">View All Gifts</string>
-    <string name="ProfileGiftsInfo">These gifts were sent to you by other users.\nTap on a gift to convert it to Stars or change its privacy settings.</string>
+    <string name="ProfileGiftsInfo">These gifts were sent to you by other users.</string>
     <string name="ProfileGiftsCount_one">%d gift</string>
     <string name="ProfileGiftsCount_other">%d gifts</string>
     <string name="ProfilePollsCount_one">%d poll</string>
@@ -9268,10 +9268,10 @@
     <string name="BotMonetizationOverviewTotal">Total lifetime proceeds</string>
     <string name="BotMonetizationBalance">Available balance</string>
     <string name="BotMonetizationTransactions">Transactions</string>
-    <string name="BotMonetizationInfo">Oligarch shares %1$d%% of the revenue from ads displayed in your bot. **Learn more >**</string>
+    <string name="BotMonetizationInfo">Oligarch shares %1$d%% of the revenue from ads displayed in your bot.</string>
     <string name="BotMonetizationProceedsTONInfo">TON from your total balance become available for spending on ads and rewards 3 days after they are earned.</string>
     <string name="BotMonetizationProceedsTONInfoLink">https://telegram.org/tos/content-creator-rewards</string>
-    <string name="BotMonetizationBalanceInfo">You can collect your reward using Fragment, a third-party platform used by advertisers to pay for ads. **Learn more >**</string>
+    <string name="BotMonetizationBalanceInfo">You can collect your reward using Fragment, a third-party platform used by advertisers to pay for ads.</string>
     <string name="BotMonetizationBalanceInfoLink">https://telegram.org/tos/content-creator-rewards</string>
     <string name="BotMonetizationBalanceInfoNotAvailable">In the coming weeks you will be able to collect your reward using Fragment, a third-party platform used by advertisers to pay ads. **Learn more >**</string>
     <string name="BotMonetizationInfoTitle">Earn From Your Bot</string>
@@ -9649,7 +9649,7 @@
     <string name="GiftOnchainOfferGramsLow">The offer is too low. The minimum offer for **%2$s** is **%1$s Gram**.</string>
     <string name="GiftOnchainOfferGramsHigh">The offer is too high. The maximum offer for **%2$s** is **%1$s Gram**.</string>
     <string name="GiftOnchainOfferInsufficient">Insufficient funds. Deposit funds ></string>
-    <string name="GiftOnchainOfferDurationInfo">Choose how long the owner has to accept your offer. When it expires, your Grams will be automatically refunded.</string>
+    <string name="GiftOnchainOfferDurationInfo">Choose how long the owner has to accept your offer.</string>
     <string name="GiftOnchainOfferButton">Offer %s Gram</string>
     <string name="GiftOnchainOfferConfirmTitle">Confirm Offer</string>
     <string name="GiftOnchainOfferConfirmTextUser">Do you want to make this offer to **%1$s** for **%2$s**?</string>
@@ -10052,7 +10052,7 @@
     <string name="BotRestoreStorageCreatedAt">created on %s</string>
     <string name="ConferenceEncrypted">End-to-End Encrypted</string>
     <string name="ConferenceEncryptedSyncing">End-to-End Encrypted</string>
-    <string name="ConferenceEncryptedInfo">These four emojis represent the call\'s encryption key. They must match for all participants and change when someone joins or leaves.</string>
+    <string name="ConferenceEncryptedInfo">These four emojis represent the call\'s encryption key.</string>
     <string name="ConferenceEncryptedClose">Close</string>
     <string name="ConferenceChat">Group Call</string>
     <string name="ConferenceClosed">Group chat has been ended.</string>
@@ -10252,8 +10252,8 @@
 
     <string name="SuggestionStarsWillBeLost">Stars will be lost</string>
     <string name="SuggestionTONWillBeLost">TON will be lost</string>
-    <string name="SuggestionStarsWillBeLostInfo">You won’t receive Stars for this post if you delete it now. The post must remain visible for at least** %d hours** after it was published.</string>
-    <string name="SuggestionTONWillBeLostInfo">You won’t receive TON for this post if you delete it now. The post must remain visible for at least** %d hours** after it was published.</string>
+    <string name="SuggestionStarsWillBeLostInfo">You won’t receive Stars for this post if you delete it now.</string>
+    <string name="SuggestionTONWillBeLostInfo">You won’t receive TON for this post if you delete it now.</string>
     <string name="SuggestionStarsWillBeLostDelete">Delete Anyway</string>
 
     <string name="SuggestedOfferPaidUntil">Paid until %1$s</string>
@@ -10548,7 +10548,7 @@
     <string name="GiftValueOnSaleFragment">for sale on Fragment ></string>
     <string name="GiftSkipAnimation">Skip</string>
     <string name="GiftThemesSetIn">Set as Theme in...</string>
-    <string name="GiftThemesSetInReuseInfo">This gift is already your theme in the chat with **%s**. Remove it there and use it here instead?</string>
+    <string name="GiftThemesSetInReuseInfo">This gift is already your theme in the chat with **%s**.</string>
     <string name="GiftThemesSetInReuseConfirm">Yes</string>
     <string name="GiftThemesSetByYou">**You** set **%s** as a new theme for this chat.</string>
     <string name="GiftThemesSetByOther">**%1$s** set **%2$s** as a new theme for this chat.</string>
@@ -10909,7 +10909,7 @@
     <string name="SummaryLimitUpgrade">Upgrade</string>
 
     <string name="StakeDiceTitle">Emoji Stake</string>
-    <string name="StakeDiceTitleBeta">Beta</string>
+    <string name="StakeDiceTitleBeta">New</string>
     <string name="StakeDiceText">A limited play-test of the upcoming emoji mini-game platform for a small group of users.</string>
     <string name="StakeDiceReturns">Results and Returns</string>
     <string name="StakeDiceReturnsInfo">A streak resets after 3 🎲 or a stake change.</string>
@@ -11020,7 +11020,7 @@
     <string name="MembersSearch">Search people</string>
 
     <string name="MemberTagTitle">Member Tag</string>
-    <string name="MemberTagSelfInfo">Share your role, title or how you’re known in this group. Your tag is visible to all members.</string>
+    <string name="MemberTagSelfInfo">Share your role, title or how you’re known in this group.</string>
     <string name="MemberTagTheirInfo">Add a short tag next to %s’s name.</string>
     <string name="MemberTagHintAdd">Add Member Tag</string>
     <string name="MemberTagHintEdit">Edit Member Tag</string>
@@ -11175,7 +11175,7 @@
     <string name="CreateManagedBotCreatedText">**%s** will manage this bot for you.</string>
     <string name="CreateManagedBotUnsupported">**%s** doesn’t support Bot Management mode.</string>
     <string name="ProfileBotManagedBy">Created and managed by **@%s**</string>
-    <string name="ManagedBotChatInfo">**%1$s** is ready!\n\nTap **Start** below to test your new chatbot. Its behavior is defined by **%2$s**.</string>
+    <string name="ManagedBotChatInfo">**%1$s** is ready!</string>
     <string name="CreateManagedBotLimitTitle">Bot Limit Exceeded</string>
     <string name="BotInviteToBot">Invite to Bot</string>
     <string name="BotInviteDone">**%1$s** was invited to **%2$s**.</string>
@@ -11361,7 +11361,7 @@
     <string name="CommunityMakeAdminMessage">**%1$s** will be able to edit community info and use other admin tools.</string>
     <string name="CommunityMakeAdminPromote">Promote</string>
     <string name="CommunityPendingRequestsTitle">Pending Requests</string>
-    <string name="CommunityPendingRequestsInfo">Chats require admin approval before they\'re added to the community. **Change Settings >**</string>
+    <string name="CommunityPendingRequestsInfo">Chats require admin approval before they\'re added to the community.</string>
     <string name="CommunityPendingRequestsInfoNoChange">Chats require admin approval before they\'re added to the community.</string>
     <string name="CommunityPendingRequestsSuggestedHeader_one">%1$d chat suggested for this community</string>
     <string name="CommunityPendingRequestsSuggestedHeader_other">%1$d chats suggested for this community</string>
@@ -11557,7 +11557,7 @@
     <string name="RoundVideoCameraResolutionLow">Low</string>
     <string name="RoundVideoFrameRate">Frame rate</string>
     <string name="RoundVideoBitrate">Video bitrate</string>
-    <string name="RoundVideoGeneralInfo">60 FPS is used only when both front and rear cameras support it. Otherwise recording falls back to 30 FPS.</string>
+    <string name="RoundVideoGeneralInfo">60 FPS is used only when both front and rear cameras support it.</string>
     <string name="RoundVideoComposition">Composition</string>
     <string name="RoundVideoCompositionEnabled">Round video styling</string>
     <string name="RoundVideoCompositionInfo">Disable styling to record a plain square without outside-circle blur, dimming or Oligarch overlays.</string>
@@ -11566,7 +11566,7 @@
     <string name="HeaderDoneButtonColor">Done button color</string>
     <string name="HeaderDoneButtonColorGlass">White</string>
     <string name="HeaderDoneButtonColorAccent">Blue</string>
-    <string name="HeaderDoneButtonColorInfo">A white button appears only when there is something to save. A blue button is always shown and is dimmed until then.</string>
+    <string name="HeaderDoneButtonColorInfo">A white button appears only when there is something to save.</string>
     <string name="HeaderDoneButtonShape">Done button shape</string>
     <string name="HeaderDoneButtonShapeIcon">Round with a check</string>
     <string name="HeaderDoneButtonShapeText">Text</string>
@@ -11623,7 +11623,7 @@
     <string name="WalletBackupDisabled">Backup Disabled</string>
     <string name="WalletBackupDisabledInfo">Your recovery phrase is now the only way to restore your wallet</string>
     <string name="WalletConnectToDApp">Connect wallet to dApp</string>
-    <string name="WalletConnectProofInfo">The app will be able to view your TON address, balance and activity, and request a signature to sign you in. This is not a transfer.</string>
+    <string name="WalletConnectProofInfo">The app will be able to view your TON address, balance and activity, and request a signature to sign you in.</string>
     <string name="WalletConnectInfo">The app will be able to view your\nTON address, balance and activity.</string>
     <string name="WalletConnectPermissionInfo">The app won’t be able to move\nfunds without permission.</string>
     <string name="WalletConnect">Connect</string>
@@ -11709,7 +11709,7 @@
     <string name="WalletEnterSecretPhraseInfo">Since you disabled backups for your wallet, you have to manually enter your Secret Phrase in every new Oligarch session.</string>
     <string name="WalletImportButton">Import</string>
     <string name="WalletInvalidRecoveryPhrase">Invalid Recovery Phrase</string>
-    <string name="WalletInvalidRecoveryPhraseInfo">Check the word order.\n\nOnly a recovery phrase created in Oligarch can be imported here.</string>
+    <string name="WalletInvalidRecoveryPhraseInfo">Check the word order.</string>
     <string name="WalletWrongSecretPhrase">Wrong Secret Phrase</string>
     <string name="WalletWrongSecretPhraseInfo">The words you entered don\'t match the wallet.</string>
     <string name="WalletImported">Wallet Imported</string>
@@ -11722,13 +11722,13 @@
     <string name="WalletBackupDisabledDescription">Your encrypted key backup will be split into three parts and stored across three continents.\n\nIt can only be reassembled on your devices, so no one — not even Oligarch — can access your key.</string>
     <string name="WalletDeleteWallet">Delete Wallet</string>
     <string name="WalletPreviousWallets">Previous wallets</string>
-    <string name="WalletPreviousWalletsInfo">Wallets you used before on this device. Save their secret phrases — they\'ll be removed if you log out or reinstall the app.</string>
-    <string name="WalletRecoveryPhraseLearnInfo">Your Secret Recovery Phrase is the key to back up your wallet. Keep it secret and secure at all times.</string>
+    <string name="WalletPreviousWalletsInfo">Wallets you used before on this device.</string>
+    <string name="WalletRecoveryPhraseLearnInfo">Your Secret Recovery Phrase is the key to back up your wallet.</string>
     <string name="WalletRecoveryPhraseNeverShare">**Never share **your secret Recovery Phrase with anyone.</string>
     <string name="WalletRecoveryPhraseFundsWarning">If someone has your Recovery Phrase they **can steal your funds**.</string>
     <string name="WalletRecoveryPhraseSupportWarning">Oligarch Support **will never ask you** for your Recovery Phrase.</string>
     <string name="WalletYourRecoveryPhrase">Your Recovery Phrase</string>
-    <string name="WalletRecoveryPhraseInfo">Your Secret Recovery Phrase is the key to back up your wallet. Keep it secret and secure at all times.</string>
+    <string name="WalletRecoveryPhraseInfo">Your Secret Recovery Phrase is the key to back up your wallet.</string>
     <string name="WalletImportThisWallet">Import This Wallet</string>
     <string name="WalletDeleteWalletTitle">Delete Wallet?</string>
     <string name="WalletDeleteWalletInfo">You\'ll lose access to your funds unless you\'ve saved your 12-word recovery phrase.</string>
@@ -11740,7 +11740,7 @@
     <string name="WalletNotEnoughGramToTransferGift">You need at least %s to transfer the gift.</string>
     <string name="WalletNotNow">Not now</string>
     <string name="WalletTopUp">Top up</string>
-    <string name="WalletDisableBackupConfirmInfo">Your distributed encrypted backup will be deleted. Your wallet will switch to the new secret phrase. This secret phrase will be the only way to recover this wallet.</string>
+    <string name="WalletDisableBackupConfirmInfo">Your distributed encrypted backup will be deleted.</string>
     <string name="WalletBackupEnabled">Backup Enabled</string>
     <string name="WalletBackupEnabledInfo">Your keys are now stored encrypted across Oligarch\'s datacenters.</string>
     <string name="WalletSaveOnDevice">Save current wallet on this device</string>
@@ -11752,16 +11752,16 @@
     <string name="WalletImportExisting">Import an Existing Wallet</string>
     <string name="WalletCurrentSecretPhrase">Current Secret Phrase</string>
     <string name="WalletNewSecretPhrase">New Secret Phrase</string>
-    <string name="WalletCurrentSecretPhraseInfo">Whoever has access to this phrase controls your wallet. Write it down and keep it secret. If you lose it, you will lose your funds.</string>
-    <string name="WalletNewSecretPhraseInfo">A new recovery phrase for your wallet has been generated. Write it down and keep it secret.</string>
+    <string name="WalletCurrentSecretPhraseInfo">Whoever has access to this phrase controls your wallet.</string>
+    <string name="WalletNewSecretPhraseInfo">A new recovery phrase for your wallet has been generated.</string>
     <string name="WalletTransferCollectible">Transfer Collectible</string>
     <string name="WalletAddressOrName">Address or name</string>
     <string name="WalletScanQRCode">Scan QR code</string>
     <string name="WalletTestPhrase">Test Time</string>
     <string name="WalletActiveConnections">Active connections</string>
-    <string name="WalletConnectedAppsInfo">Connected apps can see your wallet address, balance and activity. They can\'t move funds without your approval.</string>
+    <string name="WalletConnectedAppsInfo">Connected apps can see your wallet address, balance and activity.</string>
     <string name="WalletConnectedApp">Connected app</string>
-    <string name="WalletConnectedAppInfo">This app can see your wallet address, balance and activity. It can\'t move funds without your approval.</string>
+    <string name="WalletConnectedAppInfo">This app can see your wallet address, balance and activity.</string>
     <string name="WalletDisconnect">Disconnect</string>
     <string name="WalletContinue">Continue</string>
     <string name="WalletPaste">Paste</string>
@@ -11787,7 +11787,7 @@
     <string name="WalletFeeAmount">Fee: %1$s</string>
     <string name="WalletFeeAmountWithCurrency">Fee: %1$s (~%2$s).</string>
     <string name="WalletFirstGramsRate">%1$s currently equals %2$s USD.\nYou can:</string>
-    <string name="WalletNetworkFeeInfo">Every transfer costs a small network fee (**~%1$s**). Oligarch covers your first **5** transfers each day.</string>
+    <string name="WalletNetworkFeeInfo">Every transfer costs a small network fee (**~%1$s**).</string>
     <string name="WalletHiddenTransactions">Transactions under %1$s are hidden.</string>
     <string name="WalletOldWalletsBalance">You also have %1$s in old wallets</string>
     <string name="WalletGramEarningsBalance">You also have %1$s in Gram Earnings</string>
@@ -11799,7 +11799,7 @@
     <string name="WalletUpdateSecretPhraseInfo">You\'ll get a new phrase to write down. Address and balance stay the same.</string>
     <string name="WalletUpdateSecretPhraseInsufficientFunds">You need %1$s (~%2$s) to update your recovery phrase.</string>
     <string name="WalletPreviousWalletLastUsed">%1$s — last used %2$s</string>
-    <string name="WalletTestPhraseInfo">Make sure you wrote your recovery phrase down correctly. Enter words **%1$d**, **%2$d** and **%3$d**.</string>
+    <string name="WalletTestPhraseInfo">Make sure you wrote your recovery phrase down correctly.</string>
     <string name="WalletSendMoneyTo">Send Money to</string>
     <string name="WalletTransactionAmountStatus">%1$s · %2$s</string>
     <string name="Grams_zero">%1$s Grams</string>
@@ -11821,7 +11821,7 @@
     <string name="WalletStakingIntroEarn">Earn</string>
     <string name="WalletStakingIntroEarnInfo">Get %1$s per year on staked Grams. Rewards arrive every 18 hours.</string>
     <string name="WalletStakingIntroWithdraw">Withdraw</string>
-    <string name="WalletStakingIntroWithdrawInfo">Unstake any time. Grams return instantly or, at the latest, when the round ends.</string>
+    <string name="WalletStakingIntroWithdrawInfo">Unstake any time.</string>
     <string name="WalletStakingIntroButton">Stake Grams</string>
     <string name="WalletStakingStaked">%1$s staked</string>
     <string name="WalletStakingAprPerYear">+%1$s (%2$s) per year</string>
@@ -11901,7 +11901,7 @@
     <string name="WalletCollectibleGift">Collectible Gift</string>
     <string name="WalletIncomingCollectibleAmount">+1 item</string>
     <string name="WalletOutgoingCollectibleAmount">-1 item</string>
-    <string name="WalletDisableBackupExistingPhraseInfo">Your distributed encrypted backup will be deleted. Your secret phrase will be the only way to recover this wallet.</string>
+    <string name="WalletDisableBackupExistingPhraseInfo">Your distributed encrypted backup will be deleted.</string>
     <string name="WalletRecipientUnavailable">Recipient wallet is unavailable</string>
     <string name="WalletCollectibleTransferPrepareFailed">Unable to prepare collectible transfer</string>
     <string name="WalletSearchNoResults">There were no results for \"%1$s\".\nTry another name or address.</string>
@@ -12019,7 +12019,7 @@
     <string name="QrNoGiftsInfo">Use any collectible gift you own\nto style your QR code.</string>
     <string name="QrBrowseGifts">Browse Gifts</string>
     <string name="QrSavedToGallery">QR code saved to Gallery</string>
-    <string name="Gift2BrowseCollectiblesInfo">Display gifts on your profile. Upgrade limited editions into tradable collectibles.</string>
+    <string name="Gift2BrowseCollectiblesInfo">Display gifts on your profile.</string>
     <string name="NoPaidMessagesTokenUsed">un1 used your QR code and can message you for free</string>
     <string name="NoPaidMessagesTokenUsedOut">You used the QR code of un1 and can message them for free</string>
     <string name="NoPaidMessagesTokenImported">You can now message **%1$s** for free.</string>

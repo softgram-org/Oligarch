@@ -255,6 +255,7 @@ public class LiteMode {
             batteryDefaultValue = BATTERY_MEDIUM;
         }
 
+        defaultValue |= FLAGS_ANIMATED_STICKERS | FLAGS_ANIMATED_EMOJI | FLAGS_CHAT;
         final SharedPreferences preferences = MessagesController.getGlobalMainSettings();
         if (!preferences.contains("lite_mode6")) {
             if (preferences.contains("lite_mode5")) {

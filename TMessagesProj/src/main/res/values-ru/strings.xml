@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="AppName">Oligarch</string>
-    <string name="AppNameBeta">Oligarch Beta</string>
+    <string name="AppNameBeta">Oligarch</string>
     <string name="LanguageName">Русский</string>
     <string name="English">Английский</string>
     <string name="LanguageNameInEnglish">Russian</string>

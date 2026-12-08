@@ -2390,12 +2390,12 @@
     <string name="InuUpdateInstallingNotificationHint">Güncelleme yüklendiğinde bilgilendirileceksiniz</string>
     <string name="InuUpdateNotificationChannel">Uygulama güncellemeleri</string>
     <string name="InuUpdates">Güncellemeler</string>
-    <string name="InuUpdatesIncludeBeta">Beta güncellemelerini al</string>
+    <string name="InuUpdatesIncludeBeta"> güncellemelerini al</string>
     <string name="InuUserProfile">Kullanıcı profili</string>
     <string name="InuUseSystemEmoji">Sistem emojilerini kullan</string>
     <string name="InuUseSystemEmojiInfo">Emojileri Oligarch setiyle değil sistem yazı tipiyle çizer. Her yerde uygulanması için uygulamayı yeniden başlatın.</string>
     <string name="InuVersion">Oligarch v%1$s (derleme %2$s)</string>
-    <string name="InuVersionBetaSuffix">(Beta)</string>
+    <string name="InuVersionBetaSuffix"></string>
     <string name="InuViewOnceShowNormal">Tek seferlik açılmanın ardına gizlemek yerine normal bir fotoğraf olarak göster</string>
     <string name="InuVoiceMessages">Sesli mesajlar</string>
     <string name="InuVoiceSkipInSession">Sesli mesajlar için sonraki ve önceki</string>

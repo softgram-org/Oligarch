@@ -611,7 +611,7 @@ public class SharedConfig {
             fontSizeIsDefault = !preferences.contains("fons_size");
             bubbleRadius = preferences.getInt("bubbleRadius", 17);
             ivFontSize = preferences.getInt("iv_font_size", fontSize);
-            allowBigEmoji = preferences.getBoolean("allowBigEmoji", true);
+            allowBigEmoji = preferences.getBoolean("allowBigEmoji", false);
             useSystemEmoji = desu.inugram.InuConfig.USE_SYSTEM_EMOJI.getValue();
             useSystemBoldFont = preferences.getBoolean("useSystemBoldFont", false);
             forceForumTabs = preferences.getBoolean("forceForumTabs", false);
@@ -628,7 +628,7 @@ public class SharedConfig {
             forceDisableTabletMode = preferences.getBoolean("forceDisableTabletMode", false);
             streamAllVideo = preferences.getBoolean("streamAllVideo", BuildVars.DEBUG_VERSION);
             streamMkv = preferences.getBoolean("streamMkv", false);
-            suggestStickers = preferences.getInt("suggestStickers", 0);
+            suggestStickers = preferences.getInt("suggestStickers", 2);
             suggestAnimatedEmoji = preferences.getBoolean("suggestAnimatedEmoji", false);
             overrideDevicePerformanceClass = preferences.getInt("overrideDevicePerformanceClass", -1);
             devicePerformanceClass = preferences.getInt("devicePerformanceClass", -1);
@@ -636,8 +636,8 @@ public class SharedConfig {
             sortFilesByName = preferences.getBoolean("sortFilesByName", false);
             noSoundHintShowed = preferences.getBoolean("noSoundHintShowed", false);
             directShareHash = preferences.getString("directShareHash2", null);
-            useThreeLinesLayout = preferences.getBoolean("useThreeLinesLayout", false);
-            archiveHidden = preferences.getBoolean("archiveHidden", false);
+            useThreeLinesLayout = preferences.getBoolean("useThreeLinesLayout", true);
+            archiveHidden = preferences.getBoolean("archiveHidden", true);
             distanceSystemType = preferences.getInt("distanceSystemType", 0);
             keepMedia = preferences.getInt("keep_media", CacheByChatsController.KEEP_MEDIA_ONE_MONTH);
             debugWebView = preferences.getBoolean("debugWebView", false);

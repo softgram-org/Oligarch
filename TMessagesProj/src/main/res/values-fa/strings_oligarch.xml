@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="OlgGroupAppearance">ظاهر و تجربه کاربری</string>
+    <string name="OlgGroupCommunication">ارتباطات</string>
+    <string name="OlgGroupAccount">حساب و امنیت</string>
+    <string name="OlgGroupIntelligence">هوش و ابزارها</string>
+    <string name="OlgGroupApplication">برنامه</string>
+    <string name="OlgTranslation">ترجمه</string>
+    <string name="OlgAboutTagline">تجربه‌ی اولیگارش.</string>
+    <string name="OlgAboutVersion">نسخه و ساخت</string>
+    <string name="OlgAboutOligarch">درباره اولیگارش</string>
+    <string name="OlgAboutChannel">کانال رسمی</string>
+    <string name="OlgPrivacyPolicy">سیاست حریم خصوصی</string>
+    <string name="OlgLicenses">مجوزهای متن‌باز</string>
+    <string name="OlgCredits">سازندگان</string>
+    <string name="OlgAboutText">اولیگارش یک تجربه‌ی پیام‌رسانی اختصاصی است؛ جایی که طراحی پالوده با کارکردی بی‌مصالحه یکی می‌شود.\n\nاولیگارش با دقت و فلسفه‌ای متمایز ساخته شده و حریم خصوصی، شکوه و کنترل کامل را در محیطی گرد هم می‌آورد که برای کسانی طراحی شده که از تجربه‌ی دیجیتال خود انتظار بیشتری دارند.\n\nفقط یک پیام‌رسان دیگر نیست؛ استانداردی مستقل است.</string>
+    <string name="OlgLicensesText">اولیگارش بر پایه‌ی کد متن‌باز تلگرام برای اندروید (مجوز GNU GPL نسخه‌ی ۲ یا بالاتر) و کارهای متن‌باز دیگری با مجوزهای GPL و MIT ساخته شده است. اعلان‌های حق نشر و متن مجوزها، مطابق الزام خود مجوزها، در مخزن پروژه نگه داشته می‌شوند.</string>
+    <string name="OlgCreditsText">طراحی و توسعه: تیم اولیگارش. سپاس از جامعه‌ی متن‌باز که این کار بر پایه‌ی کار آن‌هاست.</string>
+    <string name="StakeDiceTitleBeta">جدید</string>
+    <string name="AppNameBeta">اولیگارش</string>
+    <string name="AppUpdateBeta">به‌روزرسانی اولیگارش</string>
+    <string name="InuBottomTabsStyleTelegram">کلاسیک</string>
+    <string name="InuChatMenuEntinyGram">اولیگارش</string>
+    <string name="InuDisguiseName">اولیگارش</string>
+</resources>

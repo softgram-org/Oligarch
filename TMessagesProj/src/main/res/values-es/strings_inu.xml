@@ -2420,7 +2420,7 @@ Aunque los concedas, un plugin todavía puede:</string>
     <string name="InuUseSystemEmoji">Usar emoji del sistema</string>
     <string name="InuUseSystemEmojiInfo">Dibuja los emoji con la fuente del sistema en lugar del conjunto de Oligarch. Reinicia la app para aplicarlo en todas partes.</string>
     <string name="InuVersion">Oligarch %1$s (%2$s)</string>
-    <string name="InuVersionBetaSuffix">(Beta)</string>
+    <string name="InuVersionBetaSuffix"></string>
     <string name="InuViewOnceShowNormal">Mostrar como foto normal en lugar de limitarla tras la revelación única</string>
     <string name="InuVoiceMessages">Mensajes de voz</string>
     <string name="InuVoiceSkipInSession">Siguiente y anterior en mensajes de voz</string>
