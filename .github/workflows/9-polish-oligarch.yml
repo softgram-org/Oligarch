@@ -69,7 +69,18 @@ jobs:
 
 
           if os.path.exists(MARKER):
-              print("Polish already applied - nothing to do.")
+              # repair for the first version of this step: wrong version field in the About page
+              ap = KT + "/ui/settings/OligarchAboutActivity.kt"
+              s = read(ap) if os.path.exists(ap) else ""
+              if "BuildVars.BUILD_VERSION}" in s:
+                  s = s.replace('"${BuildVars.BUILD_VERSION_STRING} (${BuildVars.BUILD_VERSION})"',
+                                '"${UpdateHelper.stockVersionName} (${BuildConfig.STOCK_VERSION_CODE})"')
+                  s = s.replace("import org.telegram.messenger.BuildVars\n",
+                                "import desu.inugram.helpers.update.UpdateHelper\nimport org.telegram.messenger.BuildConfig\n")
+                  write(ap, s)
+                  print("Repaired the About page version field.")
+              else:
+                  print("Polish already applied - nothing to do.")
               sys.exit(0)
           if not os.path.exists(".oligarch-brand-applied"):
               die("run '8 - Brand Oligarch' first")
@@ -245,7 +256,8 @@ jobs:
           import android.widget.LinearLayout
           import android.widget.TextView
           import org.telegram.messenger.AndroidUtilities
-          import org.telegram.messenger.BuildVars
+          import desu.inugram.helpers.update.UpdateHelper
+          import org.telegram.messenger.BuildConfig
           import org.telegram.messenger.LocaleController
           import org.telegram.messenger.R
           import org.telegram.messenger.browser.Browser
@@ -287,7 +299,7 @@ jobs:
                   items.add(UItem.asCustomShadow(Header(context)))
                   items.add(UItem.asShadow(null))
                   items.add(UItem.asButton(ID_VERSION, R.drawable.msg_info, LocaleController.getString(R.string.OlgAboutVersion),
-                      "${BuildVars.BUILD_VERSION_STRING} (${BuildVars.BUILD_VERSION})"))
+                      "${UpdateHelper.stockVersionName} (${BuildConfig.STOCK_VERSION_CODE})"))
                   items.add(mkSubPageButton(ID_ABOUT, R.drawable.msg_help, LocaleController.getString(R.string.OlgAboutOligarch)))
                   items.add(UItem.asButton(ID_CHANNEL, R.drawable.msg_channel, LocaleController.getString(R.string.OlgAboutChannel), "@Oligarch_org"))
                   items.add(mkSubPageButton(ID_PRIVACY, R.drawable.msg_policy, LocaleController.getString(R.string.OlgPrivacyPolicy)))
