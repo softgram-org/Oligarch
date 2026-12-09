@@ -602,12 +602,12 @@
     <string name="InuDeviceSpoofPresetReal">دستگاه واقعی</string>
     <string name="InuDeviceSpoofPreview">ظاهر نهایی</string>
     <string name="InuDeviceSpoofSystem">نسخه سیستم</string>
-    <string name="InuDeviceSpoofVerify">بررسی آنچه اولیگارش می‌بیند</string>
+    <string name="InuDeviceSpoofVerify">بررسی آنچه Telegram می‌بیند</string>
     <string name="InuDeviceSpoofVerifyFailed">بارگیری نشست‌های شما ممکن نشد.</string>
     <string name="InuDeviceSpoofVerifyMatch">با تنظیمات شما مطابقت دارد.</string>
     <string name="InuDeviceSpoofVerifyMismatch">هنوز مطابقت ندارد. ابتدا برنامه را راه‌اندازی مجدد کنید؛ ممکن است سرور نامی را که هنگام ساخت این نشست ثبت شده نگه داشته باشد.</string>
-    <string name="InuDeviceSpoofVerifyResult">اولیگارش در این نشست می‌بیند:\nدستگاه: %1$s\nسیستم: %2$s\nبرنامه: %3$s %4$s\n\nمورد انتظار:\nدستگاه: %5$s\nسیستم: %6$s\n\n%7$s</string>
-    <string name="InuDeviceSpoofWarning">فقط مشخصات دستگاهی که خودِ برنامه گزارش می‌دهد تغییر می‌کند. نشانی IP، فعالیت حساب، هویت برنامه (بسته و امضا) و گواهی‌سنجی واقعی می‌مانند، بنابراین اولیگارش همچنان می‌تواند بفهمد این یک کلاینت غیررسمی است. این کار ممکن است شرایط استفاده از خدمات اولیگارش را نقض کند. تغییرات پس از راه‌اندازی مجدد اعمال می‌شوند.</string>
+    <string name="InuDeviceSpoofVerifyResult">Telegram در این نشست می‌بیند:\nدستگاه: %1$s\nسیستم: %2$s\nبرنامه: %3$s %4$s\n\nمورد انتظار:\nدستگاه: %5$s\nسیستم: %6$s\n\n%7$s</string>
+    <string name="InuDeviceSpoofWarning">فقط مشخصات دستگاهی که خودِ برنامه گزارش می‌دهد تغییر می‌کند. نشانی IP، فعالیت حساب، هویت برنامه (بسته و امضا) و گواهی‌سنجی واقعی می‌مانند، بنابراین Telegram همچنان می‌تواند بفهمد این یک کلاینت غیررسمی است. این کار ممکن است شرایط استفاده از خدمات Telegram را نقض کند. تغییرات پس از راه‌اندازی مجدد اعمال می‌شوند.</string>
     <string name="InuDialogAvatarOpensProfile">ضربه روی آواتار نمایه را باز می‌کند</string>
     <string name="InuDialogAvatarOpensProfileInfo">ضربه روی آواتار یک گفتگو در فهرست، به‌جای گفتگو مستقیماً نمایه او را باز می‌کند.</string>
     <string name="InuDialogsFab">دکمه کنش شناور</string>

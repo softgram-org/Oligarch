@@ -43,8 +43,6 @@ class AiSettingsActivity : SettingsPageActivity() {
         items.add(UItem.asButton(BUTTON_ROLE, LocaleController.getString(R.string.InuAiRoles), roleSummary()))
         items.add(UItem.asShadow(LocaleController.getString(R.string.InuAiRolesSubtitle)))
 
-        items.add(mkSubPageButton(BUTTON_TRANSLATOR, R.drawable.entiny_translator, LocaleController.getString(R.string.InuTranslator)))
-        items.add(UItem.asShadow(null))
     }
 
     override fun onClick(item: UItem, view: View, position: Int, x: Float, y: Float) {
@@ -119,7 +117,6 @@ class AiSettingsActivity : SettingsPageActivity() {
                 SearchRegistry.Entry("ai-feature-editor", R.string.InuAiEditorTitle, ENTRY_EDITOR),
                 SearchRegistry.Entry("ai-feature-summary", R.string.InuAiSummary, ENTRY_SUMMARY),
                 SearchRegistry.Entry("ai-allow-insecure", R.string.InuAiAllowInsecure, TOGGLE_INSECURE),
-                SearchRegistry.Entry("open-translator", R.string.InuTranslator, BUTTON_TRANSLATOR),
             ),
         )
     }

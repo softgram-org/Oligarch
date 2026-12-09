@@ -1,5 +1,7 @@
 package desu.inugram.ui.settings
 
+import org.telegram.ui.Components.IconBackgroundColors
+import org.telegram.ui.SettingsActivity
 import android.content.Context
 import android.view.View
 import android.widget.EditText
@@ -81,30 +83,30 @@ class InuSettingsActivity : SettingsPageActivity() {
         items.add(UItem.asShadow(null))
 
         items.add(UItem.asHeader(LocaleController.getString(R.string.OlgGroupAppearance)))
-        items.add(mkSubPageButton(CAT_HOME, R.drawable.msg_home, LocaleController.getString(R.string.InuHomeAndChatList)))
-        items.add(mkSubPageButton(CAT_ANNOYANCES, R.drawable.msg_customize, LocaleController.getString(R.string.InuAnnoyances)))
+        items.add(SettingsActivity.SettingCell.Factory.of(CAT_HOME, IconBackgroundColors.BLUE_DEEP.top, IconBackgroundColors.BLUE_DEEP.bottom, R.drawable.settings_folders, LocaleController.getString(R.string.InuHomeAndChatList), LocaleController.getString(R.string.OlgSubHome)))
+        items.add(SettingsActivity.SettingCell.Factory.of(CAT_ANNOYANCES, IconBackgroundColors.PURPLE.top, IconBackgroundColors.PURPLE.bottom, R.drawable.settings_features, LocaleController.getString(R.string.InuAnnoyances), LocaleController.getString(R.string.OlgSubInterface)))
         items.add(UItem.asShadow(null))
 
         items.add(UItem.asHeader(LocaleController.getString(R.string.OlgGroupCommunication)))
-        items.add(mkSubPageButton(CAT_CHATS, R.drawable.msg_msgbubble, LocaleController.getString(R.string.InuChatsAndMessages)))
-        items.add(mkSubPageButton(CAT_MEDIA, R.drawable.msg_calls, LocaleController.getString(R.string.InuMediaAndCalls)))
-        items.add(mkSubPageButton(CAT_NETWORK, R.drawable.msg_notifications, LocaleController.getString(R.string.InuNetworkAndNotifications)))
+        items.add(SettingsActivity.SettingCell.Factory.of(CAT_CHATS, IconBackgroundColors.ORANGE.top, IconBackgroundColors.ORANGE.bottom, R.drawable.settings_chat, LocaleController.getString(R.string.InuChatsAndMessages), LocaleController.getString(R.string.OlgSubChats)))
+        items.add(SettingsActivity.SettingCell.Factory.of(CAT_MEDIA, IconBackgroundColors.GREEN.top, IconBackgroundColors.GREEN.bottom, R.drawable.settings_calls, LocaleController.getString(R.string.InuMediaAndCalls), LocaleController.getString(R.string.OlgSubMedia)))
+        items.add(SettingsActivity.SettingCell.Factory.of(CAT_NETWORK, IconBackgroundColors.RED.top, IconBackgroundColors.RED.bottom, R.drawable.settings_sounds, LocaleController.getString(R.string.InuNetworkAndNotifications), LocaleController.getString(R.string.OlgSubNetwork)))
         items.add(UItem.asShadow(null))
 
         items.add(UItem.asHeader(LocaleController.getString(R.string.OlgGroupAccount)))
-        items.add(mkSubPageButton(CAT_PROFILE_ACCOUNTS, R.drawable.msg_contacts, LocaleController.getString(R.string.InuProfileAndAccounts)))
-        items.add(mkSubPageButton(CAT_PRIVACY, R.drawable.msg_secret, LocaleController.getString(R.string.InuPrivacyAndFreedom)))
-        items.add(mkSubPageButton(CAT_RESTRICTED, R.drawable.msg_block, LocaleController.getString(R.string.InuRestrictedFeatures)))
+        items.add(SettingsActivity.SettingCell.Factory.of(CAT_PROFILE_ACCOUNTS, IconBackgroundColors.BLUE.top, IconBackgroundColors.BLUE.bottom, R.drawable.settings_account, LocaleController.getString(R.string.InuProfileAndAccounts), LocaleController.getString(R.string.OlgSubProfile)))
+        items.add(SettingsActivity.SettingCell.Factory.of(CAT_PRIVACY, IconBackgroundColors.GREEN.top, IconBackgroundColors.GREEN.bottom, R.drawable.settings_privacy, LocaleController.getString(R.string.InuPrivacyAndFreedom), LocaleController.getString(R.string.OlgSubPrivacy)))
+        items.add(SettingsActivity.SettingCell.Factory.of(CAT_RESTRICTED, IconBackgroundColors.ORANGE_DEEP.top, IconBackgroundColors.ORANGE_DEEP.bottom, R.drawable.settings_policy, LocaleController.getString(R.string.InuRestrictedFeatures), LocaleController.getString(R.string.OlgSubRestricted)))
         items.add(UItem.asShadow(null))
 
         items.add(UItem.asHeader(LocaleController.getString(R.string.OlgGroupIntelligence)))
-        items.add(mkSubPageButton(BUTTON_AI, R.drawable.msg_bot, LocaleController.getString(R.string.InuAiAndTranslator)))
-        items.add(mkSubPageButton(BUTTON_TRANSLATION, R.drawable.msg_translate, LocaleController.getString(R.string.OlgTranslation)))
+        items.add(SettingsActivity.SettingCell.Factory.of(BUTTON_AI, IconBackgroundColors.CYAN.top, IconBackgroundColors.CYAN.bottom, R.drawable.settings_ask, LocaleController.getString(R.string.InuAiAndTranslator), LocaleController.getString(R.string.OlgSubAi)))
+        items.add(SettingsActivity.SettingCell.Factory.of(BUTTON_TRANSLATION, IconBackgroundColors.PURPLE.top, IconBackgroundColors.PURPLE.bottom, R.drawable.settings_language, LocaleController.getString(R.string.OlgTranslation), LocaleController.getString(R.string.OlgSubTranslation)))
         items.add(UItem.asShadow(null))
 
         items.add(UItem.asHeader(LocaleController.getString(R.string.OlgGroupApplication)))
-        items.add(mkSubPageButton(CAT_SYSTEM, R.drawable.msg_settings, LocaleController.getString(R.string.InuRootSystem)))
-        items.add(mkSubPageButton(CAT_ABOUT, R.drawable.msg_info, LocaleController.getString(R.string.InuAbout)))
+        items.add(SettingsActivity.SettingCell.Factory.of(CAT_SYSTEM, IconBackgroundColors.BLUE_DEEP.top, IconBackgroundColors.BLUE_DEEP.bottom, R.drawable.settings_data, LocaleController.getString(R.string.InuRootSystem), LocaleController.getString(R.string.OlgSubSystem)))
+        items.add(SettingsActivity.SettingCell.Factory.of(CAT_ABOUT, IconBackgroundColors.GRAY.top, IconBackgroundColors.GRAY.bottom, R.drawable.settings_faq, LocaleController.getString(R.string.InuAbout), LocaleController.getString(R.string.OlgSubAbout)))
         items.add(UItem.asShadow(null))
     }
 

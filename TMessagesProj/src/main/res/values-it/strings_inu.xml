@@ -278,7 +278,7 @@ Questa azione non può essere annullata.</string>
     <string name="InuBackupResetSuccess">Reimpostate %1$d impostazioni</string>
     <string name="InuBackupSettings">Backup e ripristino</string>
     <string name="InuBanUserConfirm">Bannare %1$s da questo gruppo?</string>
-    <string name="InuBetaPill">beta</string>
+    <string name="InuBetaPill">new</string>
     <string name="InuWhatsNew">Novità</string>
     <string name="InuNewBadge">nuovo</string>
     <string name="InuBiometricAllowDeviceCredential">Consenti PIN/sequenza del dispositivo</string>

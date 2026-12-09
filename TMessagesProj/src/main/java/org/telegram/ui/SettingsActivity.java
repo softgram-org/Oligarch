@@ -816,7 +816,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         // (InuConfig.PROFILE_SETTINGS_ROWS). Separators added here are rebuilt per stock group
         // by ProfileSettingsHelper.reorder after the user's order is applied.
         if (!desu.inugram.helpers.security.ParanoiaHelper.shouldHideSettings()) {
-            items.add(SettingCell.Factory.of(99, IconBackgroundColors.ENTINY.top, IconBackgroundColors.ENTINY.bottom, R.drawable.icon_settings_inu, getString(R.string.InuSettings), getString(R.string.InuSettingsInfo)));
+            items.add(SettingCell.Factory.of(99, IconBackgroundColors.ENTINY.top, IconBackgroundColors.ENTINY.bottom, R.drawable.settings_oligarch, getString(R.string.InuSettings), getString(R.string.InuSettingsInfo)));
             items.add(UItem.asShadow(null));
         }
 

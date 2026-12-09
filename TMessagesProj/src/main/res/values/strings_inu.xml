@@ -274,7 +274,7 @@
     <string name="InuBackupResetSuccess">Reset %1$d settings</string>
     <string name="InuBackupSettings">Backup &amp; reset</string>
     <string name="InuBanUserConfirm">Ban %1$s from this group?</string>
-    <string name="InuBetaPill">beta</string>
+    <string name="InuBetaPill">new</string>
     <string name="InuWhatsNew">What\'s new</string>
     <string name="InuNewBadge">new</string>
     <string name="InuBiometricAllowDeviceCredential">Allow device PIN/pattern</string>
@@ -604,12 +604,12 @@
     <string name="InuDeviceSpoofPresetReal">Real device</string>
     <string name="InuDeviceSpoofPreview">How it will look</string>
     <string name="InuDeviceSpoofSystem">System version</string>
-    <string name="InuDeviceSpoofVerify">Check what Oligarch sees</string>
+    <string name="InuDeviceSpoofVerify">Check what Telegram sees</string>
     <string name="InuDeviceSpoofVerifyFailed">Could not load your sessions.</string>
     <string name="InuDeviceSpoofVerifyMatch">Matches your settings.</string>
     <string name="InuDeviceSpoofVerifyMismatch">Does not match yet. Restart the app first; the server may keep the name from when this session was created.</string>
-    <string name="InuDeviceSpoofVerifyResult">Oligarch sees for this session:\nDevice: %1$s\nSystem: %2$s\nApp: %3$s %4$s\n\nExpected:\nDevice: %5$s\nSystem: %6$s\n\n%7$s</string>
-    <string name="InuDeviceSpoofWarning">Only the self-reported device details change. Your IP address, account activity, the app\'s identity (package and signature) and attestation stay real, so Oligarch can still tell this is an unofficial client. This may violate Oligarch\'s Terms of Service. Changes apply after a restart.</string>
+    <string name="InuDeviceSpoofVerifyResult">Telegram sees for this session:\nDevice: %1$s\nSystem: %2$s\nApp: %3$s %4$s\n\nExpected:\nDevice: %5$s\nSystem: %6$s\n\n%7$s</string>
+    <string name="InuDeviceSpoofWarning">Only the self-reported device details change. Your IP address, account activity, the app\'s identity (package and signature) and attestation stay real, so Telegram can still tell this is an unofficial client. This may violate Telegram\'s Terms of Service. Changes apply after a restart.</string>
     <string name="InuDialogAvatarOpensProfile">Tap avatar to open profile</string>
     <string name="InuDialogAvatarOpensProfileInfo">Tapping a chat\'s avatar in the chat list opens their profile directly instead of the chat.</string>
     <string name="InuDialogsFab">FAB</string>

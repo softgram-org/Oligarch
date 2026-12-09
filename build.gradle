@@ -84,7 +84,7 @@ def currentVerCode = System.getenv('INU_BUILD') ? Integer.parseInt(System.getenv
 
 ext {
   inuPluginless = (findProperty('inu.pluginless') ?: inuBuildProperties.getProperty('inu.pluginless', 'false')).toBoolean()
-  verName = "${APP_VERSION_NAME}${commitId != null ? "-${commitId.take(7)}" : ''}"
+  verName = "${APP_VERSION_NAME}"
   verCode = currentVerCode
   stockVerCode = Integer.parseInt(APP_VERSION_CODE)
   buildDate = java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ISO_DATE)

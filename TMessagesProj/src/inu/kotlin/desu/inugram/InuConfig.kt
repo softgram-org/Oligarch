@@ -1339,7 +1339,7 @@ val MEMORY_TRIM = BoolItem("memory_trim", true)
     const val IOS_BOTTOM_BAR_MAX_TRANSPARENCY = 75
 
     @JvmField
-    val REDUCE_MENU_MOTION = BoolItem("reduce_menu_motion", true)
+    val REDUCE_MENU_MOTION = BoolItem("reduce_menu_motion", false)
 
     @JvmField
     val PROFILE_PHOTO_GRADIENT_FADE = BoolItem("profile_photo_gradient_fade", false)
@@ -1586,10 +1586,10 @@ val MEMORY_TRIM = BoolItem("memory_trim", true)
     val ANIMATION_SPEED = FloatItem("animation_speed", 1.0f)
 
     @JvmField
-    val ICON_PACKS = StringItem("icon_packs", "")
+    val ICON_PACKS = StringItem("icon_packs", "oligarch")
 
     @JvmField
-    val ICON_PACKS_ORDER = StringItem("icon_packs_order", "")
+    val ICON_PACKS_ORDER = StringItem("icon_packs_order", "oligarch,solar")
 
     @JvmField
     val CENTER_TITLE_CHATS = BoolItem("center_title_chats", false)

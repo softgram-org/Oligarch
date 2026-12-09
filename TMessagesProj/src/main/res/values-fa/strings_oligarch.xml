@@ -22,4 +22,16 @@
     <string name="InuBottomTabsStyleTelegram">کلاسیک</string>
     <string name="InuChatMenuEntinyGram">اولیگارش</string>
     <string name="InuDisguiseName">اولیگارش</string>
+    <string name="OlgSubHome">پوشه‌ها، زبانه‌ها، چیدمان</string>
+    <string name="OlgSubInterface">ساده‌سازی و پالایش</string>
+    <string name="OlgSubChats">ورودی، منوها، اشاره‌ها</string>
+    <string name="OlgSubMedia">دوربین، صدا، پخش</string>
+    <string name="OlgSubNetwork">ارسال، پروکسی، مسیریابی</string>
+    <string name="OlgSubProfile">هویت و حساب‌ها</string>
+    <string name="OlgSubPrivacy">محرمانگی، گاوصندوق، آرشیو</string>
+    <string name="OlgSubRestricted">محتوای محافظت‌شده و محدودیت‌ها</string>
+    <string name="OlgSubAi">ارائه‌دهندگان، ویرایشگر، خلاصه</string>
+    <string name="OlgSubTranslation">زبان‌ها و موتورها</string>
+    <string name="OlgSubSystem">حافظه، پشتیبان، عیب‌یابی</string>
+    <string name="OlgSubAbout">نسخه، کانال، مجوزها</string>
 </resources>

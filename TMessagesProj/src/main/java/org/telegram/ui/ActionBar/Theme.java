@@ -9753,7 +9753,7 @@ public class Theme {
     }
 
     public static boolean isWallpaperMotion() {
-        return isWallpaperMotion;
+        return true;
     }
 
     public static boolean isPatternWallpaper() {
