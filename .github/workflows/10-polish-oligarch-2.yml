@@ -1,0 +1,287 @@
+name: 10 - Polish Oligarch 2
+
+# Run once, AFTER "9 - Polish Oligarch". Before running, upload "oligarch.icons" (the default icon pack) into the "branding" folder.
+# Welcome-screen logo, round splash, gear icon for Oligarch Settings, new Discretion Mode icon, coloured Telegram-style tiles,
+# no Translation inside AI & Assistant, version without commit code, device-identity texts, parallax on everywhere,
+# default icon pack.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  polish2:
+    name: Polish Oligarch 2
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.ref }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install picture tools
+        run: pip install pillow numpy
+
+      - name: Polish 2
+        run: |
+          cat > /tmp/polish2.py <<'PYEOF'
+          #!/usr/bin/env python3
+          """Oligarch polish 2 (run after '9 - Polish Oligarch'), from the repository root.
+           welcome-screen logo, round splash, settings-row gear icon, new Discretion Mode icon, coloured Telegram-style tiles
+           in the Oligarch Settings list, no Translation inside AI, version without commit code, device-identity texts,
+           parallax on everywhere, default icon pack. Safe to run again."""
+          import glob, os, re, sys, zipfile, json
+
+          KT = "TMessagesProj/src/inu/kotlin/desu/inugram"
+          JAVA = "TMessagesProj/src/main/java"
+          RES = "TMessagesProj/src/main/res"
+          ASSETS = "TMessagesProj/src/main/assets"
+          MARKER = ".oligarch-polish2-applied"
+
+
+          def die(msg):
+              sys.exit("ERROR: " + msg)
+
+
+          def read(p):
+              return open(p, encoding="utf-8", errors="surrogateescape").read()
+
+
+          def write(p, s):
+              d = os.path.dirname(p)
+              if d:
+                  os.makedirs(d, exist_ok=True)
+              open(p, "w", encoding="utf-8", errors="surrogateescape").write(s)
+
+
+          if os.path.exists(MARKER):
+              print("Polish 2 already applied - nothing to do.")
+              sys.exit(0)
+          if not os.path.exists(".oligarch-polish-applied"):
+              die("run '9 - Polish Oligarch' first")
+          for need in ("branding/logo.png", "branding/oligarch.icons"):
+              if not os.path.exists(need):
+                  die("missing " + need)
+
+          texts = {}
+
+
+          def T(path):
+              if path not in texts:
+                  if not os.path.exists(path):
+                      die("missing file " + path)
+                  texts[path] = read(path)
+              return texts[path]
+
+
+          def edit(path, old, new, count=1):
+              s = T(path)
+              n = s.count(old)
+              if n != count:
+                  die("expected %d place(s) but found %d in %s for: %s" % (count, n, path, old[:90].replace("\n", "\\n")))
+              texts[path] = s.replace(old, new)
+
+
+          def edit_re(path, pattern, repl, count=1, flags=re.S):
+              s = T(path)
+              found = re.findall(pattern, s, flags)
+              if len(found) != count:
+                  die("expected %d match(es) but found %d in %s for: %s" % (count, len(found), path, pattern[:90]))
+              texts[path] = re.sub(pattern, repl, s, flags=flags)
+
+
+          def xesc(t):
+              t = t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+              t = t.replace("\\", "\\\\").replace("'", "\\'").replace('"', '\\"').replace("\n", "\\n")
+              return ("\\" + t) if t[:1] in "?@" else t
+
+
+          def set_str(name, en=None, fa=None):
+              for lang, val in (("en", en), ("fa", fa)):
+                  if val is None:
+                      continue
+                  done = False
+                  d = RES + ("/values" if lang == "en" else "/values-fa")
+                  for f in sorted(glob.glob(d + "/strings*.xml")):
+                      s = T(f)
+                      pat = re.compile(r'(<string name="%s"[^>]*>)(.*?)(</string>)' % re.escape(name), re.S)
+                      if pat.search(s):
+                          texts[f] = pat.sub(lambda m: m.group(1) + xesc(val) + m.group(3), s, count=1)
+                          done = True
+                          break
+                  if not done:
+                      f = d + "/strings_oligarch.xml"
+                      if f not in texts:
+                          texts[f] = read(f) if os.path.exists(f) else '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n</resources>\n'
+                      texts[f] = texts[f].replace("</resources>", '    <string name="%s">%s</string>\n</resources>' % (name, xesc(val)))
+
+
+          # ------------------------------------------------------------------ pictures
+          import numpy as np
+          from PIL import Image
+
+          src = Image.open("branding/logo.png").convert("RGB")
+          v = np.asarray(src).astype(np.float64).mean(axis=2)
+          al = np.clip(v / 255.0, 0, 1)
+          al[al < 0.06] = 0
+          alpha = Image.fromarray((al * 255).round().astype(np.uint8), "L")
+          bb = alpha.point(lambda p: 255 if p > 128 else 0).getbbox()
+          symbol = alpha.crop(bb)
+
+
+          def glyph(px, ratio):
+              k = min(px * ratio / symbol.size[0], px * ratio / symbol.size[1])
+              a = symbol.resize((max(1, round(symbol.size[0] * k)), max(1, round(symbol.size[1] * k))), Image.LANCZOS)
+              layer = Image.new("RGBA", a.size, (255, 255, 255, 255))
+              layer.putalpha(a)
+              out = Image.new("RGBA", (px, px), (255, 255, 255, 0))
+              out.alpha_composite(layer, ((px - a.size[0]) // 2, (px - a.size[1]) // 2))
+              return out
+
+
+          os.makedirs(RES + "/drawable-nodpi", exist_ok=True)
+          glyph(512, 0.94).save(RES + "/drawable-nodpi/oligarch_intro_logo.png", optimize=True)
+          BM = '<?xml version="1.0" encoding="utf-8"?>\n<bitmap xmlns:android="http://schemas.android.com/apk/res/android" android:src="@drawable/%s" />\n'
+          write(RES + "/drawable/inu_intro_logo.xml", BM % "oligarch_intro_logo")
+          edit(JAVA + "/org/telegram/ui/IntroActivity.java",
+               "                paint.setColor(0xFFF20C3C); // entinyGram brand color, it should not be colored by the theme\n",
+               "                paint.setColor(0xFF000000); // brand color, it should not be colored by the theme\n")
+
+          # round splash on every device
+          SPLASH_ITEMS = ('        <item name="android:windowSplashScreenAnimatedIcon">@drawable/oligarch_splash</item>\n'
+                          '        <item name="android:windowSplashScreenIconBackgroundColor">@android:color/transparent</item>\n')
+          for f in (RES + "/values/styles.xml", RES + "/values-night/styles.xml", RES + "/values-v31/styles.xml"):
+              edit_re(f, r'(<style name="Theme\.TMessages\.Start" parent="[^"]*"[^>]*>\n)', lambda m: m.group(1) + SPLASH_ITEMS, 1)
+
+          # gear icon for the Oligarch Settings row, new Discretion Mode icon
+          GEAR = ("M19.14,12.94c0.04,-0.3 0.06,-0.61 0.06,-0.94 0,-0.32 -0.02,-0.64 -0.07,-0.94l2.03,-1.58c0.18,-0.14 0.23,-0.41 0.12,-0.61l-1.92,-3.32"
+                  "c-0.12,-0.22 -0.37,-0.29 -0.59,-0.22l-2.39,0.96c-0.5,-0.38 -1.03,-0.7 -1.62,-0.94L14.4,2.81c-0.04,-0.24 -0.24,-0.41 -0.48,-0.41h-3.84"
+                  "c-0.24,0 -0.43,0.17 -0.47,0.41L9.25,5.35C8.66,5.59 8.12,5.92 7.63,6.29L5.24,5.33c-0.22,-0.08 -0.47,0 -0.59,0.22L2.74,8.87"
+                  "C2.62,9.08 2.66,9.34 2.86,9.48l2.03,1.58C4.84,11.36 4.8,11.69 4.8,12s0.02,0.64 0.07,0.94l-2.03,1.58c-0.18,0.14 -0.23,0.41 -0.12,0.61"
+                  "l1.92,3.32c0.12,0.22 0.37,0.29 0.59,0.22l2.39,-0.96c0.5,0.38 1.03,0.7 1.62,0.94l0.36,2.54c0.05,0.24 0.24,0.41 0.48,0.41h3.84"
+                  "c0.24,0 0.44,-0.17 0.47,-0.41l0.36,-2.54c0.59,-0.24 1.13,-0.56 1.62,-0.94l2.39,0.96c0.22,0.08 0.47,0 0.59,-0.22l1.92,-3.32"
+                  "c0.12,-0.22 0.07,-0.47 -0.12,-0.61L19.14,12.94zM12,15.6c-1.98,0 -3.6,-1.62 -3.6,-3.6s1.62,-3.6 3.6,-3.6s3.6,1.62 3.6,3.6S13.98,15.6 12,15.6z")
+          EYE_OFF = ("M12,7c2.76,0 5,2.24 5,5 0,0.65 -0.13,1.26 -0.36,1.83l2.92,2.92c1.51,-1.26 2.7,-2.89 3.43,-4.75 -1.73,-4.39 -6,-7.5 -11,-7.5 -1.4,0 -2.74,0.25 -3.98,0.7l2.16,2.16C10.74,7.13 11.35,7 12,7z"
+                     "M2,4.27l2.28,2.28 0.46,0.46C3.08,8.3 1.78,10.02 1,12c1.73,4.39 6,7.5 11,7.5 1.55,0 3.03,-0.3 4.38,-0.84l0.42,0.42L19.73,22 21,20.73 3.27,3 2,4.27z"
+                     "M7.53,9.8l1.55,1.55c-0.05,0.21 -0.08,0.43 -0.08,0.65 0,1.66 1.34,3 3,3 0.22,0 0.44,-0.03 0.65,-0.08l1.55,1.55c-0.67,0.33 -1.41,0.53 -2.2,0.53 -2.76,0 -5,-2.24 -5,-5 0,-0.79 0.2,-1.53 0.53,-2.2z"
+                     "M11.84,9.02l3.15,3.15 0.02,-0.16c0,-1.66 -1.34,-3 -3,-3l-0.17,0.01z")
+
+
+          def vec(path, size=24, color="#FFFFFFFF"):
+              return ('<vector xmlns:android="http://schemas.android.com/apk/res/android"\n    android:width="%ddp" android:height="%ddp"\n'
+                      '    android:viewportWidth="24" android:viewportHeight="24">\n    <path android:fillColor="%s" android:pathData="%s" />\n</vector>\n'
+                      % (size, size, color, path))
+
+
+          write(RES + "/drawable/settings_oligarch.xml", vec(GEAR))
+          write(RES + "/drawable/inu_ghost.xml", vec(EYE_OFF))
+          write(RES + "/drawable/inu_ghost_filled.xml", vec(EYE_OFF))
+          write(RES + "/drawable/inu_shortcut_ghost.xml",
+                '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n    android:width="48dp" android:height="48dp"\n'
+                '    android:viewportWidth="24" android:viewportHeight="24">\n'
+                '    <path android:fillColor="#FF1C1C1E" android:pathData="M12,12m-12,0a12,12 0 1,0 24,0a12,12 0 1,0 -24,0" />\n'
+                '    <group android:pivotX="12" android:pivotY="12" android:scaleX="0.6" android:scaleY="0.6">\n'
+                '        <path android:fillColor="#FFFFFFFF" android:pathData="%s" />\n    </group>\n</vector>\n' % EYE_OFF)
+          edit(JAVA + "/org/telegram/ui/SettingsActivity.java",
+               "IconBackgroundColors.ENTINY.bottom, R.drawable.icon_settings_inu, getString(R.string.InuSettings)",
+               "IconBackgroundColors.ENTINY.bottom, R.drawable.settings_oligarch, getString(R.string.InuSettings)")
+
+          # ------------------------------------------------------------------ coloured tiles in the Oligarch Settings list
+          IS = KT + "/ui/settings/InuSettingsActivity.kt"
+          ROWS = [  # id, old icon, string, new icon, color, subtitle key, en, fa
+              ("CAT_HOME", "msg_home", "InuHomeAndChatList", "settings_folders", "BLUE_DEEP", "OlgSubHome", "Folders, tabs, layout", "پوشه‌ها، زبانه‌ها، چیدمان"),
+              ("CAT_ANNOYANCES", "msg_customize", "InuAnnoyances", "settings_features", "PURPLE", "OlgSubInterface", "Declutter and refine", "ساده‌سازی و پالایش"),
+              ("CAT_CHATS", "msg_msgbubble", "InuChatsAndMessages", "settings_chat", "ORANGE", "OlgSubChats", "Input, menus, gestures", "ورودی، منوها، اشاره‌ها"),
+              ("CAT_MEDIA", "msg_calls", "InuMediaAndCalls", "settings_calls", "GREEN", "OlgSubMedia", "Camera, voice, playback", "دوربین، صدا، پخش"),
+              ("CAT_NETWORK", "msg_notifications", "InuNetworkAndNotifications", "settings_sounds", "RED", "OlgSubNetwork", "Delivery, proxy, routing", "ارسال، پروکسی، مسیریابی"),
+              ("CAT_PROFILE_ACCOUNTS", "msg_contacts", "InuProfileAndAccounts", "settings_account", "BLUE", "OlgSubProfile", "Identity and accounts", "هویت و حساب‌ها"),
+              ("CAT_PRIVACY", "msg_secret", "InuPrivacyAndFreedom", "settings_privacy", "GREEN", "OlgSubPrivacy", "Discretion, vault, archive", "محرمانگی، گاوصندوق، آرشیو"),
+              ("CAT_RESTRICTED", "msg_block", "InuRestrictedFeatures", "settings_policy", "ORANGE_DEEP", "OlgSubRestricted", "Protected content and limits", "محتوای محافظت‌شده و محدودیت‌ها"),
+              ("BUTTON_AI", "msg_bot", "InuAiAndTranslator", "settings_ask", "CYAN", "OlgSubAi", "Providers, editor, summaries", "ارائه‌دهندگان، ویرایشگر، خلاصه"),
+              ("BUTTON_TRANSLATION", "msg_translate", "OlgTranslation", "settings_language", "PURPLE", "OlgSubTranslation", "Languages and engines", "زبان‌ها و موتورها"),
+              ("CAT_SYSTEM", "msg_settings", "InuRootSystem", "settings_data", "BLUE_DEEP", "OlgSubSystem", "Storage, backup, diagnostics", "حافظه، پشتیبان، عیب‌یابی"),
+              ("CAT_ABOUT", "msg_info", "InuAbout", "settings_faq", "GRAY", "OlgSubAbout", "Version, channel, licenses", "نسخه، کانال، مجوزها"),
+          ]
+          for rid, oldi, strk, newi, color, subk, sen, sfa in ROWS:
+              edit(IS, "mkSubPageButton(%s, R.drawable.%s, LocaleController.getString(R.string.%s))" % (rid, oldi, strk),
+                   "SettingsActivity.SettingCell.Factory.of(%s, IconBackgroundColors.%s.top, IconBackgroundColors.%s.bottom, R.drawable.%s, "
+                   "LocaleController.getString(R.string.%s), LocaleController.getString(R.string.%s))" % (rid, color, color, newi, strk, subk))
+              set_str(subk, sen, sfa)
+          texts[IS] = re.sub(r"^import ", "import org.telegram.ui.Components.IconBackgroundColors\nimport org.telegram.ui.SettingsActivity\nimport ",
+                             T(IS), count=1, flags=re.M)
+
+          # Translation is not inside AI & Assistant any more
+          AI = KT + "/ui/settings/AiSettingsActivity.kt"
+          edit(AI, "        items.add(mkSubPageButton(BUTTON_TRANSLATOR, R.drawable.entiny_translator, LocaleController.getString(R.string.InuTranslator)))\n        items.add(UItem.asShadow(null))\n    }\n",
+               "    }\n")
+          edit(AI, '                SearchRegistry.Entry("open-translator", R.string.InuTranslator, BUTTON_TRANSLATOR),\n', "")
+
+          # ------------------------------------------------------------------ version without commit code
+          edit("build.gradle", '''verName = "${APP_VERSION_NAME}${commitId != null ? "-${commitId.take(7)}" : ''}"''',
+               'verName = "${APP_VERSION_NAME}"')
+
+          # ------------------------------------------------------------------ device identity: the server is Telegram
+          for key in ("InuDeviceSpoofVerify", "InuDeviceSpoofVerifyResult", "InuDeviceSpoofWarning"):
+              for lang, name_from, name_to in (("en", "Oligarch", "Telegram"), ("fa", "اولیگارش", "Telegram")):
+                  d = RES + ("/values" if lang == "en" else "/values-fa")
+                  for f in sorted(glob.glob(d + "/strings*.xml")):
+                      s = T(f)
+                      pat = re.compile(r'(<string name="%s"[^>]*>)(.*?)(</string>)' % key, re.S)
+                      m = pat.search(s)
+                      if m:
+                          texts[f] = pat.sub(lambda mm: mm.group(1) + mm.group(2).replace(name_from, name_to) + mm.group(3), s, count=1)
+                          break
+
+          # the small "beta" badge
+          for f in glob.glob(RES + "/values*/strings*.xml"):
+              s = T(f)
+              n = re.sub(r">\s*beta\s*<", ">new<", s, flags=re.I)
+              if "/values-fa/" in f:
+                  n = re.sub(r">\s*بتا\s*<", ">جدید<", n)
+              texts[f] = n
+
+          # ------------------------------------------------------------------ parallax everywhere
+          edit(JAVA + "/org/telegram/ui/ActionBar/Theme.java", "    public static boolean isWallpaperMotion() {\n        return isWallpaperMotion;\n",
+               "    public static boolean isWallpaperMotion() {\n        return true;\n")
+          edit(JAVA + "/org/telegram/ui/ChatActivity.java", "return chatTheme != null ? false : Theme.isWallpaperMotion();", "return true;")
+          CFG = KT + "/InuConfig.kt"
+          edit_re(CFG, r'(BoolItem\(\s*"reduce_menu_motion"\s*,\s*)(true|false)', lambda m: m.group(1) + "false", 1)
+          edit_re(CFG, r'(BoolItem\(\s*"disable_bg_parallax"\s*,\s*)(true|false)', lambda m: m.group(1) + "false", 1)
+
+          # ------------------------------------------------------------------ default icon pack
+          zin = zipfile.ZipFile("branding/oligarch.icons")
+          os.makedirs(ASSETS + "/icon_packs", exist_ok=True)
+          out = ASSETS + "/icon_packs/oligarch.icons"
+          with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zo:
+              for item in zin.infolist():
+                  data = zin.read(item.filename)
+                  if item.filename == "metadata.json":
+                      meta = json.loads(data.decode("utf-8"))
+                      meta["packId"] = "oligarch"
+                      meta["packName"] = "Oligarch"
+                      data = json.dumps(meta, indent=4, ensure_ascii=False).encode("utf-8")
+                  zo.writestr(item.filename, data)
+          edit_re(CFG, r'(StringItem\(\s*"icon_packs"\s*,\s*)""', lambda m: m.group(1) + '"oligarch"', 1)
+          edit_re(CFG, r'(StringItem\(\s*"icon_packs_order"\s*,\s*)""', lambda m: m.group(1) + '"oligarch,solar"', 1)
+
+          for p, t in texts.items():
+              write(p, t)
+          write(MARKER, "applied\n")
+          print("Polish 2 applied.")
+          PYEOF
+          python3 /tmp/polish2.py
+
+      - name: Save to your repository
+        run: |
+          set -e
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -f
+          git commit -m "Polish Oligarch 2: logos, tiles, icon pack, parallax" || { echo "Nothing to commit"; exit 0; }
+          git push
