@@ -379,13 +379,97 @@ public class Switch extends View implements Theme.Colorable {
         invalidate();
     }
 
+    // ---- Oligarch switch: recessed track with a light bezel, white knob with fine vertical ridges ----
+    private final Paint olPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF olRect = new RectF();
+    private android.graphics.LinearGradient olOff, olOn, olShade;
+    private float olKey = -1f;
+    private Bitmap olKnob;
+    private int olKnobW, olKnobH;
+
+    private void drawOligarchTrack(Canvas canvas, int x, int cy, int width, float progress) {
+        final float h = AndroidUtilities.dpf2(20);
+        final float left = x, right = x + width, top = cy - h / 2f, bottom = cy + h / 2f;
+        olPaint.setShader(null);
+        olPaint.setStyle(Paint.Style.FILL);
+        olPaint.setColor(0xFFCFCFC9);
+        olRect.set(left, top, right, bottom);
+        canvas.drawRoundRect(olRect, h / 2f, h / 2f, olPaint);
+        final float e = AndroidUtilities.dpf2(0.5f);
+        olPaint.setColor(0xFFEDEDE9);
+        olRect.set(left + e, top + e, right - e, bottom - e);
+        canvas.drawRoundRect(olRect, (h - 2 * e) / 2f, (h - 2 * e) / 2f, olPaint);
+        final float in = AndroidUtilities.dpf2(1.6f);
+        olRect.set(left + in, top + in, right - in, bottom - in);
+        final float r = olRect.height() / 2f;
+        if (olOff == null || olKey != top) {
+            olKey = top;
+            olOff = new android.graphics.LinearGradient(0, olRect.top, 0, olRect.bottom, 0xFF77776F, 0xFFA5A59E, android.graphics.Shader.TileMode.CLAMP);
+            olOn = new android.graphics.LinearGradient(0, olRect.top, 0, olRect.bottom, 0xFF001A9E, 0xFF0B4CE0, android.graphics.Shader.TileMode.CLAMP);
+            olShade = new android.graphics.LinearGradient(0, olRect.top, 0, olRect.bottom, 0x66000000, 0x00000000, android.graphics.Shader.TileMode.CLAMP);
+        }
+        olPaint.setShader(olOff);
+        olPaint.setAlpha(255);
+        canvas.drawRoundRect(olRect, r, r, olPaint);
+        if (progress > 0f) {
+            olPaint.setShader(olOn);
+            olPaint.setAlpha((int) (255 * Math.min(1f, progress)));
+            canvas.drawRoundRect(olRect, r, r, olPaint);
+        }
+        olPaint.setShader(olShade);
+        olPaint.setAlpha(255);
+        canvas.drawRoundRect(olRect, r, r, olPaint);
+        olPaint.setShader(null);
+        olPaint.setAlpha(255);
+    }
+
+    private void ensureOligarchKnob() {
+        final int w = Math.round(AndroidUtilities.dpf2(20.5f)), h = Math.round(AndroidUtilities.dpf2(17f));
+        if (olKnob != null && olKnobW == w && olKnobH == h) {
+            return;
+        }
+        olKnobW = w;
+        olKnobH = h;
+        olKnob = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        final Canvas c = new Canvas(olKnob);
+        final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final float rad = h / 2f;
+        p.setColor(0xFF6A6A66);
+        c.drawRoundRect(new RectF(0, 0, w, h), rad, rad, p);
+        final float e = AndroidUtilities.dpf2(0.5f), e2 = AndroidUtilities.dpf2(0.9f);
+        final RectF b = new RectF(e, e, w - e2, h - e2);
+        p.setShader(new android.graphics.LinearGradient(0, b.top, 0, b.bottom, 0xFFFAFAF8, 0xFFE8E8E4, android.graphics.Shader.TileMode.CLAMP));
+        c.drawRoundRect(b, rad - e, rad - e, p);
+        p.setShader(null);
+        p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP));
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(Math.max(1f, AndroidUtilities.dpf2(0.45f)));
+        p.setColor(0x2A707068);
+        final float step = Math.max(2.5f, AndroidUtilities.dpf2(1.3f));
+        for (float lx = b.left + step; lx < b.right - 1f; lx += step) {
+            c.drawLine(lx, b.top, lx, b.bottom, p);
+        }
+        p.setXfermode(null);
+    }
+
+    private void drawOligarchKnob(Canvas canvas, int cx, int cy) {
+        ensureOligarchKnob();
+        final float l = cx - olKnobW / 2f, t = cy - olKnobH / 2f;
+        olPaint.setShader(null);
+        olPaint.setStyle(Paint.Style.FILL);
+        olPaint.setColor(0x40000000);
+        olRect.set(l, t + AndroidUtilities.dpf2(0.8f), l + olKnobW, t + olKnobH + AndroidUtilities.dpf2(0.8f));
+        canvas.drawRoundRect(olRect, olKnobH / 2f, olKnobH / 2f, olPaint);
+        canvas.drawBitmap(olKnob, l, t, null);
+    }
+
     @Override
     protected void onDraw(Canvas canvas) {
         if (getVisibility() != VISIBLE) {
             return;
         }
 
-        if (desu.inugram.InuConfig.MATERIAL3_SWITCHES.getValue()) {
+        if (false && desu.inugram.InuConfig.MATERIAL3_SWITCHES.getValue()) {
             desu.inugram.helpers.theme.M3SwitchHelper.draw(getMeasuredWidth(), getMeasuredHeight(), progress, isChecked, drawIconType, iconProgress, iconDrawable, animatorIconVisibility.getFloatValue(), trackColorKey, trackCheckedColorKey, thumbCheckedColorKey, resourcesProvider, canvas);
             return;
         }
@@ -394,7 +478,7 @@ public class Switch extends View implements Theme.Colorable {
         int thumb = AndroidUtilities.dp(20);
         int x = (getMeasuredWidth() - width) / 2;
         float y = (getMeasuredHeight() - AndroidUtilities.dpf2(14)) / 2;
-        int tx = x + AndroidUtilities.dp(7) + (int) (AndroidUtilities.dp(17) * progress);
+        int tx = x + (int) (AndroidUtilities.dpf2(12.65f) + AndroidUtilities.dpf2(5.7f) * progress);
         int ty = getMeasuredHeight() / 2;
 
 
@@ -458,9 +542,7 @@ public class Switch extends View implements Theme.Colorable {
             paint.setColor(color);
             paint2.setColor(color);
 
-            rectF.set(x, y, x + width, y + AndroidUtilities.dpf2(14));
-            canvasToDraw.drawRoundRect(rectF, AndroidUtilities.dpf2(7), AndroidUtilities.dpf2(7), paint);
-            canvasToDraw.drawCircle(tx, ty, AndroidUtilities.dpf2(10), paint);
+            drawOligarchTrack(canvasToDraw, x, ty, width, colorProgress);
 
             if (a == 0 && rippleDrawable != null) {
                 rippleDrawable.setBounds(tx - AndroidUtilities.dp(18), ty - AndroidUtilities.dp(18), tx + AndroidUtilities.dp(18), ty + AndroidUtilities.dp(18));
@@ -507,7 +589,7 @@ public class Switch extends View implements Theme.Colorable {
             alpha = (int) (a1 + (a2 - a1) * colorProgress);
             paint.setColor(((alpha & 0xff) << 24) | ((red & 0xff) << 16) | ((green & 0xff) << 8) | (blue & 0xff));
 
-            canvasToDraw.drawCircle(tx, ty, AndroidUtilities.dp(8), paint);
+            drawOligarchKnob(canvasToDraw, tx, ty);
 
             if (a == 0) {
                 if (iconDrawable != null) {

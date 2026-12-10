@@ -17,8 +17,8 @@
         <item name="android:windowActionBar">false</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:actionBarStyle">@style/ActionBar.Transparent.TMessages.Start</item>
-        <item name="android:colorBackground">#121318</item>
-        <item name="android:windowBackground">#121318</item>
+        <item name="android:colorBackground">#000000</item>
+        <item name="android:windowBackground">#000000</item>
         <item name="android:windowContentOverlay">@null</item>
         <item name="android:colorPrimaryDark">#121318</item>
         <item name="android:colorPrimary">#1b1b20</item>
@@ -26,7 +26,7 @@
         <item name="android:forceDarkAllowed">false</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/inu_splash_320</item>
         <item name="android:windowSplashScreenAnimationDuration">@integer/splash_screen_duration</item>
-        <item name="android:windowSplashScreenBackground">#121318</item>
+        <item name="android:windowSplashScreenBackground">#000000</item>
     </style>
 
     <style name="Theme.TMessages.Start.Old" parent="Theme.TMessages.Start">
