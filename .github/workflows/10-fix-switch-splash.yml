@@ -1,0 +1,200 @@
+name: 10 - Fix switches and splash (Oligarch)
+
+# Run this on branch Pt: Actions tab -> "10 - Fix switches and splash (Oligarch)" -> Run workflow (pick branch Pt).
+# 1) switches everywhere look like your reference (recessed track, ridged knob, blue on / grey off)
+# 2) splash: pure black background, white logo, no square
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install tools
+        run: pip install pillow numpy
+
+      - name: Apply the fixes
+        run: |
+          cat > /tmp/fix1.py <<'PYEOF'
+          #!/usr/bin/env python3
+          """Oligarch fix 1: (a) switches like the reference (recessed track, ridged knob) everywhere, (b) black splash without a square icon.
+          Idempotent. Run from the repository root."""
+          import glob, os, re, sys
+          import numpy as np
+          from PIL import Image
+
+          RES = "TMessagesProj/src/main/res"
+          JAVA = "TMessagesProj/src/main/java/org/telegram"
+
+          def read(p):
+              return open(p, encoding="utf-8", errors="surrogateescape").read()
+          def write(p, s):
+              open(p, "w", encoding="utf-8", errors="surrogateescape").write(s)
+          def patch(path, old, new, label):
+              s = read(path)
+              if new in s:
+                  return
+              if s.count(old) != 1:
+                  sys.exit("ERROR: cannot patch %s (anchor found %d times)" % (label, s.count(old)))
+              write(path, s.replace(old, new, 1))
+
+          # =============================================================== (a) switches
+          SW = f"{JAVA}/ui/Components/Switch.java"
+          HELPERS = """    // ---- Oligarch switch: recessed track with a light bezel, white knob with fine vertical ridges ----
+              private final Paint olPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+              private final RectF olRect = new RectF();
+              private android.graphics.LinearGradient olOff, olOn, olShade;
+              private float olKey = -1f;
+              private Bitmap olKnob;
+              private int olKnobW, olKnobH;
+
+              private void drawOligarchTrack(Canvas canvas, int x, int cy, int width, float progress) {
+                  final float h = AndroidUtilities.dpf2(20);
+                  final float left = x, right = x + width, top = cy - h / 2f, bottom = cy + h / 2f;
+                  olPaint.setShader(null);
+                  olPaint.setStyle(Paint.Style.FILL);
+                  olPaint.setColor(0xFFCFCFC9);
+                  olRect.set(left, top, right, bottom);
+                  canvas.drawRoundRect(olRect, h / 2f, h / 2f, olPaint);
+                  final float e = AndroidUtilities.dpf2(0.5f);
+                  olPaint.setColor(0xFFEDEDE9);
+                  olRect.set(left + e, top + e, right - e, bottom - e);
+                  canvas.drawRoundRect(olRect, (h - 2 * e) / 2f, (h - 2 * e) / 2f, olPaint);
+                  final float in = AndroidUtilities.dpf2(1.6f);
+                  olRect.set(left + in, top + in, right - in, bottom - in);
+                  final float r = olRect.height() / 2f;
+                  if (olOff == null || olKey != top) {
+                      olKey = top;
+                      olOff = new android.graphics.LinearGradient(0, olRect.top, 0, olRect.bottom, 0xFF77776F, 0xFFA5A59E, android.graphics.Shader.TileMode.CLAMP);
+                      olOn = new android.graphics.LinearGradient(0, olRect.top, 0, olRect.bottom, 0xFF001A9E, 0xFF0B4CE0, android.graphics.Shader.TileMode.CLAMP);
+                      olShade = new android.graphics.LinearGradient(0, olRect.top, 0, olRect.bottom, 0x66000000, 0x00000000, android.graphics.Shader.TileMode.CLAMP);
+                  }
+                  olPaint.setShader(olOff);
+                  olPaint.setAlpha(255);
+                  canvas.drawRoundRect(olRect, r, r, olPaint);
+                  if (progress > 0f) {
+                      olPaint.setShader(olOn);
+                      olPaint.setAlpha((int) (255 * Math.min(1f, progress)));
+                      canvas.drawRoundRect(olRect, r, r, olPaint);
+                  }
+                  olPaint.setShader(olShade);
+                  olPaint.setAlpha(255);
+                  canvas.drawRoundRect(olRect, r, r, olPaint);
+                  olPaint.setShader(null);
+                  olPaint.setAlpha(255);
+              }
+
+              private void ensureOligarchKnob() {
+                  final int w = Math.round(AndroidUtilities.dpf2(20.5f)), h = Math.round(AndroidUtilities.dpf2(17f));
+                  if (olKnob != null && olKnobW == w && olKnobH == h) {
+                      return;
+                  }
+                  olKnobW = w;
+                  olKnobH = h;
+                  olKnob = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                  final Canvas c = new Canvas(olKnob);
+                  final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+                  final float rad = h / 2f;
+                  p.setColor(0xFF6A6A66);
+                  c.drawRoundRect(new RectF(0, 0, w, h), rad, rad, p);
+                  final float e = AndroidUtilities.dpf2(0.5f), e2 = AndroidUtilities.dpf2(0.9f);
+                  final RectF b = new RectF(e, e, w - e2, h - e2);
+                  p.setShader(new android.graphics.LinearGradient(0, b.top, 0, b.bottom, 0xFFFAFAF8, 0xFFE8E8E4, android.graphics.Shader.TileMode.CLAMP));
+                  c.drawRoundRect(b, rad - e, rad - e, p);
+                  p.setShader(null);
+                  p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP));
+                  p.setStyle(Paint.Style.STROKE);
+                  p.setStrokeWidth(Math.max(1f, AndroidUtilities.dpf2(0.45f)));
+                  p.setColor(0x2A707068);
+                  final float step = Math.max(2.5f, AndroidUtilities.dpf2(1.3f));
+                  for (float lx = b.left + step; lx < b.right - 1f; lx += step) {
+                      c.drawLine(lx, b.top, lx, b.bottom, p);
+                  }
+                  p.setXfermode(null);
+              }
+
+              private void drawOligarchKnob(Canvas canvas, int cx, int cy) {
+                  ensureOligarchKnob();
+                  final float l = cx - olKnobW / 2f, t = cy - olKnobH / 2f;
+                  olPaint.setShader(null);
+                  olPaint.setStyle(Paint.Style.FILL);
+                  olPaint.setColor(0x40000000);
+                  olRect.set(l, t + AndroidUtilities.dpf2(0.8f), l + olKnobW, t + olKnobH + AndroidUtilities.dpf2(0.8f));
+                  canvas.drawRoundRect(olRect, olKnobH / 2f, olKnobH / 2f, olPaint);
+                  canvas.drawBitmap(olKnob, l, t, null);
+              }
+
+          """
+          if "drawOligarchKnob" not in read(SW):
+              patch(SW, "        int tx = x + AndroidUtilities.dp(7) + (int) (AndroidUtilities.dp(17) * progress);\n",
+                        "        int tx = x + (int) (AndroidUtilities.dpf2(12.65f) + AndroidUtilities.dpf2(5.7f) * progress);\n", "switch knob position")
+              patch(SW, "            rectF.set(x, y, x + width, y + AndroidUtilities.dpf2(14));\n            canvasToDraw.drawRoundRect(rectF, AndroidUtilities.dpf2(7), AndroidUtilities.dpf2(7), paint);\n            canvasToDraw.drawCircle(tx, ty, AndroidUtilities.dpf2(10), paint);\n",
+                        "            drawOligarchTrack(canvasToDraw, x, ty, width, colorProgress);\n", "switch track")
+              patch(SW, "            canvasToDraw.drawCircle(tx, ty, AndroidUtilities.dp(8), paint);\n",
+                        "            drawOligarchKnob(canvasToDraw, tx, ty);\n", "switch knob")
+              patch(SW, "    @Override\n    protected void onDraw(Canvas canvas) {\n        if (getVisibility() != VISIBLE) {\n",
+                        HELPERS + "    @Override\n    protected void onDraw(Canvas canvas) {\n        if (getVisibility() != VISIBLE) {\n", "switch helpers")
+          # the Material 3 look of entinyGram must not take over: our own style is always used
+          _m3 = "        if (desu.inugram.InuConfig.MATERIAL3_SWITCHES.getValue()) {\n            desu.inugram.helpers.theme.M3SwitchHelper.draw("
+          patch(SW, _m3, _m3.replace("if (desu", "if (false && desu"), "disable the Material 3 switch drawing")
+
+          # =============================================================== (b) splash: pure black, logo without a square
+          def black_start(path):
+              if not os.path.exists(path):
+                  return
+              t = read(path)
+              changed = t
+              for m in list(re.finditer(r'<style name="Theme\.TMessages\.Start[A-Za-z.]*"[^>]*>.*?</style>', t, re.S)):
+                  blk = m.group(0)
+                  new = re.sub(r'(<item name="android:(?:colorBackground|windowBackground|windowSplashScreenBackground)">)[^<]*(</item>)', r"\g<1>#000000\g<2>", blk)
+                  if new != blk:
+                      changed = changed.replace(blk, new)
+              if changed != t:
+                  write(path, changed)
+          for d in glob.glob(f"{RES}/values*"):
+              black_start(f"{d}/styles.xml")
+
+          # splash icon: white logo on a transparent square canvas (nothing opaque that could show a square edge)
+          src = "branding/logo.png"
+          if os.path.exists(src):
+              im = Image.open(src).convert("RGB")
+              lum = np.asarray(im.convert("L")).astype(float)
+              ys, xs = np.where(lum > 60)
+              x0, x1, y0, y1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
+              alpha = Image.fromarray(np.clip(lum[y0:y1, x0:x1], 0, 255).astype(np.uint8), "L")
+              side = 960
+              target = int(side * 0.40)                               # stays well inside the round mask of Android 12 splash
+              k = target / max(alpha.size)
+              alpha = alpha.resize((max(1, round(alpha.size[0] * k)), max(1, round(alpha.size[1] * k))), Image.LANCZOS)
+              layer = Image.new("RGBA", alpha.size, (255, 255, 255, 255)); layer.putalpha(alpha)
+              out = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+              out.alpha_composite(layer, ((side - alpha.size[0]) // 2, (side - alpha.size[1]) // 2))
+              for f in glob.glob(f"{RES}/drawable*/oligarch_splash.*"):
+                  os.remove(f)
+              os.makedirs(f"{RES}/drawable-nodpi", exist_ok=True)
+              out.save(f"{RES}/drawable-nodpi/oligarch_splash.png", optimize=True)
+          else:
+              print("WARNING: branding/logo.png not found, splash icon unchanged")
+          print("Done: fix 1 (switches + splash)")
+          PYEOF
+          python3 /tmp/fix1.py
+
+      - name: Commit changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Fix switches (reference look) and splash (black, no square)" || echo "Nothing to commit"
+          git push
